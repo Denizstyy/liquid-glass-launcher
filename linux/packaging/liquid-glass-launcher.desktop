@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=Liquid Glass Launcher
+GenericName=Uygulama Başlatıcı
+GenericName[tr]=Uygulama Başlatıcı
+Comment=Liquid Glass görünümlü uygulama başlatıcı
+Exec=/opt/liquid-glass-launcher/bin/liquid-glass-launcher
+Icon=liquid-glass-launcher
+Terminal=false
+Categories=Utility;
+Keywords=launcher;launchpad;apps;başlatıcı;uygulamalar;
+StartupWMClass=com-liquidglass-desktop-MainKt
+Actions=Search;
+
+[Desktop Action Search]
+Name=Uygulama ara
+Exec=/opt/liquid-glass-launcher/bin/liquid-glass-launcher --search

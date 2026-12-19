@@ -1,0 +1,117 @@
+package com.liquidglass.launcher.data.apps
+
+import androidx.compose.runtime.Immutable
+import com.liquidglass.launcher.model.AppCategory
+import com.liquidglass.launcher.model.AppInfo
+import java.text.Normalizer
+import java.util.Locale
+
+@Immutable
+data class SearchResults(
+    val query: String = "",
+    val bestMatch: AppInfo? = null,
+    val others: List<AppInfo> = emptyList(),
+) {
+    val isEmpty: Boolean get() = bestMatch == null
+
+    companion object {
+        val Empty = SearchResults()
+    }
+}
+
+/** Ranked, accent/case-insensitive app search. Pure; run it on Dispatchers.Default. */
+object AppSearchEngine {
+
+    private const val MAX_RESULTS = 24
+    private val turkish = Locale.forLanguageTag("tr-TR")
+
+    fun search(query: String, apps: List<AppInfo>): SearchResults {
+        val q = normalize(query)
+        if (q.isEmpty()) return SearchResults(query = query)
+        val scored = apps.mapNotNull { app ->
+            val score = score(q, app)
+            if (score > 0) app to score else null
+        }.sortedWith(compareByDescending<Pair<AppInfo, Int>> { it.second }.thenBy { it.first.label.length })
+        val ranked = scored.take(MAX_RESULTS).map { it.first }
+        return SearchResults(query = query, bestMatch = ranked.firstOrNull(), others = ranked.drop(1))
+    }
+
+    private fun score(q: String, app: AppInfo): Int {
+        val label = normalize(app.label)
+        return when {
+            label == q -> 1000
+            label.startsWith(q) -> 800 - label.length
+            label.split(' ', '-', '_', '.').any { it.startsWith(q) } -> 600 - label.length
+            label.contains(q) -> 400 - label.indexOf(q)
+            initials(label).startsWith(q) && q.length >= 2 -> 300
+            isSubsequence(q, label) -> 150 - label.length
+            normalize(app.packageName).contains(q) -> 80
+            normalize(app.category.displayName).startsWith(q) -> 40
+            else -> 0
+        }.coerceAtLeast(0)
+    }
+
+    fun normalize(text: String): String {
+        val lower = text.lowercase(turkish)
+            .replace('ı', 'i')
+            .replace('ğ', 'g')
+            .replace('ş', 's')
+            .replace('ç', 'c')
+            .replace('ö', 'o')
+            .replace('ü', 'u')
+        return Normalizer.normalize(lower, Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .trim()
+    }
+
+    private fun initials(label: String): String =
+        label.split(' ', '-', '_').filter { it.isNotEmpty() }.joinToString("") { it.first().toString() }
+
+    private fun isSubsequence(q: String, text: String): Boolean {
+        var i = 0
+        for (ch in text) {
+            if (i < q.length && q[i] == ch) i++
+        }
+        return i == q.length
+    }
+}
+
+@Immutable
+data class LibraryCategory(val category: AppCategory, val apps: List<AppInfo>)
+
+@Immutable
+data class AlphaSection(val letter: String, val apps: List<AppInfo>)
+
+@Immutable
+data class LibraryState(
+    val categories: List<LibraryCategory> = emptyList(),
+    val alphabetical: List<AlphaSection> = emptyList(),
+) {
+    companion object {
+        val Empty = LibraryState()
+    }
+}
+
+/** Builds App Library groupings. Pure; run it on Dispatchers.Default. */
+object AppLibraryBuilder {
+    private val turkish = Locale.forLanguageTag("tr-TR")
+
+    fun build(apps: List<AppInfo>): LibraryState {
+        val categories = AppCategory.entries.mapNotNull { category ->
+            val inCategory = apps.filter { it.category == category }
+            // Most recently updated first, like the iOS "frequently used" ordering heuristic.
+            if (inCategory.isEmpty()) null
+            else LibraryCategory(category, inCategory.sortedByDescending { it.lastUpdateTime })
+        }
+        val alphabetical = apps
+            .groupBy { sectionLetter(it.label) }
+            .map { (letter, list) -> AlphaSection(letter, list) }
+            .sortedWith(compareBy<AlphaSection> { if (it.letter == "#") 1 else 0 }.thenBy { it.letter })
+        return LibraryState(categories, alphabetical)
+    }
+
+    private fun sectionLetter(label: String): String {
+        val first = label.trim().firstOrNull() ?: return "#"
+        return if (first.isLetter()) first.toString().uppercase(turkish) else "#"
+    }
+}

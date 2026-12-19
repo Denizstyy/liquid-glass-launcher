@@ -1,0 +1,95 @@
+package com.liquidglass.desktop.model
+
+import androidx.compose.runtime.Immutable
+import kotlinx.serialization.Serializable
+
+/** One launchable application, read from a freedesktop .desktop file. */
+@Immutable
+data class DesktopApp(
+    /** Desktop file id, e.g. "org.gnome.Nautilus.desktop". Unique across the scan. */
+    val id: String,
+    val name: String,
+    val genericName: String?,
+    val comment: String?,
+    val keywords: List<String>,
+    val categories: List<String>,
+    val icon: String?,
+    /** Raw Exec value after string unescaping; field codes are expanded at launch time. */
+    val exec: String,
+    val terminal: Boolean,
+    val workingDirectory: String?,
+    /** Absolute path of the .desktop file. */
+    val filePath: String,
+)
+
+@Serializable
+enum class ThemeMode(val displayName: String) { DARK("Koyu"), LIGHT("Açık") }
+
+@Serializable
+enum class ViewMode(val displayName: String) { HOME("Uygulamalar"), LIBRARY("Kütüphane") }
+
+/** Persisted user preferences. Every field has a default so older files keep loading. */
+@Immutable
+@Serializable
+data class LauncherSettings(
+    val theme: ThemeMode = ThemeMode.DARK,
+    val iconSize: Int = 72,
+    val columns: Int = 7,
+    val rows: Int = 4,
+    /** 0 = clear glass, 1 = frosted / opaque glass. */
+    val glassIntensity: Float = 0.55f,
+    val blurRadius: Int = 48,
+    val wallpaperPath: String? = null,
+    val favorites: List<String> = emptyList(),
+    val showWidgets: Boolean = true,
+    val showSuggestions: Boolean = true,
+    val hideOnLaunch: Boolean = true,
+    val hideOnFocusLoss: Boolean = true,
+    val defaultView: ViewMode = ViewMode.HOME,
+) {
+    fun sanitized(): LauncherSettings = copy(
+        iconSize = iconSize.coerceIn(MIN_ICON, MAX_ICON),
+        columns = columns.coerceIn(4, 10),
+        rows = rows.coerceIn(2, 7),
+        glassIntensity = glassIntensity.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.55f,
+        blurRadius = blurRadius.coerceIn(0, 120),
+        favorites = favorites.distinct().take(MAX_FAVORITES),
+    )
+
+    companion object {
+        const val MIN_ICON = 48
+        const val MAX_ICON = 112
+        const val MAX_FAVORITES = 14
+    }
+}
+
+@Immutable
+data class BatteryStatus(val percent: Int, val charging: Boolean)
+
+@Immutable
+data class MediaInfo(
+    val player: String,
+    val title: String,
+    val artist: String,
+    val playing: Boolean,
+)
+
+/** A freedesktop main category with its Turkish title, used by the App Library. */
+enum class AppCategory(val title: String, val keys: Set<String>) {
+    INTERNET("İnternet", setOf("Network", "WebBrowser", "Email", "Chat", "InstantMessaging", "P2P")),
+    OFFICE("Ofis", setOf("Office", "WordProcessor", "Spreadsheet", "Presentation", "Calendar", "ContactManagement")),
+    GRAPHICS("Grafik", setOf("Graphics", "Photography", "2DGraphics", "3DGraphics", "RasterGraphics", "VectorGraphics")),
+    MEDIA("Ses ve Video", setOf("AudioVideo", "Audio", "Video", "Player", "Music", "Recorder")),
+    DEVELOPMENT("Geliştirme", setOf("Development", "IDE", "TextEditor", "Debugger", "WebDevelopment")),
+    GAMES("Oyunlar", setOf("Game")),
+    EDUCATION("Eğitim ve Bilim", setOf("Education", "Science", "Math")),
+    SYSTEM("Sistem", setOf("System", "Settings", "Monitor", "TerminalEmulator", "PackageManager", "FileManager", "DesktopSettings", "HardwareSettings")),
+    UTILITIES("Araçlar", setOf("Utility", "Accessories", "Archiving", "Calculator", "Clock", "Viewer")),
+    OTHER("Diğer", emptySet());
+
+    companion object {
+        /** First matching category in declaration order; OTHER when nothing matches. */
+        fun of(app: DesktopApp): AppCategory =
+            entries.firstOrNull { c -> c != OTHER && app.categories.any { it in c.keys } } ?: OTHER
+    }
+}

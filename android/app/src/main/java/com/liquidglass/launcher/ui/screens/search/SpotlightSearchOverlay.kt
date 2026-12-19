@@ -1,0 +1,264 @@
+package com.liquidglass.launcher.ui.screens.search
+
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.liquidglass.launcher.data.apps.SearchResults
+import com.liquidglass.launcher.model.AppInfo
+import com.liquidglass.launcher.ui.components.AppIconImage
+import com.liquidglass.launcher.ui.components.AppIconView
+import com.liquidglass.launcher.ui.components.GlassActionRow
+import com.liquidglass.launcher.ui.components.GlassGlyph
+import com.liquidglass.launcher.ui.components.GlassSection
+import com.liquidglass.launcher.ui.components.Glyph
+import com.liquidglass.launcher.ui.components.glassTapTarget
+import com.liquidglass.launcher.ui.components.launcherItemGestures
+import com.liquidglass.launcher.ui.glass.GlassSurface
+import com.liquidglass.launcher.ui.theme.LocalGlassStyle
+import kotlinx.coroutines.delay
+
+/**
+ * Spotlight: a glass search field that auto-focuses, instant ranked results with the best
+ * match highlighted, and web / store fallbacks. [progress] drives the reveal (pull-down
+ * gesture follows the finger), read only in the layer block.
+ */
+@Composable
+fun SpotlightSearchOverlay(
+    progress: () -> Float,
+    isOpen: Boolean,
+    query: String,
+    results: SearchResults,
+    iconSize: Dp,
+    onQueryChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onAppTap: (AppInfo, Rect?) -> Unit,
+    onWebSearch: () -> Unit,
+    onStoreSearch: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    // Text lives in a TextFieldState (cursor/IME friendly); the ViewModel stays the source of
+    // truth for the query and pushes resets (open/close/clear) back into the field.
+    val fieldState = rememberTextFieldState(query)
+    val latestOnQueryChange by rememberUpdatedState(onQueryChange)
+    LaunchedEffect(fieldState) {
+        snapshotFlow { fieldState.text.toString() }.collect { latestOnQueryChange(it) }
+    }
+    LaunchedEffect(query) {
+        if (fieldState.text.toString() != query) fieldState.setTextAndPlaceCursorAtEnd(query)
+    }
+    val style = LocalGlassStyle.current
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(isOpen) {
+        if (isOpen) {
+            delay(80)
+            try {
+                focusRequester.requestFocus()
+                keyboard?.show()
+            } catch (e: IllegalStateException) {
+                // Field not attached yet (overlay still animating in); the user can tap it.
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val p = progress()
+                alpha = p
+                translationY = (1f - p) * -56.dp.toPx()
+            }
+            .pointerInput(Unit) { detectTapGestures { onDismiss() } }
+            .statusBarsPadding()
+            .imePadding(),
+    ) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GlassSurface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp),
+                    shape = RoundedCornerShape(25.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GlassGlyph(Glyph.Search, style.secondaryContent, size = 18.dp)
+                        Spacer(Modifier.width(10.dp))
+                        BasicTextField(
+                            state = fieldState,
+                            lineLimits = TextFieldLineLimits.SingleLine,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = style.content),
+                            cursorBrush = SolidColor(style.accent),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            onKeyboardAction = { onSubmit() },
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(focusRequester),
+                            decorator = { inner ->
+                                Box(contentAlignment = Alignment.CenterStart) {
+                                    if (fieldState.text.isEmpty()) {
+                                        Text("Ara", style = MaterialTheme.typography.bodyLarge, color = style.secondaryContent)
+                                    }
+                                    inner()
+                                }
+                            },
+                        )
+                        if (query.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .glassTapTarget { fieldState.clearText() },
+                            ) {
+                                GlassGlyph(Glyph.Close, style.secondaryContent, size = 16.dp)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    "Vazgeç",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = style.labelColor,
+                    modifier = Modifier.glassTapTarget(onDismiss),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                val best = results.bestMatch
+                if (best != null && query.isNotBlank()) {
+                    item(key = "best") {
+                        GlassSection(title = "En İyi Eşleşme") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .launcherItemGestures(
+                                        key = best.key,
+                                        allowDragStart = { false },
+                                        onTap = { bounds -> onAppTap(best, bounds) },
+                                        onDragStart = { },
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AppIconImage(best, 52.dp)
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(best.label, style = MaterialTheme.typography.titleMedium, color = style.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(best.category.displayName, style = MaterialTheme.typography.bodySmall, color = style.secondaryContent)
+                                }
+                                Text("Aç", style = MaterialTheme.typography.labelLarge, color = style.accent)
+                            }
+                        }
+                    }
+                }
+                if (results.others.isNotEmpty() && query.isNotBlank()) {
+                    item(key = "apps") {
+                        GlassSection(title = "Uygulamalar") {
+                            results.others.chunked(4).forEach { row ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                                ) {
+                                    row.forEach { app ->
+                                        Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                                            AppIconView(
+                                                app = app,
+                                                iconSize = iconSize * 0.9f,
+                                                showLabel = true,
+                                                labelColor = style.content,
+                                                modifier = Modifier.launcherItemGestures(
+                                                    key = app.key,
+                                                    allowDragStart = { false },
+                                                    onTap = { bounds -> onAppTap(app, bounds) },
+                                                    onDragStart = { },
+                                                ),
+                                            )
+                                        }
+                                    }
+                                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (query.isNotBlank()) {
+                    item(key = "more") {
+                        GlassSection(title = "Daha Fazla") {
+                            GlassActionRow(label = "Web'de ara: “${query.trim()}”", onClick = onWebSearch, glyph = Glyph.Search)
+                            GlassActionRow(label = "Play Store'da ara", onClick = onStoreSearch, glyph = Glyph.Grid)
+                        }
+                    }
+                    if (best == null) {
+                        item(key = "empty") {
+                            Text(
+                                "“${query.trim()}” için uygulama bulunamadı",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = style.labelColor,
+                                modifier = Modifier.padding(horizontal = 18.dp),
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "hint") {
+                        Text(
+                            "Uygulama adı, baş harfleri veya kategori yazın",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = style.labelColor.copy(alpha = 0.8f),
+                            modifier = Modifier.padding(horizontal = 18.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

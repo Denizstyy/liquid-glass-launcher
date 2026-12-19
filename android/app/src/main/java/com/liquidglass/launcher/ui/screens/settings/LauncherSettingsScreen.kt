@@ -1,0 +1,320 @@
+package com.liquidglass.launcher.ui.screens.settings
+
+import android.os.Build
+import com.liquidglass.launcher.model.LockClockStyle
+import com.liquidglass.launcher.lock.LockLaunchResult
+import com.liquidglass.launcher.lock.LockScreenPermissions
+import com.liquidglass.launcher.lock.LockScreenStatus
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.liquidglass.launcher.BuildConfig
+import com.liquidglass.launcher.data.apps.IconPackInfo
+import com.liquidglass.launcher.model.BackdropSource
+import com.liquidglass.launcher.model.GlassThemeMode
+import com.liquidglass.launcher.model.GridPreset
+import com.liquidglass.launcher.model.LauncherSettings
+import com.liquidglass.launcher.ui.components.GlassActionRow
+import com.liquidglass.launcher.ui.components.GlassPillButton
+import com.liquidglass.launcher.ui.components.GlassSection
+import com.liquidglass.launcher.ui.components.GlassSegmentedControl
+import com.liquidglass.launcher.ui.components.GlassSliderRow
+import com.liquidglass.launcher.ui.components.GlassSwitchRow
+import com.liquidglass.launcher.ui.components.Glyph
+import com.liquidglass.launcher.ui.glass.GlassRenderMode
+import com.liquidglass.launcher.ui.glass.GlassSurface
+import com.liquidglass.launcher.ui.glass.LocalGlassBackdrop
+import com.liquidglass.launcher.ui.glass.resolveGlassMode
+import com.liquidglass.launcher.ui.theme.LocalGlassStyle
+import com.liquidglass.launcher.ui.theme.WallpaperState
+import kotlin.math.roundToInt
+
+/** Full-height glass settings sheet. Every control applies live through [onUpdate]. */
+@Composable
+fun LauncherSettingsScreen(
+    settings: LauncherSettings,
+    iconPacks: List<IconPackInfo>,
+    wallpaper: WallpaperState,
+    onUpdate: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    onClose: () -> Unit,
+    onSetDefaultLauncher: () -> Unit,
+    onChangeWallpaper: () -> Unit,
+    onRequestWallpaperAccess: () -> Unit,
+    onAddWidget: () -> Unit,
+    onResetLayout: () -> Unit,
+    onResetSettings: () -> Unit,
+    lockPermissions: LockScreenPermissions,
+    onLockScreenEnabled: (Boolean) -> Unit,
+    onOpenOverlayPermission: () -> Unit,
+    onOpenNotificationAccess: () -> Unit,
+    onPreviewLockScreen: () -> Unit,
+    lockStatus: LockScreenStatus = LockScreenStatus(),
+    onOpenBackgroundStart: () -> Unit = {},
+    onOpenBatteryOptimization: () -> Unit = {},
+) {
+    val style = LocalGlassStyle.current
+    val mode = resolveGlassMode(LocalGlassBackdrop.current)
+    GlassSurface(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(top = 12.dp),
+        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp),
+        borderHighlightWidth = 1.2.dp,
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 22.dp, end = 14.dp, top = 16.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Ayarlar", style = MaterialTheme.typography.headlineMedium, color = style.content, modifier = Modifier.weight(1f))
+                GlassPillButton(onClick = onClose, text = "Bitti", accent = true)
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                Spacer(Modifier.height(2.dp))
+                GlassSection(title = "Cam Efekti") {
+                    GlassSliderRow("Bulanıklık", settings.blurIntensity, { v -> onUpdate { it.copy(blurIntensity = v) } })
+                    GlassSliderRow("Kırılma şiddeti", settings.refractionStrength, { v -> onUpdate { it.copy(refractionStrength = v) } })
+                    GlassSliderRow("Cam saydamlığı", settings.glassAlpha, { v -> onUpdate { it.copy(glassAlpha = v) } })
+                    GlassSliderRow("Kenar parlaklığı", settings.rimIntensity, { v -> onUpdate { it.copy(rimIntensity = v) } })
+                    GlassSwitchRow(
+                        label = "Gürültü dokusu",
+                        subtitle = "Cama ince film greni ekler",
+                        checked = settings.enableNoise,
+                        onCheckedChange = { v -> onUpdate { it.copy(enableNoise = v) } },
+                    )
+                }
+
+                GlassSection(title = "Görünüm") {
+                    val themes = GlassThemeMode.entries
+                    GlassSegmentedControl(
+                        options = themes.map { it.displayName },
+                        selectedIndex = themes.indexOf(settings.themeMode),
+                        onSelect = { i -> onUpdate { it.copy(themeMode = themes[i]) } },
+                    )
+                    val sources = BackdropSource.entries
+                    GlassSegmentedControl(
+                        options = sources.map { it.displayName },
+                        selectedIndex = sources.indexOf(settings.backdropSource),
+                        onSelect = { i -> onUpdate { it.copy(backdropSource = sources[i]) } },
+                    )
+                    if (settings.backdropSource == BackdropSource.SYSTEM_WALLPAPER && wallpaper.images.sharp == null) {
+                        Text(
+                            text = if (!wallpaper.systemWallpaperReadable) {
+                                "Sistem duvar kağıdına erişim kısıtlı. Cam şu an yarı saydam modda; gerçek kırılma için erişim verin veya Liquid Aurora arka planını seçin."
+                            } else {
+                                "Canlı duvar kağıdı kullanılıyor; cam yarı saydam modda çizilir."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = style.secondaryContent,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                        )
+                        if (!wallpaper.systemWallpaperReadable) {
+                            GlassActionRow("Duvar kağıdı erişimi ver", onRequestWallpaperAccess, glyph = Glyph.Wallpaper)
+                        }
+                    }
+                    GlassActionRow("Duvar kağıdını değiştir", onChangeWallpaper, glyph = Glyph.Wallpaper)
+                }
+
+                GlassSection(title = "Ana Ekran") {
+                    val grids = GridPreset.entries
+                    GlassSegmentedControl(
+                        options = grids.map { it.label },
+                        selectedIndex = grids.indexOf(settings.gridPreset),
+                        onSelect = { i -> onUpdate { it.copy(gridPreset = grids[i]) } },
+                    )
+                    GlassSliderRow(
+                        label = "İkon boyutu",
+                        value = settings.iconScale,
+                        onValueChange = { v -> onUpdate { it.copy(iconScale = v) } },
+                        valueRange = LauncherSettings.MIN_ICON_SCALE..LauncherSettings.MAX_ICON_SCALE,
+                        valueText = "${(settings.iconScale * 100).roundToInt()}%",
+                    )
+                    GlassSwitchRow(
+                        label = "Uygulama etiketleri",
+                        checked = settings.showLabels,
+                        onCheckedChange = { v -> onUpdate { it.copy(showLabels = v) } },
+                    )
+                    GlassSwitchRow(
+                        label = "Bildirim rozetleri",
+                        subtitle = if (lockPermissions.notificationAccess) "İkonlarda okunmamış bildirim sayısı" else "Bildirim erişimi gerekir",
+                        checked = settings.notificationBadges,
+                        onCheckedChange = { v -> onUpdate { it.copy(notificationBadges = v) } },
+                    )
+                    if (settings.notificationBadges && !lockPermissions.notificationAccess) {
+                        GlassActionRow("Bildirim erişimi ver", onOpenNotificationAccess, glyph = Glyph.Bell, trailing = "Gerekli")
+                    }
+                    GlassActionRow("Widget ekle", onAddWidget, glyph = Glyph.Widget)
+                }
+
+                GlassSection(title = "Kilit Ekranı") {
+                    GlassSwitchRow(
+                        label = "Liquid Glass kilit ekranı",
+                        subtitle = "Sistem kilidinin üstünde gösterilir. PIN, desen ve parmak izi sistemde kalır.",
+                        checked = settings.lockScreenEnabled,
+                        onCheckedChange = onLockScreenEnabled,
+                    )
+                    if (settings.lockScreenEnabled) {
+                        GlassActionRow(
+                            label = "Diğer uygulamaların üzerinde göster",
+                            onClick = onOpenOverlayPermission,
+                            glyph = Glyph.LockClosed,
+                            trailing = if (lockPermissions.overlay) "Verildi" else "Gerekli",
+                        )
+                        GlassActionRow(
+                            label = "Bildirim erişimi",
+                            onClick = onOpenNotificationAccess,
+                            glyph = Glyph.Bell,
+                            trailing = if (lockPermissions.notificationAccess) "Verildi" else "Önerilir",
+                        )
+                        GlassActionRow(
+                            label = "Arka planda açılma ve kilit ekranında gösterme",
+                            onClick = onOpenBackgroundStart,
+                            glyph = Glyph.LockOpen,
+                            trailing = "Ayarla",
+                        )
+                        GlassActionRow(
+                            label = "Pil kısıtlaması",
+                            onClick = onOpenBatteryOptimization,
+                            glyph = Glyph.Alarm,
+                            trailing = if (lockPermissions.batteryUnrestricted) "Kapalı" else "Kapatın",
+                        )
+                        LockStatusText(lockStatus)
+                        if (!lockPermissions.overlay || !lockPermissions.notificationAccess) {
+                            Text(
+                                text = "Uygulama Play Store dışından kurulduysa Android 13+ bildirim erişimini engelleyebilir: " +
+                                    "Ayarlar › Uygulamalar › Liquid Glass › ⋮ › \"Kısıtlanmış ayarlara izin ver\" seçeneğini açın.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = style.secondaryContent,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                            )
+                        }
+                        GlassSwitchRow(
+                            label = "Bildirimleri göster",
+                            checked = settings.lockShowNotifications,
+                            onCheckedChange = { v -> onUpdate { it.copy(lockShowNotifications = v) } },
+                        )
+                        GlassSwitchRow(
+                            label = "Medya kontrollerini göster",
+                            checked = settings.lockShowMedia,
+                            onCheckedChange = { v -> onUpdate { it.copy(lockShowMedia = v) } },
+                        )
+                        Text(
+                            "Saat stili",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = style.content,
+                            modifier = Modifier.padding(start = 18.dp, top = 6.dp),
+                        )
+                        val clockStyles = LockClockStyle.entries
+                        GlassSegmentedControl(
+                            options = clockStyles.map { it.displayName },
+                            selectedIndex = clockStyles.indexOf(settings.lockClockStyle),
+                            onSelect = { i -> onUpdate { it.copy(lockClockStyle = clockStyles[i]) } },
+                        )
+                        GlassActionRow("Kilit ekranını önizle", onPreviewLockScreen, glyph = Glyph.LockOpen)
+                    }
+                }
+
+                GlassSection(title = "İkon Paketi") {
+                    GlassActionRow(
+                        label = "Sistem ikonları (Squircle)",
+                        onClick = { onUpdate { it.copy(iconPackPackage = null) } },
+                        selected = settings.iconPackPackage == null,
+                    )
+                    if (iconPacks.isEmpty()) {
+                        Text(
+                            "Yüklü ikon paketi bulunamadı (ADW / GO / Nova uyumlu paketler desteklenir).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = style.secondaryContent,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                        )
+                    }
+                    iconPacks.forEach { pack ->
+                        GlassActionRow(
+                            label = pack.label,
+                            onClick = { onUpdate { it.copy(iconPackPackage = pack.packageName) } },
+                            selected = settings.iconPackPackage == pack.packageName,
+                        )
+                    }
+                }
+
+                GlassSection(title = "Sistem") {
+                    GlassActionRow("Varsayılan başlatıcı olarak ayarla", onSetDefaultLauncher, glyph = Glyph.Home)
+                }
+
+                GlassSection(title = "Sıfırlama") {
+                    GlassActionRow("Ana ekran düzenini sıfırla", onResetLayout, glyph = Glyph.Grid, destructive = true)
+                    GlassActionRow("Tüm ayarları sıfırla", onResetSettings, glyph = Glyph.Trash, destructive = true)
+                }
+
+                Text(
+                    text = "Liquid Glass Launcher ${BuildConfig.VERSION_NAME} · Cam motoru: ${mode.describe()} · API ${Build.VERSION.SDK_INT}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = style.secondaryContent,
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                )
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+private fun GlassRenderMode.describe(): String = when (this) {
+    GlassRenderMode.SHADER -> "AGSL kırılma + bulanıklık"
+    GlassRenderMode.BLUR -> "RenderEffect bulanıklık"
+    GlassRenderMode.PREBLURRED -> "Önceden bulanıklaştırılmış arka plan"
+    GlassRenderMode.TRANSLUCENT -> "Yarı saydam katman"
+}
+
+@Composable
+private fun LockStatusText(status: LockScreenStatus) {
+    val style = LocalGlassStyle.current
+    val time = if (status.lastAttemptAt > 0L) {
+        " (" + java.text.SimpleDateFormat("HH:mm", java.util.Locale.forLanguageTag("tr")).format(java.util.Date(status.lastAttemptAt)) + ")"
+    } else {
+        ""
+    }
+    val service = if (status.serviceRunning) "Servis çalışıyor" else "Servis çalışmıyor"
+    val hint = when {
+        !status.serviceRunning ->
+            "\nKilit ekranı servisi durmuş. Bu ekranı kapatıp açın; sorun sürerse pil kısıtlamasını kapatın."
+        status.lastResult == LockLaunchResult.BLOCKED ->
+            "\nTelefon, kilit ekranının arka planda açılmasını engelledi. Xiaomi / Redmi / POCO: \"Arka planda çalışırken " +
+                "açılır pencereleri göster\" ve \"Kilit ekranında göster\" izinlerini açın. Oppo / Realme / Vivo: " +
+                "\"Kilit ekranında göster\" ve \"Otomatik başlatma\"yı açın. Ardından pil kısıtlamasını kapatın."
+        status.lastResult == LockLaunchResult.NO_OVERLAY ->
+            "\n\"Diğer uygulamaların üzerinde göster\" izni gerekli."
+        else -> ""
+    }
+    Text(
+        text = "Durum: $service · Son deneme: ${status.lastResult.label}$time$hint",
+        style = MaterialTheme.typography.bodySmall,
+        color = style.secondaryContent,
+        modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+    )
+}

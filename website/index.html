@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liquid Glass Launcher — Android ve Linux için cam görünümlü başlatıcı</title>
+<meta name="description" content="Android ana ekranı ve kilit ekranı, Linux masaüstü için tam ekran uygulama başlatıcı. Duvar kağıdınızı kıran sıvı cam paneller, Türkçe arama, ücretsiz ve açık kaynak.">
+<meta property="og:title" content="Liquid Glass Launcher">
+<meta property="og:description" content="Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı.">
+<meta property="og:image" content="/img/og.jpg">
+<meta name="theme-color" content="#16123d">
+<link rel="icon" href="/img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@200;300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="wallpaper" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+
+<header class="top">
+  <a class="brand" href="/"><img src="/img/icon-192.png" alt="" width="32" height="32">Liquid Glass Launcher</a>
+  <nav aria-label="Sayfa içi">
+    <a href="#indir">İndir</a>
+    <a href="#ozellikler">Özellikler</a>
+    <a href="#kurulum">Kurulum</a>
+    <a href="https://github.com/Denizstyy/liquid-glass-launcher">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="hero-title">
+    <p class="date" id="date">Cumartesi, 19 Aralık</p>
+    <p class="clock" id="clock" aria-hidden="true">18:03</p>
+    <h1 id="hero-title">Duvar kağıdınızın üstünde<br>sıvı cam bir başlatıcı.</h1>
+    <p class="lede">Android'de ana ekran ve kilit ekranı, Linux'ta tam ekran uygulama başlatıcı. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar; aramayı Türkçe harflerle yazsanız da yazmasanız da bulur.</p>
+
+    <div class="demo glass" role="search">
+      <label class="search glass" for="demo-q">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+        <input id="demo-q" type="search" placeholder="Deneyin: “dosya”, “cozumleyici”, “vsc”" autocomplete="off" spellcheck="false" aria-describedby="demo-note">
+      </label>
+      <ul class="apps" id="demo-apps" aria-live="polite"></ul>
+      <p class="note" id="demo-note">Bu, başlatıcının arama sıralamasının tarayıcıdaki kopyası. Gerçek uygulamada Enter seçili uygulamayı açar.</p>
+    </div>
+  </section>
+
+  <section class="downloads" id="indir" aria-labelledby="dl-title">
+    <h2 id="dl-title">İndir</h2>
+    <div class="dock glass">
+      <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/releases/latest/download/LiquidGlassLauncher.apk">
+        <strong>Android</strong><span>APK, Android 8.0 ve üstü, 1,7 MB</span>
+      </a>
+      <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/releases/latest/download/liquid-glass-launcher_1.0.0_amd64.deb">
+        <strong>Ubuntu, Debian, Mint</strong><span>.deb paketi, x86-64, 55 MB</span>
+      </a>
+      <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/releases/latest/download/liquid-glass-launcher-1.0.0-linux-x64.tar.gz">
+        <strong>Diğer Linux dağıtımları</strong><span>Taşınabilir arşiv, x86-64, 73 MB</span>
+      </a>
+    </div>
+    <p class="fine">Linux paketleri kendi Java çalışma ortamını içerir; ayrıca bir şey kurmanız gerekmez. Kaynak kodu MIT lisanslıdır.</p>
+  </section>
+
+  <section class="shots" aria-labelledby="shots-title">
+    <h2 id="shots-title">Linux'ta nasıl görünüyor</h2>
+    <div class="strip" tabindex="0" aria-label="Ekran görüntüleri, yatay kaydırılabilir">
+      <figure><img src="/img/linux-home-dark.webp" width="1600" height="1000" alt="Koyu temada ana görünüm: saat, pil ve çalan müzik widget'ları, uygulama ızgarası ve dock" loading="lazy"><figcaption>Ana görünüm, koyu tema</figcaption></figure>
+      <figure><img src="/img/linux-search.webp" width="1600" height="1000" alt="Arama sonuçları listesi, ilk sonuç seçili" loading="lazy"><figcaption>Yazmaya başlayınca arama</figcaption></figure>
+      <figure><img src="/img/linux-library-light.webp" width="1600" height="1000" alt="Açık temada Kütüphane: uygulamalar kategorilere ayrılmış" loading="lazy"><figcaption>Kütüphane, açık tema</figcaption></figure>
+      <figure><img src="/img/linux-settings.webp" width="1600" height="1000" alt="Ayarlar paneli: tema, cam yoğunluğu, bulanıklık ve simge boyutu" loading="lazy"><figcaption>Ayarlar</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="features" id="ozellikler" aria-labelledby="feat-title">
+    <h2 id="feat-title">Neler yapıyor</h2>
+    <div class="cols">
+      <div>
+        <h3>Android</h3>
+        <ul>
+          <li><b>Ana ekran.</b> Sayfalar, dock, klasörler, sürükle-bırak düzenleme ve simgeler sallanırken taşıma.</li>
+          <li><b>Kilit ekranı.</b> İnce cam saat, bildirimler, çalan müzik, fener ve kamera. Yukarı kaydırınca sistemin kendi PIN veya parmak izi ekranına geçer.</li>
+          <li><b>Bildirim rozetleri.</b> Okunmamış bildirim sayısı simgelerin köşesinde görünür.</li>
+          <li><b>Widget'lar.</b> Saat, pil, Şimdi Çalıyor ve telefondaki tüm Android widget'ları.</li>
+          <li><b>Arama ve Kütüphane.</b> Aşağı kaydırınca arama, son sayfada kategorilere ayrılmış uygulamalar.</li>
+          <li><b>Simge paketleri.</b> Play Store'daki popüler simge paketleriyle uyumlu.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Linux</h3>
+        <ul>
+          <li><b>Tam ekran başlatıcı.</b> Sayfalı uygulama ızgarası, fare tekerleği veya ok tuşlarıyla sayfa değiştirme.</li>
+          <li><b>Hemen yazın.</b> Pencere açılınca yazmaya başlamanız yeterli; ↑ ↓ ile seçip Enter ile açarsınız.</li>
+          <li><b>Kendi uygulamalarınız.</b> GNOME, KDE, XFCE, Cinnamon ve MATE menüsündeki her şey; Flatpak ve Snap dahil.</li>
+          <li><b>Sistemin simgeleri.</b> Seçili simge temanızı kullanır, yoksa renkli harf simgesi gösterir.</li>
+          <li><b>Dock ve sık kullanılanlar.</b> Sağ tıkla sabitleyin; en çok açtıklarınız üstte belirir.</li>
+          <li><b>Klavye kısayolu.</b> <code>liquid-glass-launcher --toggle</code> komutunu Super+Boşluk gibi bir tuşa atayın.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="install" id="kurulum" aria-labelledby="inst-title">
+    <h2 id="inst-title">Kurulum</h2>
+    <div class="tabs" role="tablist" aria-label="Platform">
+      <button role="tab" aria-selected="true" aria-controls="t-deb" id="b-deb">Ubuntu ve Debian</button>
+      <button role="tab" aria-selected="false" aria-controls="t-tar" id="b-tar" tabindex="-1">Diğer dağıtımlar</button>
+      <button role="tab" aria-selected="false" aria-controls="t-apk" id="b-apk" tabindex="-1">Android</button>
+    </div>
+    <div class="panel glass" role="tabpanel" id="t-deb" aria-labelledby="b-deb">
+      <ol>
+        <li>.deb dosyasını indirin.</li>
+        <li>İndirilenler klasöründe terminal açıp kurun:<pre><code>sudo apt install ./liquid-glass-launcher_1.0.0_amd64.deb</code></pre></li>
+        <li>Uygulama menüsünden <b>Liquid Glass Launcher</b>'ı açın. Ayarlar'dan "Oturum açılınca başlat"ı açarsanız kısayolla anında gelir.</li>
+      </ol>
+    </div>
+    <div class="panel glass" role="tabpanel" id="t-tar" aria-labelledby="b-tar" hidden>
+      <ol>
+        <li>Arşivi indirin ve açın:<pre><code>tar xzf liquid-glass-launcher-1.0.0-linux-x64.tar.gz</code></pre></li>
+        <li>Yalnızca kendi kullanıcınız için kurun; yönetici izni gerekmez:<pre><code>sh liquid-glass-launcher-1.0.0/install.sh</code></pre></li>
+        <li>Kaldırmak için aynı klasördeki <code>uninstall.sh</code> dosyasını çalıştırın.</li>
+      </ol>
+    </div>
+    <div class="panel glass" role="tabpanel" id="t-apk" aria-labelledby="b-apk" hidden>
+      <ol>
+        <li>APK'yı telefonda açın ve bilinmeyen kaynaklardan kuruluma izin verin.</li>
+        <li>Ana ekran tuşuna basıp <b>Liquid Glass</b>'ı varsayılan başlatıcı seçin.</li>
+        <li>Kilit ekranı için Ayarlar › Kilit Ekranı'ndan "Diğer uygulamaların üzerinde göster" ve bildirim erişimi verin. Android 13 ve üstünde bildirim erişimi gri görünürse Ayarlar › Uygulamalar › Liquid Glass › ⋮ › "Kısıtlanmış ayarlara izin ver"i seçin.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">Sık sorulanlar</h2>
+    <details>
+      <summary>Kilit ekranı telefonumun PIN'ini veya parmak izini değiştiriyor mu?</summary>
+      <p>Hayır. Android, uygulamaların sistem kilidinin yerini almasına izin vermez. Liquid Glass kilit ekranı sistem kilidinin üstünde gösterilir; yukarı kaydırdığınızda telefonun kendi kilit açma ekranı gelir, güvenlik aynen kalır.</p>
+    </details>
+    <details>
+      <summary>Kilit ekranı açılmıyor.</summary>
+      <p>Ayarlar › Kilit Ekranı'ndaki Durum satırına bakın. "Sistem engelledi" yazıyorsa telefon arka planda pencere açılmasını engelliyordur. Xiaomi, Redmi ve POCO'da "Arka planda çalışırken açılır pencereleri göster" ile "Kilit ekranında göster"i, Oppo, Realme ve Vivo'da "Kilit ekranında göster" ile "Otomatik başlatma"yı açın, ardından pil kısıtlamasını kaldırın.</p>
+    </details>
+    <details>
+      <summary>Linux'ta klavye kısayolunu nasıl atarım?</summary>
+      <p>GNOME'da Ayarlar › Klavye › Klavye Kısayolları › Özel Kısayollar'a, KDE'de Sistem Ayarları › Kısayollar › Yeni'ye <code>liquid-glass-launcher --toggle</code> komutunu ekleyin. Başlatıcı zaten çalışıyorsa komut onu anında açar veya gizler.</p>
+    </details>
+    <details>
+      <summary>Wayland'de çalışır mı?</summary>
+      <p>Evet, XWayland üzerinden çalışır. Bu, GNOME ve KDE'nin Wayland oturumlarında varsayılan olarak açıktır.</p>
+    </details>
+    <details>
+      <summary>Hangi verileri topluyor?</summary>
+      <p>Hiçbirini. Uygulamalar internete bağlanmaz. Ayarlar ve en çok açtığınız uygulamaların sayısı yalnızca cihazınızda saklanır.</p>
+    </details>
+  </section>
+</main>
+
+<footer>
+  <p>Liquid Glass Launcher, MIT lisanslı açık kaynak bir projedir. Apple veya Google ile bağlantısı yoktur.</p>
+  <p><a href="https://github.com/Denizstyy/liquid-glass-launcher">Kaynak kodu</a> <a href="https://github.com/Denizstyy/liquid-glass-launcher/issues">Sorun bildirin</a></p>
+</footer>
+<script src="/app.js" defer></script>
+</body>
+</html>

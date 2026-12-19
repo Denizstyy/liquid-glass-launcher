@@ -1,0 +1,189 @@
+package com.liquidglass.launcher.data.widgets
+
+import android.app.Activity
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.Drawable
+import android.os.Build
+import android.os.Bundle
+import android.util.Log
+import androidx.compose.runtime.Immutable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.ceil
+
+@Immutable
+data class WidgetProviderEntry(
+    val provider: ComponentName,
+    val label: String,
+    val appLabel: String,
+    val minWidthPx: Int,
+    val minHeightPx: Int,
+    val needsConfiguration: Boolean,
+)
+
+/**
+ * Thin, defensive wrapper over [AppWidgetHost] / [AppWidgetManager]. Every platform call is
+ * guarded because providers can be uninstalled, crash, or be blocked by OEM policies.
+ */
+class LauncherWidgetHostManager(context: Context) {
+
+    private val appContext = context.applicationContext
+    val appWidgetManager: AppWidgetManager = AppWidgetManager.getInstance(appContext)
+    private val host = AppWidgetHost(appContext, HOST_ID)
+
+    fun startListening() {
+        try {
+            host.startListening()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "startListening failed", e)
+        }
+    }
+
+    fun stopListening() {
+        try {
+            host.stopListening()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "stopListening failed", e)
+        }
+    }
+
+    fun allocateId(): Int = host.allocateAppWidgetId()
+
+    fun deleteId(appWidgetId: Int) {
+        try {
+            host.deleteAppWidgetId(appWidgetId)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "deleteAppWidgetId($appWidgetId) failed", e)
+        }
+    }
+
+    fun bindIfAllowed(appWidgetId: Int, provider: ComponentName): Boolean = try {
+        appWidgetManager.bindAppWidgetIdIfAllowed(appWidgetId, provider)
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "bindAppWidgetIdIfAllowed failed", e)
+        false
+    }
+
+    fun bindIntent(appWidgetId: Int, provider: ComponentName): Intent =
+        Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider)
+
+    fun providerInfo(appWidgetId: Int): AppWidgetProviderInfo? = try {
+        appWidgetManager.getAppWidgetInfo(appWidgetId)
+    } catch (e: RuntimeException) {
+        null
+    }
+
+    fun needsConfiguration(info: AppWidgetProviderInfo): Boolean {
+        if (info.configure == null) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val optional = info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0
+            val reconfigurable = info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE != 0
+            if (optional && reconfigurable) return false
+        }
+        return true
+    }
+
+    /** Starts the provider's configure activity; result arrives in Activity.onActivityResult. */
+    fun startConfigure(activity: Activity, appWidgetId: Int, requestCode: Int): Boolean = try {
+        host.startAppWidgetConfigureActivityForResult(activity, appWidgetId, 0, requestCode, null)
+        true
+    } catch (e: RuntimeException) {
+        // ActivityNotFoundException / SecurityException from the provider.
+        Log.w(TAG, "configure activity failed", e)
+        false
+    }
+
+    fun createView(context: Context, appWidgetId: Int): AppWidgetHostView? {
+        val info = providerInfo(appWidgetId) ?: return null
+        return try {
+            host.createView(context, appWidgetId, info).apply { setAppWidget(appWidgetId, info) }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "createView failed for $appWidgetId", e)
+            null
+        }
+    }
+
+    fun updateSize(view: AppWidgetHostView, widthDp: Int, heightDp: Int) {
+        try {
+            val options = Bundle().apply {
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, heightDp)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, widthDp)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, heightDp)
+            }
+            @Suppress("DEPRECATION")
+            view.updateAppWidgetSize(options, widthDp, heightDp, widthDp, heightDp)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "updateAppWidgetSize failed", e)
+        }
+    }
+
+    suspend fun installedProviders(): List<WidgetProviderEntry> = withContext(Dispatchers.IO) {
+        val pm = appContext.packageManager
+        val providers = try {
+            appWidgetManager.installedProviders
+        } catch (e: RuntimeException) {
+            emptyList()
+        }
+        providers.mapNotNull { info ->
+            try {
+                val appLabel = try {
+                    pm.getApplicationLabel(pm.getApplicationInfo(info.provider.packageName, 0)).toString()
+                } catch (e: Exception) {
+                    info.provider.packageName
+                }
+                WidgetProviderEntry(
+                    provider = info.provider,
+                    label = info.loadLabel(pm).orEmpty().ifBlank { appLabel },
+                    appLabel = appLabel,
+                    minWidthPx = info.minWidth,
+                    minHeightPx = info.minHeight,
+                    needsConfiguration = needsConfiguration(info),
+                )
+            } catch (e: RuntimeException) {
+                null
+            }
+        }.sortedWith(compareBy({ it.appLabel.lowercase() }, { it.label.lowercase() }))
+    }
+
+    suspend fun loadPreview(provider: ComponentName, density: Int): Drawable? = withContext(Dispatchers.IO) {
+        try {
+            val info = appWidgetManager.installedProviders.firstOrNull { it.provider == provider } ?: return@withContext null
+            info.loadPreviewImage(appContext, density) ?: info.loadIcon(appContext, density)
+        } catch (e: RuntimeException) {
+            null
+        } catch (e: OutOfMemoryError) {
+            null
+        }
+    }
+
+    /** Releases ids allocated by this host that the layout no longer references. */
+    fun cleanupOrphans(validIds: Set<Int>) {
+        try {
+            host.appWidgetIds.filterNot { it in validIds }.forEach { deleteId(it) }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "cleanupOrphans failed", e)
+        }
+    }
+
+    /** Converts provider minimum dimensions to cell spans. */
+    fun spanFor(minWidthPx: Int, minHeightPx: Int, cellWidthPx: Float, cellHeightPx: Float, columns: Int, rows: Int): Pair<Int, Int> {
+        if (cellWidthPx <= 0f || cellHeightPx <= 0f) return 2 to 2
+        val sx = ceil(minWidthPx / cellWidthPx).toInt().coerceIn(1, columns)
+        val sy = ceil(minHeightPx / cellHeightPx).toInt().coerceIn(1, rows)
+        return sx to sy
+    }
+
+    companion object {
+        private const val TAG = "WidgetHost"
+        const val HOST_ID = 0x4C47
+    }
+}

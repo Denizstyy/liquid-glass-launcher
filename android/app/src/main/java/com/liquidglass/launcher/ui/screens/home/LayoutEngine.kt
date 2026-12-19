@@ -1,0 +1,461 @@
+package com.liquidglass.launcher.ui.screens.home
+
+import androidx.compose.runtime.Immutable
+import com.liquidglass.launcher.model.AppInfo
+import com.liquidglass.launcher.model.BuiltInWidgetType
+import com.liquidglass.launcher.model.FolderItem
+import com.liquidglass.launcher.model.GridConfig
+import com.liquidglass.launcher.model.HomeItem
+import com.liquidglass.launcher.model.HomePage
+import com.liquidglass.launcher.model.LauncherLayout
+import com.liquidglass.launcher.model.appKeys
+import com.liquidglass.launcher.model.isWidget
+import java.util.UUID
+import kotlin.math.min
+
+/** Where a dragged item came from. */
+sealed interface DragSource {
+    data class Page(val pageIndex: Int) : DragSource
+    data object Dock : DragSource
+    data class Folder(val folderId: String) : DragSource
+}
+
+@Immutable
+data class DragPayload(val item: HomeItem, val source: DragSource)
+
+/** Where a dragged item would land if released now. */
+sealed interface DropTarget {
+    data class Cell(val page: Int, val x: Int, val y: Int, val mergeWithId: String? = null) : DropTarget
+    data class Dock(val index: Int, val mergeWithId: String? = null) : DropTarget
+    data object RemoveFromHome : DropTarget
+    data object Uninstall : DropTarget
+    data object None : DropTarget
+}
+
+val DropTarget.mergeId: String?
+    get() = when (this) {
+        is DropTarget.Cell -> mergeWithId
+        is DropTarget.Dock -> mergeWithId
+        else -> null
+    }
+
+sealed interface DropEffect {
+    data class Uninstall(val appKey: String) : DropEffect
+    data class DeleteWidget(val appWidgetId: Int) : DropEffect
+}
+
+data class DropOutcome(val layout: LauncherLayout, val accepted: Boolean, val effect: DropEffect? = null)
+
+/**
+ * Pure layout operations on [LauncherLayout]. No Android dependencies, fully unit-testable.
+ */
+object LayoutEngine {
+
+    fun newId(prefix: String): String = prefix + "_" + UUID.randomUUID().toString().replace("-", "").take(12)
+
+    // ---------------------------------------------------------------- geometry
+
+    fun occupancy(items: List<HomeItem>, grid: GridConfig, exclude: Set<String> = emptySet()): Array<BooleanArray> {
+        val occ = Array(grid.rows) { BooleanArray(grid.columns) }
+        for (item in items) {
+            if (item.id in exclude) continue
+            for (dy in 0 until item.spanY) for (dx in 0 until item.spanX) {
+                val x = item.x + dx
+                val y = item.y + dy
+                if (x in 0 until grid.columns && y in 0 until grid.rows) occ[y][x] = true
+            }
+        }
+        return occ
+    }
+
+    fun fits(occ: Array<BooleanArray>, x: Int, y: Int, spanX: Int, spanY: Int, grid: GridConfig): Boolean {
+        if (x < 0 || y < 0 || x + spanX > grid.columns || y + spanY > grid.rows) return false
+        for (dy in 0 until spanY) for (dx in 0 until spanX) if (occ[y + dy][x + dx]) return false
+        return true
+    }
+
+    /** Free cell for a [spanX]×[spanY] item; nearest to the preferred cell, else reading order. */
+    fun findFreeCell(
+        items: List<HomeItem>,
+        grid: GridConfig,
+        spanX: Int,
+        spanY: Int,
+        preferX: Int = -1,
+        preferY: Int = -1,
+        exclude: Set<String> = emptySet(),
+    ): Pair<Int, Int>? {
+        if (spanX > grid.columns || spanY > grid.rows) return null
+        val occ = occupancy(items, grid, exclude)
+        var best: Pair<Int, Int>? = null
+        var bestScore = Long.MAX_VALUE
+        for (y in 0..grid.rows - spanY) for (x in 0..grid.columns - spanX) {
+            if (!fits(occ, x, y, spanX, spanY, grid)) continue
+            val order = (y * grid.columns + x).toLong()
+            val score = if (preferX < 0 || preferY < 0) {
+                order
+            } else {
+                val dx = (x - preferX).toLong()
+                val dy = (y - preferY).toLong()
+                (dx * dx + dy * dy) * 1000L + order
+            }
+            if (score < bestScore) {
+                bestScore = score
+                best = x to y
+            }
+        }
+        return best
+    }
+
+    fun itemAt(items: List<HomeItem>, x: Int, y: Int, excludeId: String? = null): HomeItem? =
+        items.firstOrNull {
+            it.id != excludeId && x >= it.x && x < it.x + it.spanX && y >= it.y && y < it.y + it.spanY
+        }
+
+    // ---------------------------------------------------------------- creation & sync
+
+    fun defaultLayout(apps: List<AppInfo>, dockPackages: List<String>, grid: GridConfig): LauncherLayout {
+        val dockApps = dockPackages
+            .mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
+            .distinctBy { it.key }
+            .take(grid.dockCapacity)
+        val dock = dockApps.mapIndexed { i, app -> HomeItem.App(newId("app"), app.key, x = i, y = 0) }
+        val dockKeys = dockApps.mapTo(HashSet()) { it.key }
+        val clock = HomeItem.BuiltInWidget(
+            id = newId("widget"),
+            type = BuiltInWidgetType.CLOCK_DATE,
+            x = 0,
+            y = 0,
+            spanX = min(4, grid.columns),
+            spanY = min(2, grid.rows),
+        )
+        val base = LauncherLayout(
+            pages = listOf(HomePage(newId("page"), listOf(clock))),
+            dock = dock,
+            knownAppKeys = apps.mapTo(HashSet()) { it.key },
+        )
+        return appendApps(base, apps.filterNot { it.key in dockKeys }.map { it.key }, grid)
+    }
+
+    /** Places apps after the last occupied page, iOS style; adds pages as needed. */
+    fun appendApps(layout: LauncherLayout, appKeys: List<String>, grid: GridConfig): LauncherLayout {
+        if (appKeys.isEmpty()) return layout
+        val pages = layout.pages.toMutableList()
+        if (pages.isEmpty()) pages += HomePage(newId("page"))
+        var pageIndex = pages.lastIndex
+        for (key in appKeys) {
+            var cell = findFreeCell(pages[pageIndex].items, grid, 1, 1)
+            if (cell == null) {
+                pages += HomePage(newId("page"))
+                pageIndex = pages.lastIndex
+                cell = 0 to 0
+            }
+            val page = pages[pageIndex]
+            pages[pageIndex] = page.copy(items = page.items + HomeItem.App(newId("app"), key, cell.first, cell.second))
+        }
+        return layout.copy(pages = pages)
+    }
+
+    /** Removes uninstalled apps, collapses one-app folders, drops empty pages. */
+    fun prune(layout: LauncherLayout, installed: Set<String>): LauncherLayout {
+        fun clean(item: HomeItem): HomeItem? = when (item) {
+            is HomeItem.App -> item.takeIf { it.appKey in installed }
+            is HomeItem.Folder -> {
+                val keys = item.folder.appKeys.filter { it in installed }.distinct()
+                when (keys.size) {
+                    0 -> null
+                    1 -> HomeItem.App(newId("app"), keys[0], item.x, item.y)
+                    else -> if (keys == item.folder.appKeys) item else item.copy(folder = item.folder.copy(appKeys = keys))
+                }
+            }
+            else -> item
+        }
+        var changed = false
+        val pages = layout.pages.map { page ->
+            val items = page.items.mapNotNull(::clean)
+            if (items != page.items) changed = true
+            if (items == page.items) page else page.copy(items = items)
+        }
+        val dock = layout.dock.mapNotNull(::clean)
+        if (dock != layout.dock) changed = true
+        if (!changed) return layout
+        return removeEmptyPages(layout.copy(pages = pages, dock = reindexDock(dock)))
+    }
+
+    /**
+     * Reconciles the layout with the installed app set: prunes removed apps and appends apps
+     * that were installed since the last sync.
+     */
+    fun sync(layout: LauncherLayout, installedOrdered: List<String>, grid: GridConfig): LauncherLayout {
+        val installed = installedOrdered.toHashSet()
+        var result = prune(layout, installed)
+        val onHome = keysOnHome(result)
+        val fresh = installedOrdered.filter { it !in layout.knownAppKeys && it !in onHome }
+        if (fresh.isNotEmpty()) result = appendApps(result, fresh, grid)
+        return if (result.knownAppKeys == installed) result else result.copy(knownAppKeys = installed)
+    }
+
+    fun keysOnHome(layout: LauncherLayout): Set<String> {
+        val set = HashSet<String>()
+        layout.pages.forEach { page -> page.items.forEach { set.addAll(it.appKeys) } }
+        layout.dock.forEach { set.addAll(it.appKeys) }
+        return set
+    }
+
+    fun widgetIds(layout: LauncherLayout): Set<Int> =
+        layout.pages.flatMap { it.items }.filterIsInstance<HomeItem.AndroidWidget>().mapTo(HashSet()) { it.appWidgetId }
+
+    /** Fits every item into [grid] (after a grid size change), moving what no longer fits. */
+    fun reflow(layout: LauncherLayout, grid: GridConfig): LauncherLayout {
+        val overflow = ArrayList<HomeItem>()
+        val pages = layout.pages.map { page ->
+            val placed = ArrayList<HomeItem>()
+            for (item in page.items.sortedWith(compareBy({ it.y }, { it.x }))) {
+                val clamped = clampSpan(item, grid)
+                val occ = occupancy(placed, grid)
+                if (fits(occ, clamped.x, clamped.y, clamped.spanX, clamped.spanY, grid)) placed += clamped else overflow += clamped
+            }
+            page.copy(items = placed)
+        }
+        val dockCandidates = layout.dock.filterNot { it.isWidget }
+        overflow += layout.dock.filter { it.isWidget }
+        overflow += dockCandidates.drop(grid.dockCapacity)
+        var result = layout.copy(pages = pages, dock = reindexDock(dockCandidates.take(grid.dockCapacity)))
+        for (item in overflow) result = placeAnywhere(result, item, grid)
+        return removeEmptyPages(result)
+    }
+
+    private fun clampSpan(item: HomeItem, grid: GridConfig): HomeItem = when (item) {
+        is HomeItem.BuiltInWidget -> item.copy(spanX = item.spanX.coerceIn(1, grid.columns), spanY = item.spanY.coerceIn(1, grid.rows))
+        is HomeItem.AndroidWidget -> item.copy(spanX = item.spanX.coerceIn(1, grid.columns), spanY = item.spanY.coerceIn(1, grid.rows))
+        else -> item
+    }
+
+    /** First free spot starting at [startPage]; appends a page when everything is full. */
+    fun placeAnywhere(layout: LauncherLayout, item: HomeItem, grid: GridConfig, startPage: Int = 0): LauncherLayout {
+        val fitted = clampSpan(item, grid)
+        val pages = layout.pages.toMutableList()
+        if (pages.isEmpty()) pages += HomePage(newId("page"))
+        val order = (startPage.coerceIn(0, pages.lastIndex) until pages.size) + (0 until startPage.coerceIn(0, pages.size))
+        for (index in order) {
+            val cell = findFreeCell(pages[index].items, grid, fitted.spanX, fitted.spanY) ?: continue
+            pages[index] = pages[index].copy(items = pages[index].items + fitted.moveTo(cell.first, cell.second))
+            return layout.copy(pages = pages)
+        }
+        pages += HomePage(newId("page"), listOf(fitted.moveTo(0, 0)))
+        return layout.copy(pages = pages)
+    }
+
+    fun removeEmptyPages(layout: LauncherLayout, keepIndex: Int? = null): LauncherLayout {
+        val kept = layout.pages.filterIndexed { index, page -> page.items.isNotEmpty() || index == keepIndex }
+        val pages = kept.ifEmpty { listOf(layout.pages.firstOrNull()?.copy(items = emptyList()) ?: HomePage(newId("page"))) }
+        return if (pages == layout.pages) layout else layout.copy(pages = pages)
+    }
+
+    fun ensureTrailingEmptyPage(layout: LauncherLayout): LauncherLayout {
+        val last = layout.pages.lastOrNull()
+        return if (last != null && last.items.isEmpty()) layout else layout.copy(pages = layout.pages + HomePage(newId("page")))
+    }
+
+    private fun reindexDock(dock: List<HomeItem>): List<HomeItem> =
+        dock.mapIndexed { i, item -> if (item.x == i && item.y == 0) item else item.moveTo(i, 0) }
+
+    // ---------------------------------------------------------------- lookups & edits
+
+    fun findItem(layout: LauncherLayout, id: String): HomeItem? =
+        layout.pages.firstNotNullOfOrNull { page -> page.items.firstOrNull { it.id == id } }
+            ?: layout.dock.firstOrNull { it.id == id }
+
+    fun findFolder(layout: LauncherLayout, folderId: String): HomeItem.Folder? =
+        findItem(layout, folderId) as? HomeItem.Folder
+
+    fun pageIndexOf(layout: LauncherLayout, id: String): Int =
+        layout.pages.indexOfFirst { page -> page.items.any { it.id == id } }
+
+    fun removeItem(layout: LauncherLayout, id: String): LauncherLayout {
+        val pages = layout.pages.map { page ->
+            if (page.items.none { it.id == id }) page else page.copy(items = page.items.filterNot { it.id == id })
+        }
+        val dock = if (layout.dock.any { it.id == id }) reindexDock(layout.dock.filterNot { it.id == id }) else layout.dock
+        return layout.copy(pages = pages, dock = dock)
+    }
+
+    fun replaceItem(layout: LauncherLayout, id: String, transform: (HomeItem) -> HomeItem?): LauncherLayout {
+        val pages = layout.pages.map { page ->
+            if (page.items.none { it.id == id }) page else page.copy(items = page.items.mapNotNull { if (it.id == id) transform(it) else it })
+        }
+        val dock = if (layout.dock.any { it.id == id }) {
+            reindexDock(layout.dock.mapNotNull { if (it.id == id) transform(it) else it })
+        } else {
+            layout.dock
+        }
+        return layout.copy(pages = pages, dock = dock)
+    }
+
+    /** Removes [appKey] from a folder; a folder left with one app turns back into that app. */
+    fun removeFromFolder(layout: LauncherLayout, folderId: String, appKey: String): LauncherLayout =
+        replaceItem(layout, folderId) { item ->
+            val folder = item as? HomeItem.Folder ?: return@replaceItem item
+            val keys = folder.folder.appKeys.filterNot { it == appKey }
+            when (keys.size) {
+                0 -> null
+                1 -> HomeItem.App(newId("app"), keys[0], folder.x, folder.y)
+                else -> folder.copy(folder = folder.folder.copy(appKeys = keys))
+            }
+        }
+
+    fun renameFolder(layout: LauncherLayout, folderId: String, name: String): LauncherLayout =
+        replaceItem(layout, folderId) { item ->
+            if (item is HomeItem.Folder) item.copy(folder = item.folder.copy(name = name)) else item
+        }
+
+    // ---------------------------------------------------------------- drag & drop
+
+    /** Applies a drop. Empty pages are kept; the caller compacts them when editing ends. */
+    fun applyDrop(
+        layout: LauncherLayout,
+        payload: DragPayload,
+        target: DropTarget,
+        grid: GridConfig,
+        folderNameFor: (String) -> String,
+    ): DropOutcome {
+        val item = payload.item
+        val base = when (val source = payload.source) {
+            is DragSource.Folder -> {
+                val app = item as? HomeItem.App ?: return DropOutcome(layout, accepted = false)
+                removeFromFolder(layout, source.folderId, app.appKey)
+            }
+            else -> removeItem(layout, item.id)
+        }
+        return when (target) {
+            DropTarget.None -> DropOutcome(layout, accepted = false)
+            DropTarget.RemoveFromHome -> DropOutcome(
+                layout = base,
+                accepted = true,
+                effect = (item as? HomeItem.AndroidWidget)?.let { DropEffect.DeleteWidget(it.appWidgetId) },
+            )
+            DropTarget.Uninstall -> if (item is HomeItem.App) {
+                DropOutcome(layout, accepted = true, effect = DropEffect.Uninstall(item.appKey))
+            } else {
+                DropOutcome(layout, accepted = false)
+            }
+            is DropTarget.Cell -> dropOnCell(layout, base, payload, target, grid, folderNameFor)
+            is DropTarget.Dock -> dropOnDock(layout, base, payload, target, grid, folderNameFor)
+        }
+    }
+
+    private fun mergeInto(other: HomeItem, app: HomeItem.App, folderNameFor: (String) -> String): HomeItem? = when (other) {
+        is HomeItem.App -> if (other.appKey == app.appKey) {
+            other
+        } else {
+            val folderId = newId("folder")
+            HomeItem.Folder(
+                id = folderId,
+                folder = FolderItem(folderId, folderNameFor(other.appKey), listOf(other.appKey, app.appKey)),
+                x = other.x,
+                y = other.y,
+            )
+        }
+        is HomeItem.Folder -> if (app.appKey in other.folder.appKeys) {
+            other
+        } else {
+            other.copy(folder = other.folder.copy(appKeys = other.folder.appKeys + app.appKey))
+        }
+        else -> null
+    }
+
+    private fun dropOnCell(
+        original: LauncherLayout,
+        base: LauncherLayout,
+        payload: DragPayload,
+        target: DropTarget.Cell,
+        grid: GridConfig,
+        folderNameFor: (String) -> String,
+    ): DropOutcome {
+        if (target.page < 0) return DropOutcome(original, accepted = false)
+        val item = payload.item
+        val pages = base.pages.toMutableList()
+        while (pages.size <= target.page) pages += HomePage(newId("page"))
+        val page = pages[target.page]
+
+        if (target.mergeWithId != null && item is HomeItem.App) {
+            val other = page.items.firstOrNull { it.id == target.mergeWithId }
+            val merged = other?.let { mergeInto(it, item, folderNameFor) }
+            if (other != null && merged != null) {
+                pages[target.page] = page.copy(items = page.items.map { if (it.id == other.id) merged else it })
+                return DropOutcome(base.copy(pages = pages), accepted = true)
+            }
+        }
+
+        val spanX = item.spanX.coerceAtMost(grid.columns)
+        val spanY = item.spanY.coerceAtMost(grid.rows)
+        val x = target.x.coerceIn(0, grid.columns - spanX)
+        val y = target.y.coerceIn(0, grid.rows - spanY)
+        val occ = occupancy(page.items, grid)
+        var items = page.items
+        val position: Pair<Int, Int> = if (fits(occ, x, y, spanX, spanY, grid)) {
+            x to y
+        } else {
+            val occupant = itemAt(page.items, x, y)
+            val source = payload.source
+            val swapWith = occupant?.takeIf {
+                it.spanX == 1 && it.spanY == 1 && spanX == 1 && spanY == 1 &&
+                    source is DragSource.Page && source.pageIndex == target.page
+            }
+            if (swapWith != null) {
+                items = items.map { if (it.id == swapWith.id) it.moveTo(item.x, item.y) else it }
+                x to y
+            } else {
+                findFreeCell(page.items, grid, spanX, spanY, x, y) ?: return DropOutcome(original, accepted = false)
+            }
+        }
+        pages[target.page] = page.copy(items = items + item.moveTo(position.first, position.second))
+        return DropOutcome(base.copy(pages = pages), accepted = true)
+    }
+
+    private fun dropOnDock(
+        original: LauncherLayout,
+        base: LauncherLayout,
+        payload: DragPayload,
+        target: DropTarget.Dock,
+        grid: GridConfig,
+        folderNameFor: (String) -> String,
+    ): DropOutcome {
+        val item = payload.item
+        if (item.isWidget) return DropOutcome(original, accepted = false)
+        val dock = base.dock.toMutableList()
+        if (target.mergeWithId != null && item is HomeItem.App) {
+            val index = dock.indexOfFirst { it.id == target.mergeWithId }
+            if (index >= 0) {
+                val merged = mergeInto(dock[index], item, folderNameFor)
+                if (merged != null) {
+                    dock[index] = merged
+                    return DropOutcome(base.copy(dock = reindexDock(dock)), accepted = true)
+                }
+            }
+        }
+        val index = target.index.coerceIn(0, dock.size)
+        if (dock.size < grid.dockCapacity) {
+            dock.add(index, item)
+            return DropOutcome(base.copy(dock = reindexDock(dock)), accepted = true)
+        }
+        if (dock.isEmpty()) return DropOutcome(original, accepted = false)
+        val swapIndex = index.coerceAtMost(dock.lastIndex)
+        val displaced = dock[swapIndex]
+        dock[swapIndex] = item
+        var result = base.copy(dock = reindexDock(dock))
+        val source = payload.source
+        result = if (source is DragSource.Page && source.pageIndex in result.pages.indices) {
+            val page = result.pages[source.pageIndex]
+            if (fits(occupancy(page.items, grid), item.x, item.y, 1, 1, grid)) {
+                val pages = result.pages.toMutableList()
+                pages[source.pageIndex] = page.copy(items = page.items + displaced.moveTo(item.x, item.y))
+                result.copy(pages = pages)
+            } else {
+                placeAnywhere(result, displaced, grid, source.pageIndex)
+            }
+        } else {
+            placeAnywhere(result, displaced, grid)
+        }
+        return DropOutcome(result, accepted = true)
+    }
+}

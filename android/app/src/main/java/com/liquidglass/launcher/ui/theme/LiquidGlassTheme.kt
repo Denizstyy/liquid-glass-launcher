@@ -1,0 +1,111 @@
+package com.liquidglass.launcher.ui.theme
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.liquidglass.launcher.model.GlassThemeMode
+import com.liquidglass.launcher.model.LauncherSettings
+
+/** Resolved glass appearance for the current settings and wallpaper. */
+@Immutable
+data class GlassStyle(
+    val isLight: Boolean,
+    val tint: Color,
+    val content: Color,
+    val secondaryContent: Color,
+    val blurRadius: Dp,
+    val refraction: Float,
+    val glassAlpha: Float,
+    val rimIntensity: Float,
+    val enableNoise: Boolean,
+    /** Home screen label color (drawn directly on the wallpaper). */
+    val labelColor: Color,
+    val labelShadow: Color,
+    /** Dark status bar icons when true. */
+    val lightSystemBars: Boolean,
+    val accent: Color,
+) {
+    companion object {
+        val Default = GlassStyle(
+            isLight = false,
+            tint = GlassColors.DarkTint,
+            content = GlassColors.Snow,
+            secondaryContent = GlassColors.SnowSecondary,
+            blurRadius = 28.dp,
+            refraction = 0.55f,
+            glassAlpha = 0.4f,
+            rimIntensity = 0.7f,
+            enableNoise = true,
+            labelColor = GlassColors.White,
+            labelShadow = GlassColors.LabelShadow,
+            lightSystemBars = false,
+            accent = GlassColors.SystemBlue,
+        )
+    }
+}
+
+val LocalGlassStyle = staticCompositionLocalOf { GlassStyle.Default }
+
+fun resolveGlassStyle(settings: LauncherSettings, palette: WallpaperPalette): GlassStyle {
+    val light = when (settings.themeMode) {
+        GlassThemeMode.AUTO_WALLPAPER -> palette.isLight
+        GlassThemeMode.DARK_GLASS -> false
+        GlassThemeMode.LIGHT_GLASS -> true
+    }
+    // Labels sit directly on the wallpaper: only switch to dark text on very bright wallpapers.
+    val veryLightWallpaper = settings.themeMode != GlassThemeMode.DARK_GLASS && palette.luminance > 0.72f
+    return GlassStyle(
+        isLight = light,
+        tint = if (light) GlassColors.LightTint else GlassColors.DarkTint,
+        content = if (light) GlassColors.Ink else GlassColors.Snow,
+        secondaryContent = if (light) GlassColors.InkSecondary else GlassColors.SnowSecondary,
+        blurRadius = (8f + settings.blurIntensity * 36f).dp,
+        refraction = settings.refractionStrength,
+        glassAlpha = settings.glassAlpha,
+        rimIntensity = settings.rimIntensity,
+        enableNoise = settings.enableNoise,
+        labelColor = if (veryLightWallpaper) GlassColors.Ink else GlassColors.White,
+        labelShadow = if (veryLightWallpaper) Color(0x55FFFFFF) else GlassColors.LabelShadow,
+        lightSystemBars = palette.isTopLight && settings.themeMode != GlassThemeMode.DARK_GLASS,
+        accent = GlassColors.SystemBlue,
+    )
+}
+
+@Composable
+fun LiquidGlassTheme(
+    settings: LauncherSettings,
+    palette: WallpaperPalette,
+    content: @Composable () -> Unit,
+) {
+    val style = remember(settings, palette) { resolveGlassStyle(settings, palette) }
+    val colors = if (style.isLight) {
+        lightColorScheme(
+            primary = style.accent,
+            onPrimary = Color.White,
+            surface = GlassColors.LightTint,
+            onSurface = GlassColors.Ink,
+            background = Color.Transparent,
+            onBackground = GlassColors.Ink,
+        )
+    } else {
+        darkColorScheme(
+            primary = style.accent,
+            onPrimary = Color.White,
+            surface = GlassColors.DarkTint,
+            onSurface = GlassColors.Snow,
+            background = Color.Transparent,
+            onBackground = GlassColors.Snow,
+        )
+    }
+    MaterialTheme(colorScheme = colors, typography = LauncherTypography) {
+        CompositionLocalProvider(LocalGlassStyle provides style, content = content)
+    }
+}

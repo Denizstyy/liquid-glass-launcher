@@ -1,0 +1,529 @@
+package com.liquidglass.launcher.ui.screens.home
+
+import android.content.ComponentName
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.geometry.Rect
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.liquidglass.launcher.AppContainer
+import com.liquidglass.launcher.data.apps.AppLibraryBuilder
+import com.liquidglass.launcher.data.apps.AppSearchEngine
+import com.liquidglass.launcher.data.apps.AppsSnapshot
+import com.liquidglass.launcher.data.apps.IconPackInfo
+import com.liquidglass.launcher.data.apps.LibraryState
+import com.liquidglass.launcher.data.apps.SearchResults
+import com.liquidglass.launcher.data.widgets.WidgetProviderEntry
+import com.liquidglass.launcher.model.AppInfo
+import com.liquidglass.launcher.model.BuiltInWidgetType
+import com.liquidglass.launcher.model.GridConfig
+import com.liquidglass.launcher.model.HomeItem
+import com.liquidglass.launcher.model.LauncherLayout
+import com.liquidglass.launcher.model.LauncherSettings
+import com.liquidglass.launcher.model.toConfig
+import com.liquidglass.launcher.ui.theme.WallpaperState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Transient top-level layers. Folders are tracked separately (they stack under search). */
+sealed interface Overlay {
+    data object None : Overlay
+    data object Search : Overlay
+    data object Settings : Overlay
+    data object WidgetPicker : Overlay
+    data class RemoveConfirm(val itemId: String) : Overlay
+    data object ResetConfirm : Overlay
+}
+
+@Immutable
+data class HomeUiState(
+    val isReady: Boolean = false,
+    val layout: LauncherLayout = LauncherLayout.Empty,
+    val apps: Map<String, AppInfo> = emptyMap(),
+    val allApps: List<AppInfo> = emptyList(),
+    val settings: LauncherSettings = LauncherSettings(),
+    val isJiggleMode: Boolean = false,
+    val openFolderId: String? = null,
+    val overlay: Overlay = Overlay.None,
+    val searchQuery: String = "",
+    val searchResults: SearchResults = SearchResults.Empty,
+    val library: LibraryState = LibraryState.Empty,
+    val iconPacks: List<IconPackInfo> = emptyList(),
+    val widgetProviders: List<WidgetProviderEntry> = emptyList(),
+    val isLibraryVisible: Boolean = false,
+    val currentPage: Int = 0,
+) {
+    val grid: GridConfig get() = settings.gridPreset.toConfig()
+}
+
+/** One-shot effects; delivered exactly once through a Channel. */
+sealed interface LauncherEvent {
+    data class LaunchApp(val app: AppInfo, val sourceBounds: Rect?) : LauncherEvent
+    data class Uninstall(val app: AppInfo) : LauncherEvent
+    data class OpenAppDetails(val packageName: String) : LauncherEvent
+    data class ScrollToPage(val page: Int, val animate: Boolean) : LauncherEvent
+    data class StartWidgetBinding(val provider: ComponentName, val page: Int) : LauncherEvent
+    data class WebSearch(val query: String) : LauncherEvent
+    data class StoreSearch(val query: String) : LauncherEvent
+    data class Message(val text: String) : LauncherEvent
+    data object OpenDefaultLauncherSettings : LauncherEvent
+    data object OpenWallpaperPicker : LauncherEvent
+    data object RequestWallpaperAccess : LauncherEvent
+    /** Lock screen was switched on: ask for whatever it still needs. */
+    data object LockScreenSetup : LauncherEvent
+    data object OpenOverlayPermission : LauncherEvent
+    data object OpenBackgroundStartPermission : LauncherEvent
+    data object OpenBatteryOptimization : LauncherEvent
+    data object OpenNotificationAccess : LauncherEvent
+    data object PreviewLockScreen : LauncherEvent
+    data object HideKeyboard : LauncherEvent
+}
+
+/**
+ * Single source of truth for the home screen (UDF): UI sends intents, state flows out as an
+ * immutable [HomeUiState], one-time effects as [LauncherEvent]s. Layout mutations are applied
+ * on the main thread (they are tiny) and persisted with a debounce on IO; heavy recomputation
+ * (sync, reflow, search, library) runs on Dispatchers.Default.
+ */
+class HomeViewModel(private val container: AppContainer) : ViewModel() {
+
+    private val prefs = container.preferences
+    private val appRepository = container.appRepository
+    private val widgetHost = container.widgetHostManager
+
+    private val _uiState = MutableStateFlow(HomeUiState())
+    val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+    val wallpaper: StateFlow<WallpaperState> = container.wallpaperRepository.state
+
+    /** Notifications/media bridge (badges, media widget). */
+    val notificationHub = container.notificationHub
+
+    /** Lock screen permission status for the settings screen. */
+    val lockPermissions = container.lockScreenController.permissions
+    val lockStatus = container.lockScreenController.status
+
+    private val _events = Channel<LauncherEvent>(Channel.BUFFERED)
+    val events: Flow<LauncherEvent> = _events.receiveAsFlow()
+
+    private val layoutWrites = MutableSharedFlow<LauncherLayout>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val settingsWrites = MutableSharedFlow<LauncherSettings>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val query = MutableStateFlow("")
+
+    init {
+        viewModelScope.launch { bootstrap() }
+        viewModelScope.launch { layoutWrites.debounce(300).collect { prefs.saveLayout(it) } }
+        viewModelScope.launch { settingsWrites.debounce(250).collect { prefs.saveSettings(it) } }
+        viewModelScope.launch {
+            combine(query, appRepository.state.map { it.apps }.distinctUntilChanged()) { q, apps -> q to apps }
+                .mapLatest { (q, apps) -> withContext(Dispatchers.Default) { AppSearchEngine.search(q, apps) } }
+                .collect { results -> _uiState.update { it.copy(searchResults = results) } }
+        }
+        viewModelScope.launch {
+            appRepository.state.map { it.apps }.distinctUntilChanged()
+                .mapLatest { apps -> withContext(Dispatchers.Default) { AppLibraryBuilder.build(apps) } }
+                .collect { library -> _uiState.update { it.copy(library = library) } }
+        }
+        refreshIconPacks()
+    }
+
+    private suspend fun bootstrap() {
+        val settings = prefs.settings.first()
+        _uiState.update { it.copy(settings = settings) }
+        val snapshot = appRepository.state.first { it.loaded }
+        val stored = prefs.layout.first()
+        val grid = settings.gridPreset.toConfig()
+        val installedOrdered = snapshot.apps.map { it.key }
+        val initial = withContext(Dispatchers.Default) {
+            if (stored == null || stored.pages.isEmpty() && stored.dock.isEmpty()) {
+                LayoutEngine.defaultLayout(snapshot.apps, snapshot.defaultDockPackages, grid)
+            } else {
+                // Older stores without knownAppKeys must not re-add every app.
+                val known = stored.knownAppKeys.ifEmpty { installedOrdered.toSet() }
+                LayoutEngine.sync(LayoutEngine.reflow(stored.copy(knownAppKeys = known), grid), installedOrdered, grid)
+            }
+        }
+        _uiState.update {
+            it.copy(isReady = true, layout = initial, apps = snapshot.byKey, allApps = snapshot.apps)
+        }
+        layoutWrites.tryEmit(initial)
+        withContext(Dispatchers.IO) { widgetHost.cleanupOrphans(LayoutEngine.widgetIds(initial)) }
+
+        appRepository.state.filter { it.loaded }.collect { onAppsChanged(it) }
+    }
+
+    private suspend fun onAppsChanged(snapshot: AppsSnapshot) {
+        _uiState.update { it.copy(apps = snapshot.byKey, allApps = snapshot.apps) }
+        val keys = snapshot.apps.map { it.key }
+        mutateLayoutAsync { layout -> LayoutEngine.sync(layout, keys, _uiState.value.grid) }
+        // A folder whose apps vanished may have been collapsed or removed.
+        val openFolder = _uiState.value.openFolderId
+        if (openFolder != null && LayoutEngine.findFolder(_uiState.value.layout, openFolder) == null) {
+            _uiState.update { it.copy(openFolderId = null) }
+        }
+    }
+
+    // ------------------------------------------------------------------ layout plumbing
+
+    private fun commitLayout(layout: LauncherLayout) {
+        if (layout == _uiState.value.layout) return
+        _uiState.update { it.copy(layout = layout) }
+        layoutWrites.tryEmit(layout)
+    }
+
+    private fun mutateLayout(transform: (LauncherLayout) -> LauncherLayout) {
+        commitLayout(transform(_uiState.value.layout))
+    }
+
+    /** Computes off the main thread; retries if the layout changed meanwhile (optimistic). */
+    private suspend fun mutateLayoutAsync(transform: (LauncherLayout) -> LauncherLayout) {
+        repeat(5) {
+            val before = _uiState.value.layout
+            val after = withContext(Dispatchers.Default) { transform(before) }
+            if (_uiState.value.layout === before) {
+                commitLayout(after)
+                return
+            }
+        }
+        mutateLayout(transform)
+    }
+
+    private fun folderNameFor(appKey: String): String =
+        _uiState.value.apps[appKey]?.category?.displayName ?: "Klasör"
+
+    private fun send(event: LauncherEvent) {
+        _events.trySend(event)
+    }
+
+    // ------------------------------------------------------------------ item interaction
+
+    fun onItemTap(item: HomeItem, bounds: Rect?) {
+        val state = _uiState.value
+        when (item) {
+            is HomeItem.App -> {
+                if (state.isJiggleMode) return
+                val app = state.apps[item.appKey] ?: return
+                send(LauncherEvent.LaunchApp(app, bounds))
+            }
+            is HomeItem.Folder -> {
+                _uiState.update { it.copy(openFolderId = item.id) }
+            }
+            else -> Unit
+        }
+    }
+
+    fun onAppTap(app: AppInfo, bounds: Rect?) {
+        send(LauncherEvent.LaunchApp(app, bounds))
+        if (_uiState.value.overlay == Overlay.Search) closeSearch()
+    }
+
+    fun enterJiggle() {
+        if (_uiState.value.isJiggleMode) return
+        _uiState.update { it.copy(isJiggleMode = true) }
+    }
+
+    fun exitJiggle() {
+        if (!_uiState.value.isJiggleMode) return
+        _uiState.update { it.copy(isJiggleMode = false) }
+        mutateLayout { LayoutEngine.removeEmptyPages(it) }
+    }
+
+    fun onDragStarted(payload: DragPayload) {
+        enterJiggle()
+        if (payload.source is DragSource.Folder) _uiState.update { it.copy(openFolderId = null) }
+        mutateLayout { LayoutEngine.ensureTrailingEmptyPage(it) }
+    }
+
+    fun onDrop(payload: DragPayload, target: DropTarget) {
+        val state = _uiState.value
+        val outcome = LayoutEngine.applyDrop(state.layout, payload, target, state.grid, ::folderNameFor)
+        var layout = outcome.layout
+        layout = if (state.isJiggleMode) LayoutEngine.ensureTrailingEmptyPage(layout) else LayoutEngine.removeEmptyPages(layout)
+        commitLayout(layout)
+        when (val effect = outcome.effect) {
+            is DropEffect.Uninstall -> state.apps[effect.appKey]?.let(::requestUninstall)
+            is DropEffect.DeleteWidget -> viewModelScope.launch(Dispatchers.IO) { widgetHost.deleteId(effect.appWidgetId) }
+            null -> Unit
+        }
+    }
+
+    fun onCurrentPageChanged(page: Int, libraryVisible: Boolean) {
+        val state = _uiState.value
+        if (state.currentPage == page && state.isLibraryVisible == libraryVisible) return
+        _uiState.update { it.copy(currentPage = page, isLibraryVisible = libraryVisible) }
+    }
+
+    // ------------------------------------------------------------------ removal
+
+    fun requestRemove(itemId: String) {
+        _uiState.update { it.copy(overlay = Overlay.RemoveConfirm(itemId)) }
+    }
+
+    fun removeFromHome(itemId: String) {
+        val item = LayoutEngine.findItem(_uiState.value.layout, itemId)
+        mutateLayout { LayoutEngine.removeItem(it, itemId) }
+        if (item is HomeItem.AndroidWidget) {
+            viewModelScope.launch(Dispatchers.IO) { widgetHost.deleteId(item.appWidgetId) }
+        }
+        dismissOverlay()
+    }
+
+    fun requestUninstall(app: AppInfo) {
+        dismissOverlay()
+        if (app.isSystemApp) {
+            send(LauncherEvent.Message("Sistem uygulaması kaldırılamaz. Uygulama ayrıntıları açılıyor."))
+            send(LauncherEvent.OpenAppDetails(app.packageName))
+        } else {
+            send(LauncherEvent.Uninstall(app))
+        }
+    }
+
+    // ------------------------------------------------------------------ folders
+
+    fun openFolder(folderId: String) {
+        _uiState.update { it.copy(openFolderId = folderId) }
+    }
+
+    fun closeFolder() {
+        if (_uiState.value.openFolderId != null) _uiState.update { it.copy(openFolderId = null) }
+    }
+
+    fun renameFolder(folderId: String, name: String) {
+        mutateLayout { LayoutEngine.renameFolder(it, folderId, name.trim().ifEmpty { "Klasör" }.take(40)) }
+    }
+
+    /** Edit-mode "–" inside a folder: the app moves back onto the home screen. */
+    fun moveOutOfFolder(folderId: String, appKey: String) {
+        val state = _uiState.value
+        mutateLayout { layout ->
+            val removed = LayoutEngine.removeFromFolder(layout, folderId, appKey)
+            LayoutEngine.placeAnywhere(removed, HomeItem.App(LayoutEngine.newId("app"), appKey), state.grid, state.currentPage)
+        }
+        if (LayoutEngine.findFolder(_uiState.value.layout, folderId) == null) closeFolder()
+    }
+
+    // ------------------------------------------------------------------ search
+
+    fun openSearch() {
+        closeFolder()
+        _uiState.update { it.copy(overlay = Overlay.Search) }
+    }
+
+    fun closeSearch() {
+        if (_uiState.value.overlay != Overlay.Search) return
+        query.value = ""
+        _uiState.update { it.copy(overlay = Overlay.None, searchQuery = "") }
+        send(LauncherEvent.HideKeyboard)
+    }
+
+    fun onQueryChange(text: String) {
+        val bounded = text.take(80)
+        _uiState.update { it.copy(searchQuery = bounded) }
+        query.value = bounded
+    }
+
+    fun launchBestMatch() {
+        val state = _uiState.value
+        val best = state.searchResults.bestMatch
+        when {
+            best != null && state.searchResults.query == state.searchQuery -> onAppTap(best, null)
+            state.searchQuery.isNotBlank() -> webSearch()
+        }
+    }
+
+    fun webSearch() {
+        val q = _uiState.value.searchQuery.trim()
+        if (q.isNotEmpty()) send(LauncherEvent.WebSearch(q))
+    }
+
+    fun storeSearch() {
+        val q = _uiState.value.searchQuery.trim()
+        if (q.isNotEmpty()) send(LauncherEvent.StoreSearch(q))
+    }
+
+    // ------------------------------------------------------------------ overlays
+
+    fun openSettings() {
+        closeFolder()
+        refreshIconPacks()
+        _uiState.update { it.copy(overlay = Overlay.Settings) }
+    }
+
+    fun openWidgetPicker() {
+        closeFolder()
+        _uiState.update { it.copy(overlay = Overlay.WidgetPicker) }
+        viewModelScope.launch {
+            val providers = widgetHost.installedProviders()
+            _uiState.update { it.copy(widgetProviders = providers) }
+        }
+    }
+
+    fun requestReset() {
+        _uiState.update { it.copy(overlay = Overlay.ResetConfirm) }
+    }
+
+    fun dismissOverlay() {
+        val overlay = _uiState.value.overlay
+        if (overlay == Overlay.None) return
+        if (overlay == Overlay.Search) closeSearch() else _uiState.update { it.copy(overlay = Overlay.None) }
+    }
+
+    // ------------------------------------------------------------------ widgets
+
+    fun addBuiltInWidget(type: BuiltInWidgetType, spanX: Int, spanY: Int) {
+        val state = _uiState.value
+        val grid = state.grid
+        val widget = HomeItem.BuiltInWidget(
+            id = LayoutEngine.newId("widget"),
+            type = type,
+            spanX = spanX.coerceIn(1, grid.columns),
+            spanY = spanY.coerceIn(1, grid.rows),
+        )
+        mutateLayout { LayoutEngine.placeAnywhere(it, widget, grid, state.currentPage) }
+        dismissOverlay()
+        scrollToItem(widget.id)
+    }
+
+    fun requestAndroidWidget(entry: WidgetProviderEntry) {
+        dismissOverlay()
+        send(LauncherEvent.StartWidgetBinding(entry.provider, _uiState.value.currentPage))
+    }
+
+    /** Called by the activity once the widget id is bound (and configured if required). */
+    fun onAndroidWidgetReady(appWidgetId: Int, provider: ComponentName, spanX: Int, spanY: Int, page: Int) {
+        val grid = _uiState.value.grid
+        val widget = HomeItem.AndroidWidget(
+            id = LayoutEngine.newId("awidget"),
+            appWidgetId = appWidgetId,
+            provider = provider.flattenToString(),
+            spanX = spanX.coerceIn(1, grid.columns),
+            spanY = spanY.coerceIn(1, grid.rows),
+        )
+        mutateLayout { LayoutEngine.placeAnywhere(it, widget, grid, page) }
+        scrollToItem(widget.id)
+    }
+
+    fun onAndroidWidgetFailed(message: String) {
+        send(LauncherEvent.Message(message))
+    }
+
+    private fun scrollToItem(itemId: String) {
+        val index = LayoutEngine.pageIndexOf(_uiState.value.layout, itemId)
+        if (index >= 0) send(LauncherEvent.ScrollToPage(index, animate = true))
+    }
+
+    // ------------------------------------------------------------------ settings
+
+    fun updateSettings(transform: (LauncherSettings) -> LauncherSettings) {
+        val old = _uiState.value.settings
+        val new = transform(old).sanitized()
+        if (new == old) return
+        _uiState.update { it.copy(settings = new) }
+        settingsWrites.tryEmit(new)
+        if (new.gridPreset != old.gridPreset) {
+            val grid = new.gridPreset.toConfig()
+            viewModelScope.launch { mutateLayoutAsync { LayoutEngine.reflow(it, grid) } }
+        }
+        if (new.iconPackPackage != old.iconPackPackage) container.iconCache.setIconPack(new.iconPackPackage)
+        if (new.backdropSource != old.backdropSource) container.wallpaperRepository.setSource(new.backdropSource)
+        if (new.blurIntensity != old.blurIntensity) container.wallpaperRepository.setFallbackBlur(new.blurIntensity)
+    }
+
+    fun resetLayout() {
+        val state = _uiState.value
+        viewModelScope.launch {
+            val snapshot = appRepository.state.value
+            val fresh = withContext(Dispatchers.Default) {
+                LayoutEngine.defaultLayout(snapshot.apps, snapshot.defaultDockPackages, state.grid)
+            }
+            withContext(Dispatchers.IO) { LayoutEngine.widgetIds(state.layout).forEach(widgetHost::deleteId) }
+            commitLayout(fresh)
+            _uiState.update { it.copy(overlay = Overlay.None, isJiggleMode = false, openFolderId = null) }
+            send(LauncherEvent.ScrollToPage(0, animate = true))
+        }
+    }
+
+    fun resetSettings() {
+        updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked) }
+        send(LauncherEvent.Message("Ayarlar varsayılana döndürüldü"))
+    }
+
+    fun markWallpaperPermissionAsked() = updateSettings { it.copy(wallpaperPermissionAsked = true) }
+
+    fun refreshIconPacks() {
+        viewModelScope.launch {
+            val packs = container.iconPackManager.discoverPacks()
+            _uiState.update { it.copy(iconPacks = packs) }
+        }
+    }
+
+    fun openDefaultLauncherSettings() = send(LauncherEvent.OpenDefaultLauncherSettings)
+    fun openWallpaperPicker() = send(LauncherEvent.OpenWallpaperPicker)
+
+    fun setLockScreenEnabled(enabled: Boolean) {
+        updateSettings { it.copy(lockScreenEnabled = enabled) }
+        if (enabled) send(LauncherEvent.LockScreenSetup)
+    }
+
+    fun openOverlayPermission() = send(LauncherEvent.OpenOverlayPermission)
+    fun openBackgroundStartPermission() = send(LauncherEvent.OpenBackgroundStartPermission)
+    fun openBatteryOptimization() = send(LauncherEvent.OpenBatteryOptimization)
+
+    fun openNotificationAccess() = send(LauncherEvent.OpenNotificationAccess)
+
+    fun previewLockScreen() = send(LauncherEvent.PreviewLockScreen)
+    fun requestWallpaperAccess() = send(LauncherEvent.RequestWallpaperAccess)
+
+    // ------------------------------------------------------------------ system navigation
+
+    /**
+     * Home button / onNewIntent: close every transient layer, leave edit mode and return to
+     * the first page (animated when the user is already looking at the launcher).
+     */
+    fun onHomePressed(alreadyOnHome: Boolean) {
+        val state = _uiState.value
+        val hadLayers = state.overlay != Overlay.None || state.openFolderId != null || state.isJiggleMode
+        if (state.overlay == Overlay.Search) closeSearch()
+        _uiState.update { it.copy(overlay = Overlay.None, openFolderId = null) }
+        exitJiggle()
+        send(LauncherEvent.HideKeyboard)
+        if (!hadLayers || !alreadyOnHome) send(LauncherEvent.ScrollToPage(0, animate = alreadyOnHome))
+    }
+
+    /** Back: Search → Folder → other overlays → App Library → edit mode. Never finishes. */
+    fun onBack() {
+        val state = _uiState.value
+        when {
+            state.overlay == Overlay.Search -> closeSearch()
+            state.openFolderId != null -> closeFolder()
+            state.overlay != Overlay.None -> dismissOverlay()
+            state.isLibraryVisible -> send(LauncherEvent.ScrollToPage((state.layout.pages.size - 1).coerceAtLeast(0), animate = true))
+            state.isJiggleMode -> exitJiggle()
+        }
+    }
+
+    companion object {
+        fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+            initializer { HomeViewModel(container) }
+        }
+    }
+}

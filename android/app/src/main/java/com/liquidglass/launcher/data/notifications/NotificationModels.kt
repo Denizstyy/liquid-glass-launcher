@@ -1,0 +1,110 @@
+package com.liquidglass.launcher.data.notifications
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.ImageBitmap
+
+/** How much of a notification may be shown while the device is locked. */
+enum class LockVisibility { PUBLIC, PRIVATE, SECRET }
+
+/**
+ * Platform-free snapshot of one posted notification. Built by the listener service from a
+ * StatusBarNotification so the filtering rules below can be unit tested on the JVM.
+ */
+@Immutable
+data class RawNotification(
+    val key: String,
+    val packageName: String,
+    val appLabel: String,
+    val title: String,
+    val text: String,
+    val postTime: Long,
+    val groupKey: String?,
+    val isGroupSummary: Boolean,
+    val isOngoing: Boolean,
+    val isMedia: Boolean,
+    val canShowBadge: Boolean,
+    val lockVisibility: LockVisibility,
+    /** Title/text of Notification.publicVersion, used when [lockVisibility] is PRIVATE. */
+    val publicTitle: String?,
+    val publicText: String?,
+)
+
+/** A notification ready to render on the lock screen. */
+@Immutable
+data class LockNotification(
+    val key: String,
+    val packageName: String,
+    val appLabel: String,
+    val title: String,
+    val text: String,
+    val postTime: Long,
+    val redacted: Boolean,
+)
+
+@Immutable
+data class NotificationsState(
+    /** True while the user has granted notification access and the listener is bound. */
+    val connected: Boolean = false,
+    val lockItems: List<LockNotification> = emptyList(),
+    /** Unread counts per package for icon badges. */
+    val badges: Map<String, Int> = emptyMap(),
+)
+
+@Immutable
+data class MediaState(
+    val packageName: String,
+    val appLabel: String,
+    val title: String,
+    val artist: String,
+    val art: ImageBitmap?,
+    val isPlaying: Boolean,
+    val canSkipPrevious: Boolean,
+    val canSkipNext: Boolean,
+)
+
+/** Pure rules shared by the listener and tests. */
+object NotificationRules {
+
+    /** Badge count per package: no ongoing/foreground items, no group summaries, no muted channels. */
+    fun badges(items: List<RawNotification>, ownPackage: String): Map<String, Int> {
+        val counts = HashMap<String, Int>()
+        for (n in items) {
+            if (n.packageName == ownPackage || n.isOngoing || n.isGroupSummary || n.isMedia || !n.canShowBadge) continue
+            counts[n.packageName] = (counts[n.packageName] ?: 0) + 1
+        }
+        return counts
+    }
+
+    /**
+     * Items for the lock screen, newest first. Secret notifications are dropped, private ones
+     * show their public version or are redacted, and a group summary is only shown when none
+     * of its children are present (some apps post only the summary).
+     */
+    fun lockItems(items: List<RawNotification>, ownPackage: String, limit: Int = 30): List<LockNotification> {
+        val groupsWithChildren = items.filter { !it.isGroupSummary && it.groupKey != null }.mapNotNull { it.groupKey }.toHashSet()
+        return items.asSequence()
+            .filter { it.packageName != ownPackage && !it.isOngoing && !it.isMedia }
+            .filter { it.lockVisibility != LockVisibility.SECRET }
+            .filter { !(it.isGroupSummary && it.groupKey != null && it.groupKey in groupsWithChildren) }
+            .filter { it.title.isNotBlank() || it.text.isNotBlank() || it.lockVisibility == LockVisibility.PRIVATE }
+            .sortedByDescending { it.postTime }
+            .take(limit)
+            .map { n ->
+                if (n.lockVisibility == LockVisibility.PRIVATE) {
+                    val hasPublic = !n.publicTitle.isNullOrBlank() || !n.publicText.isNullOrBlank()
+                    LockNotification(
+                        key = n.key,
+                        packageName = n.packageName,
+                        appLabel = n.appLabel,
+                        title = if (hasPublic) n.publicTitle.orEmpty() else n.appLabel,
+                        text = if (hasPublic) n.publicText.orEmpty() else "İçerik gizli",
+                        postTime = n.postTime,
+                        redacted = !hasPublic,
+                    )
+                } else {
+                    LockNotification(n.key, n.packageName, n.appLabel, n.title, n.text, n.postTime, redacted = false)
+                }
+            }
+            .toList()
+    }
+}
