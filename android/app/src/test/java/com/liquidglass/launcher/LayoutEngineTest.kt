@@ -1,0 +1,150 @@
+package com.liquidglass.launcher
+
+import com.liquidglass.launcher.model.BuiltInWidgetType
+import com.liquidglass.launcher.model.FolderItem
+import com.liquidglass.launcher.model.GridConfig
+import com.liquidglass.launcher.model.HomeItem
+import com.liquidglass.launcher.model.HomePage
+import com.liquidglass.launcher.model.LauncherLayout
+import com.liquidglass.launcher.ui.screens.home.DragPayload
+import com.liquidglass.launcher.ui.screens.home.DragSource
+import com.liquidglass.launcher.ui.screens.home.DropEffect
+import com.liquidglass.launcher.ui.screens.home.DropTarget
+import com.liquidglass.launcher.ui.screens.home.LayoutEngine
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LayoutEngineTest {
+
+    private val grid = GridConfig(4, 6)
+    private val names: (String) -> String = { "Klasör" }
+
+    private fun app(id: String, key: String, x: Int, y: Int) = HomeItem.App(id, key, x, y)
+
+    private fun layoutOf(vararg items: HomeItem) =
+        LauncherLayout(pages = listOf(HomePage("p0", items.toList())), knownAppKeys = items.flatMap { it.keysOf() }.toSet())
+
+    private fun HomeItem.keysOf(): List<String> = when (this) {
+        is HomeItem.App -> listOf(appKey)
+        is HomeItem.Folder -> folder.appKeys
+        else -> emptyList()
+    }
+
+    @Test
+    fun findFreeCell_skipsOccupiedCellsAndRespectsSpans() {
+        val widget = HomeItem.BuiltInWidget("w", BuiltInWidgetType.CLOCK_DATE, 0, 0, spanX = 4, spanY = 2)
+        val cell = LayoutEngine.findFreeCell(listOf(widget), grid, 1, 1)
+        assertEquals(0 to 2, cell)
+        val full = (0 until 6).flatMap { y -> (0 until 4).map { x -> app("a$x$y", "k$x$y", x, y) } }
+        assertNull(LayoutEngine.findFreeCell(full, grid, 1, 1))
+        assertNull(LayoutEngine.findFreeCell(emptyList(), grid, 5, 1))
+    }
+
+    @Test
+    fun drop_onEmptyCell_movesItem() {
+        val a = app("a", "pkg/A", 0, 0)
+        val layout = layoutOf(a)
+        val outcome = LayoutEngine.applyDrop(layout, DragPayload(a, DragSource.Page(0)), DropTarget.Cell(0, 2, 3), grid, names)
+        assertTrue(outcome.accepted)
+        val moved = outcome.layout.pages[0].items.single()
+        assertEquals(2, moved.x)
+        assertEquals(3, moved.y)
+    }
+
+    @Test
+    fun drop_onOccupiedCell_swapsSingleCellItemsOnSamePage() {
+        val a = app("a", "pkg/A", 0, 0)
+        val b = app("b", "pkg/B", 1, 0)
+        val outcome = LayoutEngine.applyDrop(layoutOf(a, b), DragPayload(a, DragSource.Page(0)), DropTarget.Cell(0, 1, 0), grid, names)
+        assertTrue(outcome.accepted)
+        val byId = outcome.layout.pages[0].items.associateBy { it.id }
+        assertEquals(1 to 0, byId.getValue("a").let { it.x to it.y })
+        assertEquals(0 to 0, byId.getValue("b").let { it.x to it.y })
+    }
+
+    @Test
+    fun drop_withMerge_createsFolderContainingBothApps() {
+        val a = app("a", "pkg/A", 0, 0)
+        val b = app("b", "pkg/B", 1, 0)
+        val outcome = LayoutEngine.applyDrop(
+            layoutOf(a, b),
+            DragPayload(a, DragSource.Page(0)),
+            DropTarget.Cell(0, 1, 0, mergeWithId = "b"),
+            grid,
+            names,
+        )
+        assertTrue(outcome.accepted)
+        val items = outcome.layout.pages[0].items
+        assertEquals(1, items.size)
+        val folder = items.single() as HomeItem.Folder
+        assertEquals(listOf("pkg/B", "pkg/A"), folder.folder.appKeys)
+        assertEquals(1 to 0, folder.x to folder.y)
+    }
+
+    @Test
+    fun drop_onUninstall_keepsLayoutAndEmitsEffect() {
+        val a = app("a", "pkg/A", 0, 0)
+        val layout = layoutOf(a)
+        val outcome = LayoutEngine.applyDrop(layout, DragPayload(a, DragSource.Page(0)), DropTarget.Uninstall, grid, names)
+        assertEquals(layout, outcome.layout)
+        assertEquals(DropEffect.Uninstall("pkg/A"), outcome.effect)
+    }
+
+    @Test
+    fun drop_removeAndroidWidget_requestsWidgetDeletion() {
+        val w = HomeItem.AndroidWidget("w", 42, "pkg/.Provider", 0, 0, 2, 2)
+        val outcome = LayoutEngine.applyDrop(layoutOf(w), DragPayload(w, DragSource.Page(0)), DropTarget.RemoveFromHome, grid, names)
+        assertTrue(outcome.accepted)
+        assertTrue(outcome.layout.pages[0].items.isEmpty())
+        assertEquals(DropEffect.DeleteWidget(42), outcome.effect)
+    }
+
+    @Test
+    fun dropNone_isRejectedAndLayoutUnchanged() {
+        val a = app("a", "pkg/A", 0, 0)
+        val layout = layoutOf(a)
+        val outcome = LayoutEngine.applyDrop(layout, DragPayload(a, DragSource.Page(0)), DropTarget.None, grid, names)
+        assertFalse(outcome.accepted)
+        assertEquals(layout, outcome.layout)
+    }
+
+    @Test
+    fun sync_removesUninstalledAndAppendsNewApps() {
+        val a = app("a", "pkg/A", 0, 0)
+        val folder = HomeItem.Folder("f", FolderItem("f", "Klasör", listOf("pkg/B", "pkg/C", "pkg/D")), 1, 0)
+        val layout = layoutOf(a, folder)
+        val synced = LayoutEngine.sync(layout, listOf("pkg/B", "pkg/C", "pkg/E"), grid)
+        val keys = LayoutEngine.keysOnHome(synced)
+        assertFalse("pkg/A" in keys)
+        assertFalse("pkg/D" in keys)
+        assertTrue("pkg/B" in keys && "pkg/C" in keys)
+        assertTrue("pkg/E" in keys)
+        assertEquals(setOf("pkg/B", "pkg/C", "pkg/E"), synced.knownAppKeys)
+    }
+
+    @Test
+    fun sync_doesNotReAddAppsTheUserRemovedFromHome() {
+        val layout = LauncherLayout(pages = listOf(HomePage("p0")), knownAppKeys = setOf("pkg/A"))
+        val synced = LayoutEngine.sync(layout, listOf("pkg/A"), grid)
+        assertTrue(LayoutEngine.keysOnHome(synced).isEmpty())
+    }
+
+    @Test
+    fun layout_roundTripsThroughJson() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false; coerceInputValues = true }
+        val layout = layoutOf(
+            app("a", "pkg/A", 0, 0),
+            HomeItem.Folder("f", FolderItem("f", "Oyunlar", listOf("pkg/B", "pkg/C")), 1, 0),
+            HomeItem.BuiltInWidget("w", BuiltInWidgetType.BATTERY_SEARCH, 0, 1, 4, 2),
+            HomeItem.AndroidWidget("aw", 7, "pkg/.P", 0, 3, 2, 2),
+        )
+        val decoded = json.decodeFromString(LauncherLayout.serializer(), json.encodeToString(LauncherLayout.serializer(), layout))
+        assertEquals(layout, decoded)
+        assertNotNull(LayoutEngine.findFolder(decoded, "f"))
+    }
+}

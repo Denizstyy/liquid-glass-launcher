@@ -1,0 +1,236 @@
+package com.liquidglass.desktop.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.liquidglass.desktop.model.LauncherSettings
+import com.liquidglass.desktop.model.ThemeMode
+import com.liquidglass.desktop.model.ViewMode
+import kotlin.math.roundToInt
+
+interface SettingsActions {
+    fun close()
+    fun update(transform: (LauncherSettings) -> LauncherSettings)
+    fun pickWallpaper()
+    fun resetWallpaper()
+    fun setAutostart(enabled: Boolean)
+    fun rescan()
+    fun quit()
+}
+
+@Composable
+fun SettingsPanel(settings: LauncherSettings, autostart: Boolean, hasBattery: Boolean, actions: SettingsActions, toggleCommand: String) {
+    val palette = LocalPalette.current
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.close() },
+        contentAlignment = Alignment.Center,
+    ) {
+        GlassSurface(
+            Modifier.widthIn(max = 620.dp).fillMaxWidth(0.9f).fillMaxHeight(0.86f)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
+            shape = RoundedCornerShape(34.dp),
+            tintBoost = 0.18f,
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 18.dp, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Ayarlar", color = palette.content, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(palette.content.copy(alpha = 0.1f)).clickable { actions.close() }, contentAlignment = Alignment.Center) {
+                        GlyphIcon(Glyph.Close, palette.content, size = 16.dp)
+                    }
+                }
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Section("Görünüm") {
+                        Segmented("Tema", ThemeMode.entries.map { it.displayName }, settings.theme.ordinal) { i -> actions.update { it.copy(theme = ThemeMode.entries[i]) } }
+                        SliderRow("Cam yoğunluğu", settings.glassIntensity, 0f..1f, { "%" + (it * 100).roundToInt() }) { v -> actions.update { it.copy(glassIntensity = v) } }
+                        SliderRow("Bulanıklık", settings.blurRadius.toFloat(), 0f..120f, { it.roundToInt().toString() }) { v -> actions.update { it.copy(blurRadius = v.roundToInt()) } }
+                        SliderRow("Simge boyutu", settings.iconSize.toFloat(), LauncherSettings.MIN_ICON.toFloat()..LauncherSettings.MAX_ICON.toFloat(), { it.roundToInt().toString() + " px" }) { v ->
+                            actions.update { it.copy(iconSize = v.roundToInt()) }
+                        }
+                        Stepper("Sütun", settings.columns, 4..10) { v -> actions.update { it.copy(columns = v) } }
+                        Stepper("Satır", settings.rows, 2..7) { v -> actions.update { it.copy(rows = v) } }
+                    }
+                    Section("Duvar Kağıdı") {
+                        Text(
+                            settings.wallpaperPath ?: "Sistem duvar kağıdı kullanılıyor",
+                            color = palette.secondary,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(8.dp)) {
+                            PillButton("Görsel seç…", actions::pickWallpaper)
+                            if (settings.wallpaperPath != null) PillButton("Sistemi kullan", actions::resetWallpaper)
+                        }
+                    }
+                    Section("Davranış") {
+                        Segmented("Açılış görünümü", ViewMode.entries.map { it.displayName }, settings.defaultView.ordinal) { i -> actions.update { it.copy(defaultView = ViewMode.entries[i]) } }
+                        SwitchRow("Widget'ları göster", "Saat${if (hasBattery) ", pil" else ""} ve çalan müzik", settings.showWidgets) { v -> actions.update { it.copy(showWidgets = v) } }
+                        SwitchRow("Sık kullanılanlar", "En çok açtığınız uygulamalar", settings.showSuggestions) { v -> actions.update { it.copy(showSuggestions = v) } }
+                        SwitchRow("Uygulama açılınca gizle", null, settings.hideOnLaunch) { v -> actions.update { it.copy(hideOnLaunch = v) } }
+                        SwitchRow("Başka pencereye geçince gizle", null, settings.hideOnFocusLoss) { v -> actions.update { it.copy(hideOnFocusLoss = v) } }
+                        SwitchRow("Oturum açılınca başlat", "Arka planda hazır bekler, kısayolla anında açılır", autostart, actions::setAutostart)
+                    }
+                    Section("Klavye Kısayolu") {
+                        Text(
+                            "Sistem Ayarları › Klavye › Özel Kısayollar bölümüne aşağıdaki komutu ekleyin (örneğin Super+Boşluk):",
+                            color = palette.secondary,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(8.dp),
+                        )
+                        SelectionContainer {
+                            Text(
+                                "$toggleCommand --toggle",
+                                color = palette.content,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 14.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .clip(RoundedCornerShape(10.dp)).background(palette.content.copy(alpha = 0.08f)).padding(10.dp),
+                            )
+                        }
+                        Text(
+                            "Esc: kapat · Yazmaya başlayın: ara · ↑↓ ve Enter: sonuç aç · ←→ / tekerlek: sayfa · Ctrl+,: ayarlar",
+                            color = palette.secondary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(8.dp),
+                        )
+                    }
+                    Section("Diğer") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(8.dp)) {
+                            PillButton("Uygulamaları yeniden tara", actions::rescan)
+                            PillButton("Başlatıcıyı kapat", actions::quit, destructive = true)
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    val palette = LocalPalette.current
+    Text(title.uppercase(java.util.Locale.forLanguageTag("tr")), color = palette.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp, top = 14.dp, bottom = 6.dp))
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(palette.content.copy(alpha = 0.06f)).padding(8.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun SwitchRow(label: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val palette = LocalPalette.current
+    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color = palette.content, fontSize = 15.sp)
+            if (subtitle != null) Text(subtitle, color = palette.secondary, fontSize = 12.sp)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF34C759), checkedThumbColor = Color.White, uncheckedTrackColor = palette.content.copy(alpha = 0.15f), uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent),
+        )
+    }
+}
+
+@Composable
+private fun SliderRow(label: String, value: Float, range: ClosedFloatingPointRange<Float>, format: (Float) -> String, onChange: (Float) -> Unit) {
+    val palette = LocalPalette.current
+    var local by remember(value) { mutableFloatStateOf(value) }
+    Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Row {
+            Text(label, color = palette.content, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text(format(local), color = palette.secondary, fontSize = 13.sp)
+        }
+        Slider(
+            value = local,
+            onValueChange = { local = it },
+            onValueChangeFinished = { onChange(local) },
+            valueRange = range,
+            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = palette.accent, inactiveTrackColor = palette.content.copy(alpha = 0.15f)),
+        )
+    }
+}
+
+@Composable
+private fun Stepper(label: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
+    val palette = LocalPalette.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = palette.content, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        PillButton("−", { if (value > range.first) onChange(value - 1) })
+        Text(value.toString(), color = palette.content, fontSize = 15.sp, modifier = Modifier.width(40.dp).padding(horizontal = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        PillButton("+", { if (value < range.last) onChange(value + 1) })
+    }
+}
+
+@Composable
+private fun Segmented(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val palette = LocalPalette.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = palette.content, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Row(Modifier.clip(RoundedCornerShape(14.dp)).background(palette.content.copy(alpha = 0.08f)).padding(3.dp)) {
+            options.forEachIndexed { i, option ->
+                Text(
+                    option,
+                    color = if (i == selected) palette.content else palette.secondary,
+                    fontSize = 13.sp,
+                    fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier.clip(RoundedCornerShape(11.dp))
+                        .background(if (i == selected) palette.content.copy(alpha = 0.16f) else Color.Transparent)
+                        .clickable { onSelect(i) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PillButton(text: String, onClick: () -> Unit, destructive: Boolean = false) {
+    val palette = LocalPalette.current
+    Text(
+        text,
+        color = if (destructive) Color(0xFFFF453A) else palette.accent,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(palette.content.copy(alpha = 0.08f)).clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}

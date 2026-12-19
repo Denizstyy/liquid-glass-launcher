@@ -1,0 +1,203 @@
+package com.liquidglass.launcher.data.apps
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
+import android.os.Build
+import android.provider.MediaStore
+import android.util.Log
+import androidx.compose.runtime.Immutable
+import com.liquidglass.launcher.model.AppCategoryClassifier
+import com.liquidglass.launcher.model.AppInfo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.text.Collator
+import java.util.Locale
+
+@Immutable
+data class AppsSnapshot(
+    val loaded: Boolean = false,
+    val apps: List<AppInfo> = emptyList(),
+    val byKey: Map<String, AppInfo> = emptyMap(),
+    /** Default dialer / messages / browser / camera packages, used for the first dock. */
+    val defaultDockPackages: List<String> = emptyList(),
+)
+
+/** Launchable apps of the current user, kept in sync with package broadcasts. */
+class AppRepository(context: Context, private val scope: CoroutineScope) {
+
+    private val appContext = context.applicationContext
+    private val pm: PackageManager = appContext.packageManager
+    private val mutex = Mutex()
+
+    private val _state = MutableStateFlow(AppsSnapshot())
+    val state: StateFlow<AppsSnapshot> = _state.asStateFlow()
+
+    private class RawApp(
+        val packageName: String,
+        val className: String,
+        val label: String,
+        val applicationInfo: ApplicationInfo?,
+        val firstInstallTime: Long,
+        val lastUpdateTime: Long,
+    )
+
+    suspend fun refreshAll() {
+        mutex.withLock {
+            val raw = withContext(Dispatchers.IO) { queryLaunchables(packageName = null) }
+            val dock = withContext(Dispatchers.IO) { resolveDefaultDockPackages() }
+            val apps = withContext(Dispatchers.Default) { sort(raw.map(::classify)) }
+            _state.value = AppsSnapshot(
+                loaded = true,
+                apps = apps,
+                byKey = apps.associateBy { it.key },
+                defaultDockPackages = dock,
+            )
+        }
+    }
+
+    fun onPackageEvent(event: PackageEvent) {
+        scope.launch {
+            if (!_state.value.loaded) {
+                refreshAll()
+                return@launch
+            }
+            mutex.withLock {
+                val pkg = event.packageName
+                val fresh = when (event) {
+                    is PackageEvent.Removed -> emptyList()
+                    else -> withContext(Dispatchers.IO) { queryLaunchables(pkg) }
+                }
+                val current = _state.value
+                val merged = withContext(Dispatchers.Default) {
+                    sort(current.apps.filterNot { it.packageName == pkg } + fresh.map(::classify))
+                }
+                _state.value = current.copy(apps = merged, byKey = merged.associateBy { it.key })
+            }
+        }
+    }
+
+    private fun queryLaunchables(packageName: String?): List<RawApp> {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        if (packageName != null) intent.setPackage(packageName)
+        val resolved: List<ResolveInfo> = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(intent, 0)
+            }
+        } catch (e: RuntimeException) {
+            // Binder transaction too large / package manager died: keep what we have.
+            Log.e(TAG, "queryIntentActivities failed", e)
+            return emptyList()
+        }
+        val ownPackage = appContext.packageName
+        val seen = HashSet<String>()
+        val result = ArrayList<RawApp>(resolved.size)
+        for (info in resolved) {
+            val activity = info.activityInfo ?: continue
+            if (activity.packageName == ownPackage) continue
+            val key = AppInfo.keyOf(activity.packageName, activity.name)
+            if (!seen.add(key)) continue
+            val label = try {
+                info.loadLabel(pm).toString().trim()
+            } catch (e: RuntimeException) {
+                ""
+            }.ifEmpty { activity.packageName }
+            var firstInstall = 0L
+            var lastUpdate = 0L
+            try {
+                val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getPackageInfo(activity.packageName, PackageManager.PackageInfoFlags.of(0L))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(activity.packageName, 0)
+                }
+                firstInstall = pkgInfo.firstInstallTime
+                lastUpdate = pkgInfo.lastUpdateTime
+            } catch (e: PackageManager.NameNotFoundException) {
+                // Uninstalled while we were scanning; the next broadcast removes it.
+            }
+            result += RawApp(
+                packageName = activity.packageName,
+                className = activity.name,
+                label = label,
+                applicationInfo = activity.applicationInfo,
+                firstInstallTime = firstInstall,
+                lastUpdateTime = lastUpdate,
+            )
+        }
+        return result
+    }
+
+    private fun classify(raw: RawApp): AppInfo {
+        val flags = raw.applicationInfo?.flags ?: 0
+        return AppInfo(
+            key = AppInfo.keyOf(raw.packageName, raw.className),
+            packageName = raw.packageName,
+            className = raw.className,
+            label = raw.label,
+            category = AppCategoryClassifier.classify(raw.packageName, raw.label, raw.applicationInfo),
+            isSystemApp = flags and ApplicationInfo.FLAG_SYSTEM != 0 &&
+                flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0,
+            firstInstallTime = raw.firstInstallTime,
+            lastUpdateTime = raw.lastUpdateTime,
+        )
+    }
+
+    private fun sort(apps: List<AppInfo>): List<AppInfo> {
+        // Collator instances are not thread safe: one per sort.
+        val collator = Collator.getInstance(Locale.forLanguageTag("tr-TR")).apply { strength = Collator.PRIMARY }
+        return apps.sortedWith { a, b ->
+            val byLabel = collator.compare(a.label, b.label)
+            if (byLabel != 0) byLabel else a.key.compareTo(b.key)
+        }
+    }
+
+    private fun resolveDefaultDockPackages(): List<String> {
+        val candidates = listOf(
+            Intent(Intent.ACTION_DIAL),
+            Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MESSAGING),
+            Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER),
+            Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),
+        )
+        return candidates.mapNotNull { intent ->
+            try {
+                val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.resolveActivity(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+                }
+                resolved?.activityInfo?.packageName?.takeUnless { it == "android" || it.contains("resolver") }
+                    ?: firstHandler(intent)
+            } catch (e: RuntimeException) {
+                null
+            }
+        }.distinct()
+    }
+
+    private fun firstHandler(intent: Intent): String? {
+        val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0L))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(intent, 0)
+        }
+        return list.firstOrNull()?.activityInfo?.packageName
+    }
+
+    private companion object {
+        const val TAG = "AppRepository"
+    }
+}

@@ -1,0 +1,102 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
+plugins {
+    kotlin("jvm") version "2.5.0"
+    kotlin("plugin.compose") version "2.5.0"
+    kotlin("plugin.serialization") version "2.5.0"
+    id("org.jetbrains.compose") version "1.13.0"
+}
+
+val composeVersion = "1.13.0"
+
+group = "com.liquidglass"
+version = "1.0.0"
+
+kotlin {
+    jvmToolchain(21)
+}
+
+dependencies {
+    implementation("org.jetbrains.compose.desktop:desktop-jvm-linux-x64:$composeVersion")
+    implementation("org.jetbrains.compose.foundation:foundation:$composeVersion")
+    implementation("org.jetbrains.compose.material3:material3:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+
+    testImplementation(kotlin("test"))
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.compose.ui:ui-test-junit4:$composeVersion")
+}
+
+tasks.test {
+    useJUnit()
+    systemProperty("java.awt.headless", "true")
+    systemProperty("liquidglass.screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
+}
+
+compose.desktop {
+    application {
+        mainClass = "com.liquidglass.desktop.MainKt"
+        jvmArgs += listOf("-Xmx512m", "-Dsun.java2d.uiScale.enabled=true", "-Dskiko.renderApi=OPENGL")
+        nativeDistributions {
+            targetFormats(TargetFormat.Deb)
+            packageName = "liquid-glass-launcher"
+            packageVersion = project.version.toString()
+            description = "Liquid Glass görünümlü uygulama başlatıcı"
+            vendor = "Liquid Glass Launcher"
+            licenseFile.set(rootProject.file("../LICENSE"))
+            modules("java.instrument", "jdk.unsupported", "java.management", "jdk.localedata", "jdk.charsets")
+            linux {
+                iconFile.set(project.file("packaging/liquid-glass-launcher.png"))
+                shortcut = true
+                menuGroup = "Utility"
+                appCategory = "Utility"
+                debMaintainer = "liquid-glass-launcher@users.noreply.github.com"
+                debPackageVersion = project.version.toString()
+            }
+        }
+        buildTypes.release.proguard {
+            isEnabled.set(false)
+        }
+    }
+}
+
+val distDir = layout.buildDirectory.dir("dist")
+
+/** Final .deb with portable dependencies and plain-file desktop integration. */
+val finalDeb = tasks.register<Exec>("finalDeb") {
+    group = "distribution"
+    dependsOn("packageDeb")
+    val input = layout.buildDirectory.file("compose/binaries/main/deb/liquid-glass-launcher_${project.version}_amd64.deb")
+    val output = distDir.map { it.file("liquid-glass-launcher_${project.version}_amd64.deb") }
+    inputs.file(input)
+    inputs.dir("packaging")
+    outputs.file(output)
+    doFirst { distDir.get().asFile.mkdirs() }
+    commandLine("sh", "packaging/repack-deb.sh", input.get().asFile.absolutePath, output.get().asFile.absolutePath)
+}
+
+/** Distribution-independent archive: bundled runtime plus per-user install script. */
+val portableTar = tasks.register<Tar>("portableTar") {
+    group = "distribution"
+    dependsOn("createDistributable")
+    archiveFileName.set("liquid-glass-launcher-${project.version}-linux-x64.tar.gz")
+    destinationDirectory.set(distDir)
+    compression = Compression.GZIP
+    into("liquid-glass-launcher-${project.version}") {
+        from(layout.buildDirectory.dir("compose/binaries/main/app")) {
+            // Keep launcher, JVM and helper binaries executable.
+            eachFile { if (file.canExecute()) permissions { unix("rwxr-xr-x") } }
+        }
+        from("packaging") {
+            include("install.sh", "uninstall.sh", "liquid-glass-launcher.desktop", "liquid-glass-launcher.png")
+            filePermissions { unix("rwxr-xr-x") }
+        }
+        from(rootProject.file("../LICENSE"))
+    }
+}
+
+tasks.register("dist") {
+    group = "distribution"
+    dependsOn(finalDeb, portableTar)
+}

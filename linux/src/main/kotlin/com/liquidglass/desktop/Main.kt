@@ -1,0 +1,301 @@
+package com.liquidglass.desktop
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.window.ApplicationScope
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import com.liquidglass.desktop.data.JsonFileStore
+import com.liquidglass.desktop.data.configDir
+import com.liquidglass.desktop.desktop.IconResolver
+import com.liquidglass.desktop.ipc.Command
+import com.liquidglass.desktop.ipc.SingleInstance
+import com.liquidglass.desktop.model.AppCategory
+import com.liquidglass.desktop.model.DesktopApp
+import com.liquidglass.desktop.model.LauncherSettings
+import com.liquidglass.desktop.model.ThemeMode
+import com.liquidglass.desktop.model.ViewMode
+import com.liquidglass.desktop.state.LauncherEvent
+import com.liquidglass.desktop.state.LauncherViewModel
+import com.liquidglass.desktop.system.selfCommand
+import com.liquidglass.desktop.ui.LauncherActions
+import com.liquidglass.desktop.ui.LauncherScreen
+import com.liquidglass.desktop.ui.LocalIconResolver
+import com.liquidglass.desktop.ui.SettingsActions
+import com.liquidglass.desktop.ui.SettingsPanel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import java.awt.FileDialog
+import java.awt.Frame
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
+import java.io.File
+
+const val APP_VERSION = "1.0.0"
+
+fun main(args: Array<String>) {
+    if ("--version" in args) {
+        println("Liquid Glass Launcher $APP_VERSION")
+        return
+    }
+    if ("--help" in args || "-h" in args) {
+        println(
+            """
+            Kullanım: liquid-glass-launcher [seçenek]
+              (seçeneksiz)  Başlatıcıyı açar; zaten çalışıyorsa öne getirir
+              --toggle      Açıksa gizler, kapalıysa açar (klavye kısayolu için)
+              --search      Açar ve aramaya odaklanır
+              --hide        Gizler
+              --hidden      Arka planda gizli başlar (oturum açılışı için)
+              --quit        Çalışan başlatıcıyı kapatır
+              --version     Sürümü yazar
+            """.trimIndent(),
+        )
+        return
+    }
+    val startHidden = "--hidden" in args
+    val command = Command.fromArgs(args)
+    val instance = SingleInstance()
+    if (startHidden && command == null) {
+        // Autostart while already running: nothing to do.
+        if (instance.sendToRunning(Command.HIDE)) return
+    } else if (instance.sendToRunning(command ?: Command.SHOW)) {
+        return
+    }
+    if (command == Command.QUIT || command == Command.HIDE) return
+
+    val commands = MutableSharedFlow<Command>(extraBufferCapacity = 16)
+    if (!instance.listen { commands.tryEmit(it) }) {
+        System.err.println("Uyarı: tek kopya soketi açılamadı; --toggle komutları çalışmayacak.")
+    }
+    application {
+        LauncherApp(startHidden = startHidden && command == null, focusSearch = command == Command.SEARCH, commands = commands)
+    }
+}
+
+@Composable
+private fun ApplicationScope.LauncherApp(startHidden: Boolean, focusSearch: Boolean, commands: SharedFlow<Command>) {
+    val scope = rememberCoroutineScope()
+    val vm = remember {
+        LauncherViewModel(scope = scope, store = JsonFileStore(configDir()), startVisible = !startHidden).also {
+            it.start()
+            if (focusSearch) it.show(focusSearch = true)
+        }
+    }
+    val resolver = remember { IconResolver(targetPx = 128) }
+    val state by vm.state.collectAsState()
+    val searchFocus = remember { FocusRequester() }
+    var searchFocused by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var modalOpen by remember { mutableStateOf(false) }
+    var shownAt by remember { mutableStateOf(System.currentTimeMillis()) }
+    val toggleCommand = remember { selfCommand() }
+
+    LaunchedEffect(Unit) {
+        commands.collect { cmd ->
+            when (cmd) {
+                Command.TOGGLE -> vm.toggle()
+                Command.SHOW -> vm.show(focusSearch = true)
+                Command.SEARCH -> vm.show(focusSearch = true)
+                Command.HIDE -> vm.hide()
+                Command.QUIT -> exitApplication()
+            }
+        }
+    }
+    LaunchedEffect(message) {
+        if (message != null) {
+            delay(3_500)
+            message = null
+        }
+    }
+
+    val windowState = rememberWindowState(placement = WindowPlacement.Fullscreen)
+    val icon = remember {
+        Thread.currentThread().contextClassLoader.getResourceAsStream("app-icon.png")?.use {
+            BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap())
+        }
+    }
+
+    Window(
+        onCloseRequest = { vm.hide() },
+        state = windowState,
+        visible = state.visible,
+        title = "Liquid Glass Launcher",
+        icon = icon,
+        undecorated = true,
+        onPreviewKeyEvent = { event -> handleKey(event, vm, searchFocus, searchFocused) },
+    ) {
+        LaunchedEffect(state.visible) {
+            if (state.visible) {
+                shownAt = System.currentTimeMillis()
+                window.toFront()
+                window.requestFocus()
+            }
+        }
+        DisposableEffect(window) {
+            val listener = object : WindowAdapter() {
+                override fun windowLostFocus(e: WindowEvent) {
+                    val opposite = e.oppositeWindow
+                    // Popups/context menus are owned windows; a fresh show can blur briefly.
+                    if (opposite != null && opposite.owner == window) return
+                    if (modalOpen || System.currentTimeMillis() - shownAt < 800) return
+                    if (vm.state.value.settings.hideOnFocusLoss) vm.hide()
+                }
+            }
+            window.addWindowFocusListener(listener)
+            onDispose { window.removeWindowFocusListener(listener) }
+        }
+        LaunchedEffect(Unit) {
+            vm.events.collect { event ->
+                when (event) {
+                    is LauncherEvent.Message -> message = event.text
+                    LauncherEvent.Quit -> exitApplication()
+                    LauncherEvent.PickWallpaper -> {
+                        modalOpen = true
+                        val path = try {
+                            val dialog = FileDialog(window as Frame, "Duvar kağıdı seçin", FileDialog.LOAD).apply {
+                                setFilenameFilter { _, name -> name.substringAfterLast('.').lowercase() in setOf("png", "jpg", "jpeg", "webp", "bmp") }
+                                directory = File(System.getProperty("user.home"), "Resimler").takeIf { it.isDirectory }?.path
+                                    ?: File(System.getProperty("user.home"), "Pictures").takeIf { it.isDirectory }?.path
+                                isVisible = true
+                            }
+                            dialog.file?.let { File(dialog.directory, it).absolutePath }
+                        } finally {
+                            modalOpen = false
+                            shownAt = System.currentTimeMillis()
+                        }
+                        vm.onWallpaperPicked(path)
+                    }
+                }
+            }
+        }
+
+        val actions = remember(vm) { ViewModelActions(vm) }
+        val settingsActions = remember(vm) { ViewModelSettingsActions(vm) }
+        val dark = state.settings.theme == ThemeMode.DARK
+        MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+            CompositionLocalProvider(LocalIconResolver provides resolver) {
+                LauncherScreen(
+                    state = state,
+                    actions = actions,
+                    searchFocus = searchFocus,
+                    onSearchFocusChanged = { searchFocused = it },
+                    message = message,
+                    settingsContent = {
+                        SettingsPanel(
+                            settings = state.settings,
+                            autostart = state.autostart,
+                            hasBattery = state.battery != null,
+                            actions = settingsActions,
+                            toggleCommand = toggleCommand,
+                        )
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Window-level keyboard routing; returns true when the event was consumed. */
+private fun handleKey(event: KeyEvent, vm: LauncherViewModel, searchFocus: FocusRequester, searchFocused: Boolean): Boolean {
+    if (event.type != KeyEventType.KeyDown) return false
+    val s = vm.state.value
+    return when {
+        event.key == Key.Escape -> {
+            vm.onEscape()
+            true
+        }
+        event.isCtrlPressed && event.key == Key.Comma -> {
+            vm.openSettings(!s.settingsOpen)
+            true
+        }
+        s.settingsOpen -> false
+        s.query.isNotEmpty() && event.key == Key.DirectionDown -> {
+            vm.moveSelection(1)
+            true
+        }
+        s.query.isNotEmpty() && event.key == Key.DirectionUp -> {
+            vm.moveSelection(-1)
+            true
+        }
+        s.query.isNotEmpty() && (event.key == Key.Enter || event.key == Key.NumPadEnter) -> {
+            vm.launchSelected()
+            true
+        }
+        s.query.isEmpty() && s.viewMode == ViewMode.HOME && (event.key == Key.DirectionRight || event.key == Key.PageDown) -> {
+            vm.setPage(s.page + 1)
+            true
+        }
+        s.query.isEmpty() && s.viewMode == ViewMode.HOME && (event.key == Key.DirectionLeft || event.key == Key.PageUp) -> {
+            vm.setPage(s.page - 1)
+            true
+        }
+        !searchFocused && !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed -> {
+            val cp = event.utf16CodePoint
+            if (cp >= 32 && cp != 127 && cp < 0xF000) {
+                vm.onQueryChange(s.query + String(Character.toChars(cp)))
+                try {
+                    searchFocus.requestFocus()
+                } catch (e: IllegalStateException) {
+                    // Field not composed (e.g. settings open); the typed text is kept anyway.
+                }
+                true
+            } else {
+                false
+            }
+        }
+        else -> false
+    }
+}
+
+private class ViewModelActions(private val vm: LauncherViewModel) : LauncherActions {
+    override fun launch(app: DesktopApp) = vm.launch(app)
+    override fun onQueryChange(query: String) = vm.onQueryChange(query)
+    override fun launchSelected() = vm.launchSelected()
+    override fun setPage(page: Int) = vm.setPage(page)
+    override fun setViewMode(mode: ViewMode) = vm.setViewMode(mode)
+    override fun openCategory(category: AppCategory?) = vm.openCategory(category)
+    override fun onBackgroundClick() = vm.onEscape()
+    override fun toggleFavorite(app: DesktopApp) = vm.toggleFavorite(app)
+    override fun moveFavorite(app: DesktopApp, delta: Int) = vm.moveFavorite(app, delta)
+    override fun openSettings(open: Boolean) = vm.openSettings(open)
+    override fun mediaPlayPause() = vm.mediaPlayPause()
+    override fun mediaNext() = vm.mediaNext()
+    override fun mediaPrevious() = vm.mediaPrevious()
+}
+
+private class ViewModelSettingsActions(private val vm: LauncherViewModel) : SettingsActions {
+    override fun close() = vm.openSettings(false)
+    override fun update(transform: (LauncherSettings) -> LauncherSettings) = vm.updateSettings(transform)
+    override fun pickWallpaper() = vm.pickWallpaper()
+    override fun resetWallpaper() = vm.resetWallpaper()
+    override fun setAutostart(enabled: Boolean) = vm.setAutostart(enabled)
+    override fun rescan() = vm.reloadApps()
+    override fun quit() = vm.requestQuit()
+}

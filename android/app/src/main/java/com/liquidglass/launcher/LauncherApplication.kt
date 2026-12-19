@@ -1,0 +1,113 @@
+package com.liquidglass.launcher
+
+import android.app.Application
+import android.content.ComponentCallbacks2
+import android.util.Log
+import com.liquidglass.launcher.data.apps.AppRepository
+import com.liquidglass.launcher.data.apps.IconCache
+import com.liquidglass.launcher.data.apps.IconPackManager
+import com.liquidglass.launcher.data.apps.PackageChangeReceiver
+import com.liquidglass.launcher.data.notifications.NotificationHub
+import com.liquidglass.launcher.lock.LockScreenController
+import com.liquidglass.launcher.data.settings.LauncherPreferencesDataStore
+import com.liquidglass.launcher.data.widgets.LauncherWidgetHostManager
+import com.liquidglass.launcher.ui.theme.WallpaperRepository
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+
+class LauncherApplication : Application() {
+
+    lateinit var container: AppContainer
+        private set
+
+    val isContainerReady: Boolean get() = ::container.isInitialized
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+        container.start()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (::container.isInitialized) container.iconCache.trimMemory(level)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onLowMemory() {
+        @Suppress("DEPRECATION")
+        super.onLowMemory()
+        if (::container.isInitialized) container.iconCache.trimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+    }
+}
+
+/** Manual dependency graph; one instance per process, owned by [LauncherApplication]. */
+class AppContainer(application: Application) {
+
+    private val handler = CoroutineExceptionHandler { _, error ->
+        Log.e(TAG, "Uncaught launcher coroutine error", error)
+    }
+
+    /** Process-lifetime scope for repositories; failures in one child never cancel the others. */
+    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + handler)
+
+    val json: Json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+        coerceInputValues = true
+    }
+
+    val preferences = LauncherPreferencesDataStore(application, json)
+    val iconPackManager = IconPackManager(application)
+    val iconCache = IconCache(application, iconPackManager)
+    val appRepository = AppRepository(application, appScope)
+    val wallpaperRepository = WallpaperRepository(application, appScope)
+    val widgetHostManager = LauncherWidgetHostManager(application)
+    val notificationHub = NotificationHub(application.packageName)
+    val lockScreenController = LockScreenController(application)
+
+    private val appContext = application.applicationContext
+
+    private val packageReceiver = PackageChangeReceiver { event ->
+        iconCache.invalidatePackage(event.packageName)
+        appScope.launch { iconPackManager.onPackageChanged(event.packageName) }
+        appRepository.onPackageEvent(event)
+    }
+
+    private var started = false
+
+    fun start() {
+        if (started) return
+        started = true
+        PackageChangeReceiver.register(appContext, packageReceiver)
+        appScope.launch { appRepository.refreshAll() }
+        wallpaperRepository.start()
+        appScope.launch {
+            preferences.settings
+                .map { Triple(it.backdropSource, it.blurIntensity, it.iconPackPackage) }
+                .distinctUntilChanged()
+                .collect { (source, blur, iconPack) ->
+                    wallpaperRepository.setSource(source)
+                    wallpaperRepository.setFallbackBlur(blur)
+                    iconCache.setIconPack(iconPack)
+                }
+        }
+        appScope.launch {
+            preferences.settings
+                .map { it.lockScreenEnabled }
+                .distinctUntilChanged()
+                .collect { enabled -> lockScreenController.setEnabled(enabled) }
+        }
+    }
+
+    private companion object {
+        const val TAG = "LauncherApp"
+    }
+}

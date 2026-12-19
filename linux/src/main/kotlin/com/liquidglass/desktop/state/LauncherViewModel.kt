@@ -1,0 +1,347 @@
+package com.liquidglass.desktop.state
+
+import androidx.compose.runtime.Immutable
+import com.liquidglass.desktop.data.JsonFileStore
+import com.liquidglass.desktop.data.UsageData
+import com.liquidglass.desktop.desktop.AppLauncher
+import com.liquidglass.desktop.desktop.AppScanner
+import com.liquidglass.desktop.model.AppCategory
+import com.liquidglass.desktop.model.BatteryStatus
+import com.liquidglass.desktop.model.DesktopApp
+import com.liquidglass.desktop.model.LauncherSettings
+import com.liquidglass.desktop.model.MediaInfo
+import com.liquidglass.desktop.model.ThemeMode
+import com.liquidglass.desktop.model.ViewMode
+import com.liquidglass.desktop.system.Autostart
+import com.liquidglass.desktop.system.BatteryReader
+import com.liquidglass.desktop.system.MediaSource
+import com.liquidglass.desktop.system.WallpaperImages
+import com.liquidglass.desktop.system.WallpaperLocator
+import com.liquidglass.desktop.system.WallpaperProcessor
+import com.liquidglass.desktop.system.selfCommand
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+@Immutable
+data class LauncherUiState(
+    val loading: Boolean = true,
+    val visible: Boolean = true,
+    val apps: List<DesktopApp> = emptyList(),
+    val query: String = "",
+    val results: List<DesktopApp> = emptyList(),
+    val selectedIndex: Int = 0,
+    val viewMode: ViewMode = ViewMode.HOME,
+    val page: Int = 0,
+    val settings: LauncherSettings = LauncherSettings(),
+    val settingsOpen: Boolean = false,
+    val openCategory: AppCategory? = null,
+    val favorites: List<DesktopApp> = emptyList(),
+    val suggestions: List<DesktopApp> = emptyList(),
+    val library: List<Pair<AppCategory, List<DesktopApp>>> = emptyList(),
+    val battery: BatteryStatus? = null,
+    val media: MediaInfo? = null,
+    val wallpaper: WallpaperImages? = null,
+    val autostart: Boolean = false,
+    val focusSearchTick: Int = 0,
+) {
+    val pageSize: Int get() = settings.columns * settings.rows
+    val pageCount: Int get() = if (apps.isEmpty()) 1 else (apps.size + pageSize - 1) / pageSize
+    fun isFavorite(app: DesktopApp): Boolean = app.id in settings.favorites
+}
+
+sealed interface LauncherEvent {
+    data class Message(val text: String) : LauncherEvent
+    data object PickWallpaper : LauncherEvent
+    data object Quit : LauncherEvent
+}
+
+/**
+ * Single source of truth for the launcher window. The UI renders [state] and calls the action
+ * functions; one-shot effects (messages, file picker, quit) go through [events].
+ */
+class LauncherViewModel(
+    private val scope: CoroutineScope,
+    private val scanner: AppScanner = AppScanner(),
+    private val launcher: AppLauncher = AppLauncher(scanner),
+    private val store: JsonFileStore,
+    private val battery: BatteryReader = BatteryReader(),
+    private val mediaSource: MediaSource = MediaSource(),
+    private val wallpaperLocator: WallpaperLocator = WallpaperLocator(),
+    private val autostart: Autostart = Autostart(),
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    startVisible: Boolean = true,
+) {
+    private val _state = MutableStateFlow(LauncherUiState(visible = startVisible))
+    val state: StateFlow<LauncherUiState> = _state.asStateFlow()
+
+    private val _events = Channel<LauncherEvent>(Channel.BUFFERED)
+    val events: Flow<LauncherEvent> = _events.receiveAsFlow()
+
+    private var usage = UsageData()
+    private var wallpaperJob: Job? = null
+
+    fun start() {
+        scope.launch {
+            val (settings, savedUsage, auto) = withContext(io) { Triple(store.loadSettings(), store.loadUsage(), autostart.isEnabled()) }
+            usage = savedUsage
+            _state.update { it.copy(settings = settings, viewMode = settings.defaultView, autostart = auto) }
+            reloadApps()
+            reloadWallpaper()
+        }
+        scope.launch {
+            var last = withContext(io) { scanner.fingerprint() }
+            while (isActive) {
+                delay(5_000)
+                val now = withContext(io) { scanner.fingerprint() }
+                if (now != last) {
+                    last = now
+                    reloadApps()
+                }
+            }
+        }
+        scope.launch {
+            while (isActive) {
+                val b = withContext(io) { battery.read() }
+                _state.update { it.copy(battery = b) }
+                delay(30_000)
+            }
+        }
+        scope.launch {
+            while (isActive) {
+                if (_state.value.visible && _state.value.settings.showWidgets) {
+                    val m = withContext(io) { mediaSource.read() }
+                    _state.update { it.copy(media = m) }
+                }
+                delay(2_000)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ apps
+
+    fun reloadApps() {
+        scope.launch {
+            val apps = withContext(io) { scanner.scan() }
+            _state.update { recompute(it.copy(apps = apps, loading = false)) }
+        }
+    }
+
+    private fun recompute(s: LauncherUiState): LauncherUiState {
+        val byId = s.apps.associateBy { it.id }
+        val favorites = s.settings.favorites.mapNotNull { byId[it] }
+        val suggestions = usage.launches.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenByDescending { usage.lastLaunch[it.key] ?: 0L })
+            .mapNotNull { byId[it.key] }
+            .take(s.settings.columns.coerceAtMost(8))
+        val library = s.apps.groupBy { AppCategory.of(it) }
+            .toList()
+            .sortedBy { it.first.ordinal }
+        val results = Search.rank(s.apps, s.query, usage.launches)
+        return s.copy(
+            favorites = favorites,
+            suggestions = suggestions,
+            library = library,
+            results = results,
+            selectedIndex = s.selectedIndex.coerceIn(0, (results.size - 1).coerceAtLeast(0)),
+            page = s.page.coerceIn(0, s.pageCount - 1),
+        )
+    }
+
+    fun launch(app: DesktopApp) {
+        scope.launch {
+            val outcome = withContext(io) { launcher.launch(app) }
+            when (outcome) {
+                AppLauncher.Outcome.Started -> {
+                    usage = usage.copy(
+                        launches = usage.launches + (app.id to ((usage.launches[app.id] ?: 0) + 1)),
+                        lastLaunch = usage.lastLaunch + (app.id to System.currentTimeMillis()),
+                    )
+                    withContext(io) { store.saveUsage(usage) }
+                    _state.update { recompute(it.copy(query = "", selectedIndex = 0)) }
+                    if (_state.value.settings.hideOnLaunch) hide()
+                }
+                is AppLauncher.Outcome.Failed -> _events.send(LauncherEvent.Message("${app.name} açılamadı: ${outcome.reason}"))
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- search
+
+    fun onQueryChange(query: String) {
+        val trimmed = query.take(80)
+        _state.update { recompute(it.copy(query = trimmed, selectedIndex = 0, openCategory = null)) }
+    }
+
+    fun moveSelection(delta: Int) {
+        _state.update { s ->
+            if (s.results.isEmpty()) s else s.copy(selectedIndex = (s.selectedIndex + delta).mod(s.results.size))
+        }
+    }
+
+    fun launchSelected() {
+        val s = _state.value
+        s.results.getOrNull(s.selectedIndex)?.let(::launch)
+    }
+
+    // ------------------------------------------------------------ navigation
+
+    fun setPage(page: Int) {
+        _state.update { it.copy(page = page.coerceIn(0, it.pageCount - 1)) }
+    }
+
+    fun setViewMode(mode: ViewMode) {
+        _state.update { it.copy(viewMode = mode, openCategory = null) }
+    }
+
+    fun openCategory(category: AppCategory?) {
+        _state.update { it.copy(openCategory = category) }
+    }
+
+    /** Escape: closes the innermost thing; hides the window when nothing is open. */
+    fun onEscape() {
+        val s = _state.value
+        when {
+            s.settingsOpen -> _state.update { it.copy(settingsOpen = false) }
+            s.openCategory != null -> _state.update { it.copy(openCategory = null) }
+            s.query.isNotEmpty() -> onQueryChange("")
+            else -> hide()
+        }
+    }
+
+    // ------------------------------------------------------------ visibility
+
+    fun show(focusSearch: Boolean = false) {
+        _state.update { s ->
+            s.copy(
+                visible = true,
+                page = if (s.visible) s.page else 0,
+                focusSearchTick = if (focusSearch || !s.visible) s.focusSearchTick + 1 else s.focusSearchTick,
+            )
+        }
+    }
+
+    fun hide() {
+        _state.update { it.copy(visible = false, query = "", results = emptyList(), settingsOpen = false, openCategory = null) }
+    }
+
+    fun toggle() {
+        if (_state.value.visible) hide() else show(focusSearch = true)
+    }
+
+    fun requestQuit() {
+        scope.launch { _events.send(LauncherEvent.Quit) }
+    }
+
+    // ------------------------------------------------------------- favorites
+
+    fun toggleFavorite(app: DesktopApp) {
+        updateSettings { s ->
+            if (app.id in s.favorites) {
+                s.copy(favorites = s.favorites - app.id)
+            } else if (s.favorites.size >= LauncherSettings.MAX_FAVORITES) {
+                scope.launch { _events.send(LauncherEvent.Message("Dock en fazla ${LauncherSettings.MAX_FAVORITES} uygulama alır")) }
+                s
+            } else {
+                s.copy(favorites = s.favorites + app.id)
+            }
+        }
+    }
+
+    fun moveFavorite(app: DesktopApp, delta: Int) {
+        updateSettings { s ->
+            val list = s.favorites.toMutableList()
+            val from = list.indexOf(app.id)
+            if (from < 0) return@updateSettings s
+            val to = (from + delta).coerceIn(0, list.size - 1)
+            list.add(to, list.removeAt(from))
+            s.copy(favorites = list)
+        }
+    }
+
+    // -------------------------------------------------------------- settings
+
+    fun openSettings(open: Boolean) {
+        _state.update { it.copy(settingsOpen = open) }
+    }
+
+    fun updateSettings(transform: (LauncherSettings) -> LauncherSettings) {
+        val before = _state.value.settings
+        val after = transform(before).sanitized()
+        if (after == before) return
+        _state.update { recompute(it.copy(settings = after)) }
+        scope.launch { withContext(io) { store.saveSettings(after) } }
+        if (after.blurRadius != before.blurRadius || after.wallpaperPath != before.wallpaperPath || after.theme != before.theme) {
+            reloadWallpaper()
+        }
+    }
+
+    fun setTheme(theme: ThemeMode) = updateSettings { it.copy(theme = theme) }
+
+    fun pickWallpaper() {
+        scope.launch { _events.send(LauncherEvent.PickWallpaper) }
+    }
+
+    fun onWallpaperPicked(path: String?) {
+        if (path == null) return
+        val ext = File(path).extension.lowercase()
+        if (ext !in WallpaperLocator.IMAGE_EXTENSIONS) {
+            scope.launch { _events.send(LauncherEvent.Message("Desteklenmeyen görsel türü: .$ext")) }
+            return
+        }
+        updateSettings { it.copy(wallpaperPath = path) }
+    }
+
+    fun resetWallpaper() = updateSettings { it.copy(wallpaperPath = null) }
+
+    fun setAutostart(enabled: Boolean) {
+        scope.launch {
+            val ok = withContext(io) { autostart.setEnabled(enabled, selfCommand()) }
+            val actual = withContext(io) { autostart.isEnabled() }
+            _state.update { it.copy(autostart = actual) }
+            if (!ok) _events.send(LauncherEvent.Message("Otomatik başlatma ayarı yazılamadı"))
+        }
+    }
+
+    fun mediaPlayPause() = mediaCommand { mediaSource.playPause() }
+    fun mediaNext() = mediaCommand { mediaSource.next() }
+    fun mediaPrevious() = mediaCommand { mediaSource.previous() }
+
+    private fun mediaCommand(block: () -> Unit) {
+        scope.launch {
+            withContext(io) { block() }
+            delay(250)
+            val m = withContext(io) { mediaSource.read() }
+            _state.update { it.copy(media = m) }
+        }
+    }
+
+    private fun reloadWallpaper() {
+        wallpaperJob?.cancel()
+        wallpaperJob = scope.launch {
+            val settings = _state.value.settings
+            val images = withContext(io) {
+                val custom = settings.wallpaperPath?.let(::File)?.takeIf { it.isFile }
+                val file = custom ?: wallpaperLocator.locate(settings.theme == ThemeMode.DARK)
+                file?.let { WallpaperProcessor.process(it, settings.blurRadius) }
+            }
+            _state.update { it.copy(wallpaper = images) }
+            if (settings.wallpaperPath != null && images?.source != File(settings.wallpaperPath).absolutePath) {
+                _events.send(LauncherEvent.Message("Duvar kağıdı okunamadı, sistem duvar kağıdı kullanılıyor"))
+            }
+        }
+    }
+}

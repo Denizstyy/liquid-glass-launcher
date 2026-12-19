@@ -1,0 +1,348 @@
+package com.liquidglass.launcher.ui.screens.library
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.text.input.maxLengthTrim
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.liquidglass.launcher.data.apps.AlphaSection
+import com.liquidglass.launcher.data.apps.AppSearchEngine
+import com.liquidglass.launcher.data.apps.LibraryCategory
+import com.liquidglass.launcher.data.apps.LibraryState
+import com.liquidglass.launcher.model.AppInfo
+import com.liquidglass.launcher.ui.components.AppIconImage
+import com.liquidglass.launcher.ui.components.AppIconView
+import com.liquidglass.launcher.ui.components.GlassGlyph
+import com.liquidglass.launcher.ui.components.GlassPillButton
+import com.liquidglass.launcher.ui.components.GlassSegmentedControl
+import com.liquidglass.launcher.ui.components.Glyph
+import com.liquidglass.launcher.ui.components.LauncherLabel
+import com.liquidglass.launcher.ui.components.glassTapTarget
+import com.liquidglass.launcher.ui.components.launcherItemGestures
+import com.liquidglass.launcher.ui.glass.GlassSurface
+import com.liquidglass.launcher.ui.theme.LocalGlassStyle
+
+/**
+ * App Library page (the page after the last home page): category glass cards, an expandable
+ * category view and an A–Z list with an inline filter.
+ */
+@Composable
+fun AppLibraryScreen(
+    library: LibraryState,
+    allApps: List<AppInfo>,
+    iconSize: Dp,
+    onAppTap: (AppInfo, Rect?) -> Unit,
+    onOpenSearch: () -> Unit,
+) {
+    val style = LocalGlassStyle.current
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    val filterState = rememberTextFieldState()
+    val filter by remember { derivedStateOf { filterState.text.toString() } }
+    LaunchedEffect(filterState) {
+        // Typing a filter jumps to the A–Z list, where the filter applies.
+        snapshotFlow { filterState.text.isNotEmpty() }.collect { if (it) mode = 1 }
+    }
+    var expanded by remember { mutableStateOf<LibraryCategory?>(null) }
+
+    BackHandler(enabled = expanded != null) { expanded = null }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            GlassSurface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp),
+                shape = RoundedCornerShape(23.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    GlassGlyph(Glyph.Search, style.secondaryContent, size = 17.dp)
+                    Spacer(Modifier.width(10.dp))
+                    BasicTextField(
+                        state = filterState,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        inputTransformation = InputTransformation.maxLengthTrim(60),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = style.content),
+                        cursorBrush = SolidColor(style.accent),
+                        modifier = Modifier.weight(1f),
+                        decorator = { inner ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (filter.isEmpty()) {
+                                    Text("Uygulama Kütüphanesi", style = MaterialTheme.typography.bodyLarge, color = style.secondaryContent)
+                                }
+                                inner()
+                            }
+                        },
+                    )
+                    if (filter.isNotEmpty()) {
+                        Box(Modifier.glassTapTarget { filterState.clearText() }) { GlassGlyph(Glyph.Close, style.secondaryContent, size = 15.dp) }
+                    }
+                }
+            }
+            GlassSegmentedControl(
+                options = listOf("Kategoriler", "A–Z"),
+                selectedIndex = mode,
+                onSelect = { mode = it },
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+            if (mode == 0) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(library.categories, key = { it.category.name }) { group ->
+                        CategoryCard(group, onAppTap = onAppTap, onExpand = { expanded = group })
+                    }
+                }
+            } else {
+                val sections = remember(library.alphabetical, filter) { filterSections(library.alphabetical, filter) }
+                AlphabeticalList(sections, onAppTap, emptyText = if (allApps.isEmpty()) "Uygulamalar yükleniyor…" else "Eşleşen uygulama yok")
+            }
+        }
+
+        AnimatedVisibility(
+            visible = expanded != null,
+            enter = fadeIn() + scaleIn(initialScale = 0.85f),
+            exit = fadeOut() + scaleOut(targetScale = 0.9f),
+        ) {
+            val group = expanded
+            if (group != null) {
+                ExpandedCategory(group, iconSize, onAppTap, onClose = { expanded = null })
+            }
+        }
+    }
+}
+
+private fun filterSections(sections: List<AlphaSection>, filter: String): List<AlphaSection> {
+    val q = AppSearchEngine.normalize(filter)
+    if (q.isEmpty()) return sections
+    return sections.mapNotNull { section ->
+        val apps = section.apps.filter { AppSearchEngine.normalize(it.label).contains(q) }
+        if (apps.isEmpty()) null else section.copy(apps = apps)
+    }
+}
+
+@Composable
+private fun CategoryCard(group: LibraryCategory, onAppTap: (AppInfo, Rect?) -> Unit, onExpand: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        GlassSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f),
+            shape = RoundedCornerShape(30.dp),
+        ) {
+            BoxWithConstraints(Modifier.fillMaxSize().padding(14.dp)) {
+                val gap = 12.dp
+                val cell = (maxWidth - gap) / 2
+                val apps = group.apps
+                Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        LibraryIcon(apps.getOrNull(0), cell, onAppTap)
+                        LibraryIcon(apps.getOrNull(1), cell, onAppTap)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        LibraryIcon(apps.getOrNull(2), cell, onAppTap)
+                        if (apps.size <= 4) {
+                            LibraryIcon(apps.getOrNull(3), cell, onAppTap)
+                        } else {
+                            MiniCluster(apps.drop(3).take(4), cell, onExpand)
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        LauncherLabel(group.category.displayName, maxWidth = 200.dp)
+    }
+}
+
+@Composable
+private fun LibraryIcon(app: AppInfo?, size: Dp, onAppTap: (AppInfo, Rect?) -> Unit) {
+    if (app == null) {
+        Spacer(Modifier.size(size))
+        return
+    }
+    Box(
+        Modifier.launcherItemGestures(
+            key = app.key,
+            allowDragStart = { false },
+            onTap = { bounds -> onAppTap(app, bounds) },
+            onDragStart = { },
+        ),
+    ) {
+        AppIconImage(app, size)
+    }
+}
+
+@Composable
+private fun MiniCluster(apps: List<AppInfo>, size: Dp, onExpand: () -> Unit) {
+    val gap = size * 0.08f
+    val mini = (size - gap) / 2
+    Column(
+        modifier = Modifier
+            .size(size)
+            .glassTapTarget(onExpand),
+        verticalArrangement = Arrangement.spacedBy(gap),
+    ) {
+        for (row in 0..1) {
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                for (col in 0..1) {
+                    val app = apps.getOrNull(row * 2 + col)
+                    if (app != null) AppIconImage(app, mini) else Spacer(Modifier.size(mini))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlphabeticalList(sections: List<AlphaSection>, onAppTap: (AppInfo, Rect?) -> Unit, emptyText: String) {
+    val style = LocalGlassStyle.current
+    GlassSurface(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = 6.dp, bottom = 12.dp),
+        shape = RoundedCornerShape(28.dp),
+    ) {
+        if (sections.isEmpty()) {
+            Text(emptyText, style = MaterialTheme.typography.bodyMedium, color = style.secondaryContent, modifier = Modifier.padding(20.dp))
+        }
+        LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+            sections.forEach { section ->
+                stickyHeader(key = "h_${section.letter}") {
+                    Text(
+                        section.letter,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = style.accent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 6.dp),
+                    )
+                }
+                items(section.apps, key = { "a_${it.key}" }) { app ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .launcherItemGestures(
+                                key = app.key,
+                                allowDragStart = { false },
+                                onTap = { bounds -> onAppTap(app, bounds) },
+                                onDragStart = { },
+                            )
+                            .padding(horizontal = 18.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppIconImage(app, 40.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Text(app.label, style = MaterialTheme.typography.bodyLarge, color = style.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandedCategory(group: LibraryCategory, iconSize: Dp, onAppTap: (AppInfo, Rect?) -> Unit, onClose: () -> Unit) {
+    val style = LocalGlassStyle.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) { detectTapGestures { onClose() } }
+            .padding(12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        GlassSurface(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) { detectTapGestures { } },
+            shape = RoundedCornerShape(36.dp),
+            borderHighlightWidth = 1.2.dp,
+        ) {
+            Column(Modifier.fillMaxSize().padding(top = 16.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(group.category.displayName, style = MaterialTheme.typography.headlineSmall, color = style.content, modifier = Modifier.weight(1f))
+                    GlassPillButton(onClick = onClose, glyph = Glyph.Close, contentDescription = "Kapat")
+                }
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    items(group.apps, key = { it.key }) { app ->
+                        Box(contentAlignment = Alignment.TopCenter) {
+                            AppIconView(
+                                app = app,
+                                iconSize = iconSize * 0.9f,
+                                showLabel = true,
+                                labelColor = style.content,
+                                modifier = Modifier.launcherItemGestures(
+                                    key = app.key,
+                                    allowDragStart = { false },
+                                    onTap = { bounds -> onAppTap(app, bounds) },
+                                    onDragStart = { },
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

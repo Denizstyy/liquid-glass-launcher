@@ -1,0 +1,493 @@
+package com.liquidglass.launcher
+
+import android.Manifest
+import com.liquidglass.launcher.data.notifications.LauncherNotificationListener
+import androidx.core.net.toUri
+import android.app.ActivityOptions
+import android.app.SearchManager
+import android.app.WallpaperManager
+import android.appwidget.AppWidgetManager
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
+import android.util.Log
+import android.view.View
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.lifecycleScope
+import com.liquidglass.launcher.model.AppInfo
+import com.liquidglass.launcher.ui.screens.home.HomeScreen
+import com.liquidglass.launcher.ui.screens.home.HomeViewModel
+import com.liquidglass.launcher.ui.screens.home.LauncherEvent
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+
+    private val container: AppContainer by lazy { (application as LauncherApplication).container }
+
+    private val viewModel: HomeViewModel by viewModels { HomeViewModel.factory(container) }
+
+    /** Widget being bound/configured; survives process death via the saved instance state. */
+    private var pendingWidget: PendingWidget? = null
+
+    private var cellWidthPx = 0f
+    private var cellHeightPx = 0f
+    private var lastSystemBarsLight: Boolean? = null
+
+    private val bindWidgetLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val pending = pendingWidget ?: return@registerForActivityResult
+        if (result.resultCode == RESULT_OK) {
+            continueWidgetSetup(pending)
+        } else {
+            abandonWidget(pending, "Widget izni verilmedi")
+        }
+    }
+
+    private val storagePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        viewModel.markWallpaperPermissionAsked()
+        if (granted) {
+            container.wallpaperRepository.refresh()
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            openAllFilesAccessSettings()
+        } else {
+            toast("Duvar kağıdı erişimi reddedildi; cam yarı saydam modda kalacak")
+        }
+    }
+
+    private val postNotificationsLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        container.lockScreenController.refreshPermissions()
+        continueLockScreenSetup()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        requestHighestRefreshRate()
+        pendingWidget = savedInstanceState?.let(PendingWidget::fromBundle)
+
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                // A launcher never finishes on back: close the top-most layer instead.
+                override fun handleOnBackPressed() = viewModel.onBack()
+            },
+        )
+
+        setContent {
+            HomeScreen(
+                viewModel = viewModel,
+                iconCache = container.iconCache,
+                widgetHost = container.widgetHostManager,
+                onExternalEvent = ::handleEvent,
+                onWallpaperScroll = ::updateWallpaperOffset,
+                onSystemBarsLight = ::applySystemBars,
+                onGridCellSize = { w, h ->
+                    cellWidthPx = w
+                    cellHeightPx = h
+                },
+            )
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingWidget?.writeTo(outState)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        container.widgetHostManager.startListening()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        container.wallpaperRepository.refreshIfUnreadable()
+        // Foreground is where Android allows (re)starting the lock screen service.
+        container.lockScreenController.refreshPermissions()
+        container.lockScreenController.ensureRunning()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        container.widgetHostManager.stopListening()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val isHome = intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)
+        if (isHome) {
+            val broughtToFront = intent.flags and Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT != 0
+            viewModel.onHomePressed(alreadyOnHome = hasWindowFocus() && !broughtToFront)
+        }
+    }
+
+    // ---------------------------------------------------------------- events
+
+    private fun handleEvent(event: LauncherEvent) {
+        when (event) {
+            is LauncherEvent.LaunchApp -> launchApp(event.app, event.sourceBounds)
+            is LauncherEvent.Uninstall -> safeStart(
+                Intent(Intent.ACTION_DELETE, Uri.fromParts("package", event.app.packageName, null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                "Kaldırma ekranı açılamadı",
+            )
+            is LauncherEvent.OpenAppDetails -> safeStart(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", event.packageName, null)),
+                "Uygulama bilgisi açılamadı",
+            )
+            is LauncherEvent.StartWidgetBinding -> startWidgetBinding(event.provider, event.page)
+            is LauncherEvent.WebSearch -> webSearch(event.query)
+            is LauncherEvent.StoreSearch -> storeSearch(event.query)
+            is LauncherEvent.Message -> toast(event.text)
+            LauncherEvent.OpenDefaultLauncherSettings -> openDefaultLauncherSettings()
+            LauncherEvent.OpenWallpaperPicker -> safeStart(
+                Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Duvar kağıdı seç"),
+                "Duvar kağıdı seçici bulunamadı",
+            )
+            LauncherEvent.RequestWallpaperAccess -> requestWallpaperAccess()
+            LauncherEvent.LockScreenSetup -> startLockScreenSetup()
+            LauncherEvent.OpenOverlayPermission -> openOverlayPermission()
+            LauncherEvent.OpenBackgroundStartPermission -> openBackgroundStartPermission()
+            LauncherEvent.OpenBatteryOptimization -> openBatteryOptimization()
+            LauncherEvent.OpenNotificationAccess -> openNotificationAccess()
+            LauncherEvent.PreviewLockScreen -> container.lockScreenController.showLockScreen(preview = true)
+            // Handled inside the composition.
+            is LauncherEvent.ScrollToPage, LauncherEvent.HideKeyboard -> Unit
+        }
+    }
+
+    private fun launchApp(app: AppInfo, bounds: androidx.compose.ui.geometry.Rect?) {
+        val intent = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setComponent(app.componentName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        val options = bounds?.takeIf { it.width > 0f && it.height > 0f }?.let { rect ->
+            intent.sourceBounds = android.graphics.Rect(rect.left.toInt(), rect.top.toInt(), rect.right.toInt(), rect.bottom.toInt())
+            val root: View = window.decorView
+            ActivityOptions.makeScaleUpAnimation(root, rect.left.toInt(), rect.top.toInt(), rect.width.toInt(), rect.height.toInt()).toBundle()
+        }
+        try {
+            startActivity(intent, options)
+        } catch (e: ActivityNotFoundException) {
+            toast("${app.label} açılamadı")
+            lifecycleScope.launch { container.appRepository.refreshAll() }
+        } catch (e: SecurityException) {
+            toast("${app.label} başlatma izni yok")
+        }
+    }
+
+    private fun webSearch(query: String) {
+        val primary = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query)
+        if (tryStart(primary)) return
+        val fallback = Intent(Intent.ACTION_VIEW, ("https://www.google.com/search?q=" + Uri.encode(query)).toUri())
+        safeStart(fallback, "Tarayıcı bulunamadı")
+    }
+
+    private fun storeSearch(query: String) {
+        val market = Intent(Intent.ACTION_VIEW, ("market://search?q=" + Uri.encode(query) + "&c=apps").toUri())
+        if (tryStart(market)) return
+        safeStart(
+            Intent(Intent.ACTION_VIEW, ("https://play.google.com/store/search?c=apps&q=" + Uri.encode(query)).toUri()),
+            "Uygulama mağazası bulunamadı",
+        )
+    }
+
+    private fun openDefaultLauncherSettings() {
+        if (tryStart(Intent(Settings.ACTION_HOME_SETTINGS))) return
+        if (tryStart(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))) return
+        safeStart(Intent(Settings.ACTION_SETTINGS), "Ayarlar açılamadı")
+    }
+
+    // ----------------------------------------------------------- lock screen
+
+    private fun startLockScreenSetup() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            // Only for the service's silent notification; denial does not block the lock screen.
+            postNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            continueLockScreenSetup()
+        }
+    }
+
+    private fun continueLockScreenSetup() {
+        container.lockScreenController.ensureRunning()
+        if (!Settings.canDrawOverlays(this)) {
+            toast("Kilit ekranı için \"Diğer uygulamaların üzerinde göster\" iznini açın")
+            openOverlayPermission()
+        }
+    }
+
+    private fun openOverlayPermission() {
+        val specific = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri())
+        if (tryStart(specific)) return
+        safeStart(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION), "İzin ekranı açılamadı")
+    }
+
+    /**
+     * OEM builds (MIUI/HyperOS, ColorOS, Funtouch…) add their own switches for starting
+     * activities from the background and for showing them on the lock screen. Open the
+     * vendor's permission editor when it exists, otherwise the app's system info page.
+     */
+    private fun openBackgroundStartPermission() {
+        val maker = Build.MANUFACTURER.lowercase()
+        val vendorIntents = buildList {
+            if (maker.contains("xiaomi") || maker.contains("redmi") || maker.contains("poco")) {
+                add(
+                    Intent("miui.intent.action.APP_PERM_EDITOR")
+                        .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                        .putExtra("extra_pkgname", packageName),
+                )
+                add(Intent("miui.intent.action.APP_PERM_EDITOR").putExtra("extra_pkgname", packageName))
+            }
+            if (maker.contains("oppo") || maker.contains("realme") || maker.contains("oneplus")) {
+                add(Intent().setClassName("com.coloros.safecenter", "com.coloros.safecenter.permission.PermissionManagerActivity"))
+            }
+            if (maker.contains("vivo")) {
+                add(
+                    Intent().setClassName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.SoftPermissionDetailActivity")
+                        .putExtra("packagename", packageName),
+                )
+            }
+        }
+        for (intent in vendorIntents) {
+            if (tryStart(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) return
+        }
+        safeStart(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()),
+            "Uygulama ayarları açılamadı",
+        )
+    }
+
+    @android.annotation.SuppressLint("BatteryLife")
+    private fun openBatteryOptimization() {
+        val power = getSystemService(android.os.PowerManager::class.java)
+        if (power?.isIgnoringBatteryOptimizations(packageName) != true) {
+            val request = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:$packageName".toUri())
+            if (tryStart(request)) return
+        }
+        safeStart(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), "Pil ayarları açılamadı")
+    }
+
+    private fun openNotificationAccess() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(
+                    Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                    ComponentName(this, LauncherNotificationListener::class.java).flattenToString(),
+                )
+            if (tryStart(detail)) return
+        }
+        safeStart(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), "Bildirim erişimi ayarı açılamadı")
+    }
+
+    // ------------------------------------------------------------- wallpaper
+
+    private fun requestWallpaperAccess() {
+        when {
+            Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2 &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED -> {
+                storagePermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager() -> {
+                viewModel.markWallpaperPermissionAsked()
+                openAllFilesAccessSettings()
+            }
+            else -> {
+                viewModel.markWallpaperPermissionAsked()
+                container.wallpaperRepository.refresh()
+                if (!container.wallpaperRepository.state.value.systemWallpaperReadable) {
+                    toast("Sistem duvar kağıdı okunamıyor; Liquid Aurora arka planını deneyin")
+                }
+            }
+        }
+    }
+
+    private fun openAllFilesAccessSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val specific = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", packageName, null))
+        if (tryStart(specific)) return
+        safeStart(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION), "Erişim ayarı açılamadı")
+    }
+
+    private fun updateWallpaperOffset(fraction: Float, pageCount: Int) {
+        val token = window.decorView.windowToken ?: return
+        try {
+            val wm = WallpaperManager.getInstance(this)
+            val step = if (pageCount > 1) 1f / (pageCount - 1) else 0f
+            wm.setWallpaperOffsetSteps(step, 0f)
+            wm.setWallpaperOffsets(token, fraction.coerceIn(0f, 1f), 0.5f)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "setWallpaperOffsets failed", e)
+        }
+    }
+
+    private fun applySystemBars(light: Boolean) {
+        if (lastSystemBarsLight == light) return
+        lastSystemBarsLight = light
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = light
+        controller.isAppearanceLightNavigationBars = light
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestHighestRefreshRate() {
+        try {
+            val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else windowManager.defaultDisplay
+            display ?: return
+            val current = display.mode
+            val best = display.supportedModes
+                .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+                .maxByOrNull { it.refreshRate }
+                ?: return
+            if (best.modeId != current.modeId || window.attributes.preferredDisplayModeId != best.modeId) {
+                window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+            }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "refresh rate request failed", e)
+        }
+    }
+
+    // ---------------------------------------------------------------- widgets
+
+    private fun startWidgetBinding(provider: ComponentName, page: Int) {
+        val host = container.widgetHostManager
+        val id = try {
+            host.allocateId()
+        } catch (e: RuntimeException) {
+            viewModel.onAndroidWidgetFailed("Widget için yer ayrılamadı")
+            return
+        }
+        val pending = PendingWidget(id, provider, page)
+        pendingWidget = pending
+        if (host.bindIfAllowed(id, provider)) {
+            continueWidgetSetup(pending)
+        } else {
+            try {
+                bindWidgetLauncher.launch(host.bindIntent(id, provider))
+            } catch (e: ActivityNotFoundException) {
+                abandonWidget(pending, "Widget bağlama ekranı bulunamadı")
+            }
+        }
+    }
+
+    private fun continueWidgetSetup(pending: PendingWidget) {
+        val host = container.widgetHostManager
+        val info = host.providerInfo(pending.appWidgetId)
+        if (info == null) {
+            abandonWidget(pending, "Widget sağlayıcısı kullanılamıyor")
+            return
+        }
+        if (host.needsConfiguration(info)) {
+            if (!host.startConfigure(this, pending.appWidgetId, REQUEST_CONFIGURE)) {
+                abandonWidget(pending, "Widget yapılandırması açılamadı")
+            }
+        } else {
+            completeWidget(pending)
+        }
+    }
+
+    @Deprecated("AppWidgetHost configuration still reports through onActivityResult")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_CONFIGURE) return
+        val pending = pendingWidget ?: return
+        val returnedId = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pending.appWidgetId) ?: pending.appWidgetId
+        if (resultCode == RESULT_OK && returnedId == pending.appWidgetId) {
+            completeWidget(pending)
+        } else {
+            abandonWidget(pending, null)
+        }
+    }
+
+    private fun completeWidget(pending: PendingWidget) {
+        pendingWidget = null
+        val host = container.widgetHostManager
+        val info = host.providerInfo(pending.appWidgetId)
+        val grid = viewModel.uiState.value.grid
+        val metrics = resources.displayMetrics
+        val cellW = cellWidthPx.takeIf { it > 0f } ?: (metrics.widthPixels / grid.columns.toFloat())
+        val cellH = cellHeightPx.takeIf { it > 0f } ?: (metrics.heightPixels * 0.7f / grid.rows)
+        val (spanX, spanY) = if (info != null) {
+            host.spanFor(info.minWidth, info.minHeight, cellW, cellH, grid.columns, grid.rows)
+        } else {
+            2 to 2
+        }
+        viewModel.onAndroidWidgetReady(pending.appWidgetId, pending.provider, spanX, spanY, pending.page)
+    }
+
+    private fun abandonWidget(pending: PendingWidget, message: String?) {
+        pendingWidget = null
+        container.widgetHostManager.deleteId(pending.appWidgetId)
+        if (message != null) viewModel.onAndroidWidgetFailed(message)
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private fun tryStart(intent: Intent): Boolean = try {
+        startActivity(intent)
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
+    } catch (e: SecurityException) {
+        false
+    }
+
+    private fun safeStart(intent: Intent, failure: String) {
+        if (!tryStart(intent)) toast(failure)
+    }
+
+    private fun toast(text: String) {
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+    }
+
+    private data class PendingWidget(val appWidgetId: Int, val provider: ComponentName, val page: Int) {
+        fun writeTo(bundle: Bundle) {
+            bundle.putInt(KEY_ID, appWidgetId)
+            bundle.putString(KEY_PROVIDER, provider.flattenToString())
+            bundle.putInt(KEY_PAGE, page)
+        }
+
+        companion object {
+            private const val KEY_ID = "pending_widget_id"
+            private const val KEY_PROVIDER = "pending_widget_provider"
+            private const val KEY_PAGE = "pending_widget_page"
+
+            fun fromBundle(bundle: Bundle): PendingWidget? {
+                val id = bundle.getInt(KEY_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+                if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return null
+                val provider = bundle.getString(KEY_PROVIDER)?.let(ComponentName::unflattenFromString) ?: return null
+                return PendingWidget(id, provider, bundle.getInt(KEY_PAGE, 0))
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "MainActivity"
+        const val REQUEST_CONFIGURE = 0x51
+    }
+}
