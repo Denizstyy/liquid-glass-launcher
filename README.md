@@ -4,13 +4,13 @@ Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlat�
 
 ## İndir
 
-Hazır dosyalar [Releases](../../releases/latest) sayfasında:
+Hazır dosyalar [`downloads/`](downloads) klasöründe (SHA-256 özetleri `downloads/SHA256SUMS.txt` içinde):
 
 | Platform | Dosya |
 | --- | --- |
-| Android 8.0+ | `LiquidGlassLauncher.apk` |
-| Ubuntu, Debian, Mint (x86-64) | `liquid-glass-launcher_1.0.0_amd64.deb` |
-| Diğer Linux dağıtımları (x86-64) | `liquid-glass-launcher-1.0.0-linux-x64.tar.gz` |
+| Android 8.0+ | [LiquidGlassLauncher.apk](downloads/LiquidGlassLauncher.apk) |
+| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.0.0_amd64.deb](downloads/liquid-glass-launcher_1.0.0_amd64.deb) |
+| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.0.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.0.0-linux-x64.tar.gz) |
 
 ## Android
 
