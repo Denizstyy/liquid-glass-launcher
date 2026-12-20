@@ -9,8 +9,8 @@ Hazır dosyalar [`downloads/`](downloads) klasöründe (SHA-256 özetleri `downl
 | Platform | Dosya |
 | --- | --- |
 | Android 8.0+ | [LiquidGlassLauncher.apk](downloads/LiquidGlassLauncher.apk) |
-| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.1.0_amd64.deb](downloads/liquid-glass-launcher_1.1.0_amd64.deb) |
-| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.1.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.1.0-linux-x64.tar.gz) |
+| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.2.0_amd64.deb](downloads/liquid-glass-launcher_1.2.0_amd64.deb) |
+| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.2.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.2.0-linux-x64.tar.gz) |
 
 ## Android
 
@@ -29,16 +29,16 @@ Kurulumdan sonra ana ekran tuşuna basıp **Liquid Glass**'ı varsayılan başla
 
 ```sh
 # Ubuntu / Debian
-sudo apt install ./liquid-glass-launcher_1.1.0_amd64.deb
+sudo apt install ./liquid-glass-launcher_1.2.0_amd64.deb
 
 # Diğer dağıtımlar (yalnızca kendi kullanıcınız için, sudo gerekmez)
-tar xzf liquid-glass-launcher-1.1.0-linux-x64.tar.gz
-sh liquid-glass-launcher-1.1.0/install.sh
+tar xzf liquid-glass-launcher-1.2.0-linux-x64.tar.gz
+sh liquid-glass-launcher-1.2.0/install.sh
 ```
 
 ### Masaüstü oturumu
 
-Paket, giriş ekranına **Liquid Glass** adlı bir X11 oturumu ekler (KDE Plasma'ya benzer bir kabuk):
+Paket, giriş ekranına KDE Plasma'ya benzer bir kabukla iki oturum ekler: **Liquid Glass (X11)** ve **Liquid Glass (Wayland)**.
 
 - Altta yüzen cam panel: başlatıcı düğmesi, sabitlenmiş uygulamalar ve uygulamaya göre gruplanmış açık pencereler (tıkla: öne getir / küçült / sırayla geç; orta tık: yeni pencere; sağ tık: pencere listesi, sabitle, tümünü kapat)
 - Sanal masaüstü değiştirici, ağ simgesi, pil, saat ve takvim, masaüstünü göster düğmesi
@@ -46,12 +46,14 @@ Paket, giriş ekranına **Liquid Glass** adlı bir X11 oturumu ekler (KDE Plasma
 - Masaüstü: duvar kağıdı, cam saat, Masaüstü klasöründeki dosyalar (çift tıkla aç), sağ tık menüsü
 - Super tuşu (veya Alt+F1) başlatıcıyı açar
 
-Kullanmak için bir pencere yöneticisi kurun (`sudo apt install openbox`; KWin veya Xfwm4 varsa onlar tercih edilir), oturumu kapatın ve giriş ekranında **Liquid Glass**'ı seçin. Pencere yöneticisini `LIQUID_GLASS_WM` ortam değişkeniyle seçebilirsiniz. Tar arşiviyle kurduysanız `install.sh --session` oturumu giriş ekranına ekler.
+**X11:** bir pencere yöneticisi kurun (`sudo apt install openbox`; KWin veya Xfwm4 varsa onlar tercih edilir), oturumu kapatın ve giriş ekranında **Liquid Glass (X11)**'i seçin. Pencere yöneticisini `LIQUID_GLASS_WM` ortam değişkeniyle seçebilirsiniz. Tar arşiviyle kurduysanız `install.sh --session` iki oturumu da giriş ekranına ekler.
 
-Sınırlar: yalnızca X11 (Wayland yok); sistem tepsisi simgeleri (XEmbed/StatusNotifier) henüz gösterilmez; yuvarlak köşeli saydam menüler birleştirici (compositor) içeren bir pencere yöneticisi ister.
+**Wayland:** `sudo apt install labwc xwayland swaylock` (.deb paketi labwc ve xwayland'i zaten önerir), oturumu kapatın ve **Liquid Glass (Wayland)**'i seçin. Bu oturum [labwc](https://labwc.github.io) birleştiricisini kendi ayarlarıyla başlatır; görev çubuğu hem yerel Wayland hem XWayland pencerelerini `wlr-foreign-toplevel` protokolüyle gösterir ve yönetir. Super+Boşluk veya Alt+F1 başlatıcıyı açar (yalnız Super tuşu labwc 0.7.2 ve üstünde). Kilitleme `swaylock` ile yapılır. Oturum ayarları `~/.config/liquid-glass/labwc/` altında üretilir; içinde `liquid-glass: generated` satırı olmayan dosyaları kendiniz düzenleyebilirsiniz. Günlük: `~/.cache/liquid-glass/wayland-session.log`.
+
+Sınırlar: Wayland oturumunda sanal masaüstü değiştirici ve pencere simgeleri yoktur (uygulama simgesi gösterilir), kabuğun kendisi XWayland üzerinden çalışır; GNOME ve KDE'nin Wayland oturumları bu protokolü sunmadığı için orada görev çubuğu yalnızca XWayland pencerelerini görebilir; sistem tepsisi simgeleri (XEmbed/StatusNotifier) henüz gösterilmez; yuvarlak köşeli saydam menüler birleştirici (compositor) içeren bir pencere yöneticisi ister.
 
 Komut satırı: `--toggle`, `--show`, `--hide`, `--search`, `--hidden`, `--quit`, `--shell`, `--version`.
-Wayland oturumlarında XWayland üzerinden çalışır.
+Başlatıcı tek başına her Wayland masaüstünde XWayland üzerinden çalışır.
 
 ## Derleme
 

@@ -138,13 +138,16 @@ class NetworkMonitor(private val netRoot: File = File("/sys/class/net")) {
 }
 
 /** Session actions; each returns an error message, or null on success. */
-class PowerActions {
+class PowerActions(private val wayland: Boolean = System.getenv("WAYLAND_DISPLAY") != null) {
     fun lock(): String? = when {
+        // Under Wayland only a Wayland locker (ext-session-lock) can cover the screen.
+        wayland && available("swaylock") && detach(listOf("swaylock", "-f", "-c", "1b1d2a")) -> null
+        wayland && available("gtklock") && detach(listOf("gtklock", "-d")) -> null
         available("light-locker-command") && runCommand(listOf("light-locker-command", "-l"), 3_000) != null -> null
         available("xscreensaver-command") && runCommand(listOf("xscreensaver-command", "-lock"), 3_000) != null -> null
         available("xdg-screensaver") && runCommand(listOf("xdg-screensaver", "lock"), 5_000) != null -> null
         available("i3lock") && detach(listOf("i3lock", "-c", "1b1d2a")) -> null
-        else -> "Ekran kilitleyici bulunamadı (light-locker, xscreensaver veya i3lock kurun)"
+        else -> if (wayland) "Ekran kilitleyici bulunamadı (swaylock kurun)" else "Ekran kilitleyici bulunamadı (light-locker, xscreensaver veya i3lock kurun)"
     }
 
     fun suspend(): String? = systemctl("suspend")

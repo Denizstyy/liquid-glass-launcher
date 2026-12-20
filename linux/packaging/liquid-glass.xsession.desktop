@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Liquid Glass
+Name=Liquid Glass (X11)
 Comment=Liquid Glass masaüstü: cam panel, görev çubuğu ve başlatıcı (X11)
 Exec=/usr/bin/liquid-glass-session
 TryExec=/usr/bin/liquid-glass-session

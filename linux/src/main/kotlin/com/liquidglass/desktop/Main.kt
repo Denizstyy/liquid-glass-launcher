@@ -11,6 +11,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
@@ -58,10 +59,18 @@ import java.awt.event.WindowEvent
 import java.io.File
 import kotlin.system.exitProcess
 import com.liquidglass.desktop.state.ShellViewModel
+import com.liquidglass.desktop.wayland.ForeignToplevels
+import com.liquidglass.desktop.wayland.WaylandConnection
+import com.liquidglass.desktop.wm.WaylandWindowSource
+import com.liquidglass.desktop.wm.WindowSource
+import com.liquidglass.desktop.wm.X11WindowSource
 import com.liquidglass.desktop.x11.X11Bridge
 import com.liquidglass.desktop.x11.X11Events
 
-const val APP_VERSION = "1.1.0"
+/** Set LIQUID_GLASS_DEBUG=1 to log focus and window events to stderr. */
+val DEBUG = System.getenv("LIQUID_GLASS_DEBUG") != null
+
+const val APP_VERSION = "1.2.0"
 
 fun main(args: Array<String>) {
     if ("--version" in args) {
@@ -96,7 +105,7 @@ fun main(args: Array<String>) {
         }
         val x11 = X11Bridge.open()
         if (x11 == null) {
-            System.err.println("Masaüstü kabuğu bir X11 oturumu gerektirir (DISPLAY ayarlı değil veya libX11 yok).")
+            System.err.println("Masaüstü kabuğu X11 ya da XWayland gerektirir (DISPLAY ayarlı değil veya libX11 yok).")
             exitProcess(1)
         }
         runApp(instance, startHidden = true, focusSearch = false, x11 = x11)
@@ -134,7 +143,14 @@ private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: 
         val resolver = remember { IconResolver(targetPx = 128) }
         LauncherApp(vm = vm, resolver = resolver, shellMode = x11 != null, commands = commands)
         if (x11 != null) {
-            val shellVm = remember { ShellViewModel(scope = scope, x11 = x11, launcher = vm).also { it.start() } }
+            val shellVm = remember {
+                var onWindows: () -> Unit = {}
+                val source = windowSource(x11) { onWindows() }
+                ShellViewModel(scope = scope, windowSource = source, launcher = vm).also {
+                    onWindows = it::requestRefresh
+                    it.start()
+                }
+            }
             DisposableEffect(Unit) {
                 val events = X11Events(
                     onLauncherKey = { vm.toggle() },
@@ -147,6 +163,22 @@ private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: 
         }
     }
     exitProcess(0)
+}
+
+/**
+ * Under a wlroots-style Wayland compositor the task bar lists windows through the Wayland
+ * protocol, which also covers native Wayland apps; elsewhere it reads the X11 window manager.
+ */
+private fun windowSource(x11: X11Bridge, onChange: () -> Unit): WindowSource {
+    val toplevels = ForeignToplevels.connect(onChange)
+    if (toplevels != null) {
+        val name = System.getenv("XDG_CURRENT_DESKTOP")?.split(':')?.lastOrNull { it.isNotBlank() } ?: "Wayland"
+        return WaylandWindowSource(toplevels, name)
+    }
+    if (WaylandConnection.socketPath() != null) {
+        System.err.println("Uyarı: bileşimci pencere listesi protokolünü sunmuyor; görev çubuğu yalnızca XWayland pencerelerini gösterir.")
+    }
+    return X11WindowSource(x11)
 }
 
 @Composable
@@ -188,7 +220,7 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
         onCloseRequest = { vm.hide() },
         state = windowState,
         visible = state.visible,
-        title = "Liquid Glass Launcher",
+        title = com.liquidglass.desktop.state.LAUNCHER_TITLE,
         icon = icon,
         undecorated = true,
         onPreviewKeyEvent = { event -> handleKey(event, vm, searchFocus, searchFocused) },
@@ -200,14 +232,36 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
                 window.requestFocus()
             }
         }
+        val focusScope = rememberCoroutineScope()
+        DisposableEffect(window) {
+            // Stamp the show time as soon as AWT maps the window: focus events can arrive
+            // before the composition effect above runs.
+            val shown = object : java.awt.event.ComponentAdapter() {
+                override fun componentShown(e: java.awt.event.ComponentEvent) {
+                    shownAt = System.currentTimeMillis()
+                }
+            }
+            window.addComponentListener(shown)
+            onDispose { window.removeComponentListener(shown) }
+        }
         DisposableEffect(window) {
             val listener = object : WindowAdapter() {
+                override fun windowGainedFocus(e: WindowEvent) {
+                    if (DEBUG) System.err.println("launcher focus gained")
+                }
+
                 override fun windowLostFocus(e: WindowEvent) {
+                    if (DEBUG) System.err.println("launcher focus lost to ${e.oppositeWindow?.name}, shown ${System.currentTimeMillis() - shownAt} ms ago")
                     val opposite = e.oppositeWindow
                     // Popups/context menus are owned windows; a fresh show can blur briefly.
                     if (opposite != null && opposite.owner == window) return
                     if (modalOpen || System.currentTimeMillis() - shownAt < 800) return
-                    if (vm.state.value.settings.hideOnFocusLoss) vm.hide()
+                    if (!vm.state.value.settings.hideOnFocusLoss) return
+                    // Focus can bounce away and back under XWayland; hide only if it stays away.
+                    focusScope.launch {
+                        delay(FOCUS_SETTLE_MS)
+                        if (!window.isFocused && !modalOpen) vm.hide()
+                    }
                 }
             }
             window.addWindowFocusListener(listener)

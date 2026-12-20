@@ -16,15 +16,19 @@ sed "s|/opt/liquid-glass-launcher/bin/liquid-glass-launcher|$dest/app/bin/liquid
     "$here/liquid-glass-launcher.desktop" > "$apps/liquid-glass-launcher.desktop"
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$apps" || true
 cp "$here/liquid-glass-session" "$dest/liquid-glass-session"
-chmod 0755 "$dest/liquid-glass-session"
+cp "$here/liquid-glass-wayland-session" "$dest/liquid-glass-wayland-session"
+chmod 0755 "$dest/liquid-glass-session" "$dest/liquid-glass-wayland-session"
 
 if [ "${1:-}" = "--session" ]; then
     # The login screen only reads /usr/share/xsessions, so this step needs root.
     tmp="$(mktemp)"
     sed "s|/usr/bin/liquid-glass-session|$dest/liquid-glass-session|g" "$here/liquid-glass.xsession.desktop" > "$tmp"
     sudo install -D -m 0644 "$tmp" /usr/share/xsessions/liquid-glass.desktop
+    sed "s|/usr/bin/liquid-glass-wayland-session|$dest/liquid-glass-wayland-session|g" "$here/liquid-glass-wayland.session.desktop" > "$tmp"
+    sudo install -D -m 0644 "$tmp" /usr/share/wayland-sessions/liquid-glass-wayland.desktop
     rm -f "$tmp"
-    echo "Giriş ekranına \"Liquid Glass\" oturumu eklendi."
+    echo "Giriş ekranına \"Liquid Glass\" (X11) ve \"Liquid Glass (Wayland)\" oturumları eklendi."
+    command -v labwc >/dev/null 2>&1 || echo "Wayland oturumu için labwc kurun (ör. sudo apt install labwc xwayland)."
 fi
 
 echo "Kuruldu: $dest/app"

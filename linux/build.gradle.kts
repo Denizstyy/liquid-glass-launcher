@@ -10,7 +10,7 @@ plugins {
 val composeVersion = "1.13.0"
 
 group = "com.liquidglass"
-version = "1.1.0"
+version = "1.2.0"
 
 kotlin {
     jvmToolchain(21)
@@ -91,7 +91,7 @@ val portableTar = tasks.register<Tar>("portableTar") {
             eachFile { if (file.canExecute()) permissions { unix("rwxr-xr-x") } }
         }
         from("packaging") {
-            include("install.sh", "uninstall.sh", "liquid-glass-session", "liquid-glass.xsession.desktop", "liquid-glass-launcher.desktop", "liquid-glass-launcher.png")
+            include("install.sh", "uninstall.sh", "liquid-glass-session", "liquid-glass.xsession.desktop", "liquid-glass-wayland-session", "liquid-glass-wayland.session.desktop", "liquid-glass-launcher.desktop", "liquid-glass-launcher.png")
             filePermissions { unix("rwxr-xr-x") }
         }
         from(rootProject.file("../LICENSE"))

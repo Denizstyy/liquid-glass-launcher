@@ -15,7 +15,7 @@ import com.liquidglass.desktop.system.VolumeControl
 import com.liquidglass.desktop.system.VolumeStatus
 import com.liquidglass.desktop.system.desktopDirectory
 import com.liquidglass.desktop.x11.ClientWindow
-import com.liquidglass.desktop.x11.X11Bridge
+import com.liquidglass.desktop.wm.WindowSource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,7 +97,7 @@ sealed interface ShellEvent {
  */
 class ShellViewModel(
     private val scope: CoroutineScope,
-    private val x11: X11Bridge,
+    private val windowSource: WindowSource,
     private val launcher: LauncherViewModel,
     private val scanner: AppScanner = AppScanner(),
     private val volumeControl: VolumeControl = VolumeControl(),
@@ -115,14 +115,13 @@ class ShellViewModel(
 
     private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
     private val iconCache = HashMap<Long, ImageBitmap?>()
-    private val ownPid = ProcessHandle.current().pid().toInt()
     private var windows: List<ClientWindow> = emptyList()
     private var active = 0L
     private var lastFocusOrder = ArrayList<Long>()
 
     fun start() {
         scope.launch {
-            val wm = withContext(io) { x11.windowManagerName() }
+            val wm = withContext(io) { windowSource.managerName() }
             _state.update { it.copy(windowManager = wm, brightnessSettable = brightnessControl.canSet(), wifiToggle = networkMonitor.canToggleWifi()) }
         }
         scope.launch {
@@ -172,12 +171,8 @@ class ShellViewModel(
     }
 
     private suspend fun refreshWindows() {
-        val (list, act, desk, count, showing) = withContext(io) {
-            val ids = x11.clientList()
-            val infos = ids.mapNotNull { x11.window(it) }
-            Snapshot(infos, x11.activeWindow(), x11.currentDesktop(), x11.desktopCount(), x11.showingDesktop())
-        }
-        windows = list.filter { !it.skipTaskbar && it.pid != ownPid }
+        val (list, act, desk, count, showing) = withContext(io) { windowSource.snapshot() }
+        windows = list
         active = act
         if (act != 0L) {
             lastFocusOrder.remove(act)
@@ -187,15 +182,13 @@ class ShellViewModel(
         val missingIcons = windows.filter { it.id !in iconCache }
         if (missingIcons.isNotEmpty()) {
             withContext(io) {
-                for (w in missingIcons) iconCache[w.id] = x11.icon(w.id, 64)?.toComposeImageBitmap()
+                for (w in missingIcons) iconCache[w.id] = windowSource.icon(w.id, 64)?.toComposeImageBitmap()
             }
         }
         iconCache.keys.retainAll(windows.map { it.id }.toSet())
         _state.update { it.copy(currentDesktop = desk, desktopCount = count, showingDesktop = showing) }
         rebuildEntries()
     }
-
-    private data class Snapshot(val windows: List<ClientWindow>, val active: Long, val desktop: Int, val count: Int, val showing: Boolean)
 
     private fun rebuildEntries() {
         val ls = launcher.state.value
@@ -233,13 +226,13 @@ class ShellViewModel(
             entry.windows.isEmpty() -> entry.app?.let(launcher::launch)
             entry.windows.size == 1 -> {
                 val w = entry.windows[0]
-                if (w.active && !w.minimized) io { x11.minimize(w.id) } else io { x11.activate(w.id) }
+                if (w.active && !w.minimized) io { windowSource.minimize(w.id) } else io { windowSource.activate(w.id) }
             }
             else -> {
                 val ordered = entry.windows.sortedBy { w -> lastFocusOrder.indexOf(w.id).let { if (it < 0) Int.MAX_VALUE else it } }
                 val activeIndex = ordered.indexOfFirst { it.active && !it.minimized }
                 val target = if (activeIndex < 0) ordered.first() else ordered[(activeIndex + 1) % ordered.size]
-                io { x11.activate(target.id) }
+                io { windowSource.activate(target.id) }
             }
         }
     }
@@ -251,23 +244,23 @@ class ShellViewModel(
 
     fun activateWindow(id: Long) {
         closePopup()
-        io { x11.activate(id) }
+        io { windowSource.activate(id) }
     }
 
     fun minimizeWindow(id: Long) {
         closePopup()
-        io { x11.minimize(id) }
+        io { windowSource.minimize(id) }
     }
 
     fun closeWindow(id: Long) {
         closePopup()
-        io { x11.close(id) }
+        io { windowSource.close(id) }
     }
 
     fun closeAllWindows(key: String) {
         val entry = _state.value.entries.firstOrNull { it.key == key } ?: return
         closePopup()
-        io { entry.windows.forEach { x11.close(it.id) } }
+        io { entry.windows.forEach { windowSource.close(it.id) } }
     }
 
     fun togglePin(key: String) {
@@ -286,13 +279,30 @@ class ShellViewModel(
         _state.value.entries.firstOrNull { it.key == key }?.app?.let(launcher::launch)
     }
 
+    private var launcherFocusJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Gives keyboard focus to the launcher window. Right after mapping, focus can bounce back
+     * to the previous window under XWayland, so it is re-asserted for a short while.
+     */
+    fun focusLauncherWindow() {
+        launcherFocusJob?.cancel()
+        launcherFocusJob = scope.launch(io) {
+            repeat(30) {
+                if (!launcher.state.value.visible) return@launch
+                windowSource.focusOwnWindow(LAUNCHER_TITLE)
+                delay(50)
+            }
+        }
+    }
+
     fun switchDesktop(index: Int) {
-        io { x11.switchDesktop(index) }
+        io { windowSource.switchDesktop(index) }
     }
 
     fun toggleShowDesktop() {
         val show = !_state.value.showingDesktop
-        io { x11.setShowingDesktop(show) }
+        io { windowSource.setShowingDesktop(show) }
         _state.update { it.copy(showingDesktop = show) }
     }
 
@@ -478,3 +488,6 @@ class AppMatcher(apps: List<DesktopApp>) {
     fun match(window: ClientWindow): DesktopApp? =
         listOf(window.wmClass, window.wmInstance).filter { it.isNotEmpty() }.firstNotNullOfOrNull { byKey[it] }
 }
+
+/** Title of the launcher window (see LauncherApp in Main.kt). */
+const val LAUNCHER_TITLE = "Liquid Glass Launcher"

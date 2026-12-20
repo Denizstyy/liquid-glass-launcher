@@ -26,7 +26,8 @@ sed -i "s/^Depends: .*/Depends: $new_deps/" "$control"
 grep -q '^Section:' "$control" || echo 'Section: utils' >> "$control"
 grep -q '^Homepage:' "$control" || echo 'Homepage: https://liquid-glass-launcher.vercel.app' >> "$control"
 # The desktop session needs a window manager; any of these works.
-grep -q '^Recommends:' "$control" || echo 'Recommends: openbox | kwin-x11 | xfwm4 | marco | metacity, playerctl' >> "$control"
+grep -q '^Recommends:' "$control" || echo 'Recommends: openbox | kwin-x11 | xfwm4 | marco | metacity, labwc, xwayland, playerctl' >> "$control"
+grep -q '^Suggests:' "$control" || echo 'Suggests: swaylock' >> "$control"
 
 install -D -m 0644 "$here/liquid-glass-launcher.desktop" "$work/pkg/usr/share/applications/liquid-glass-launcher.desktop"
 install -D -m 0644 "$here/liquid-glass-launcher.png" "$work/pkg/usr/share/icons/hicolor/512x512/apps/liquid-glass-launcher.png"
@@ -34,6 +35,8 @@ install -d "$work/pkg/usr/bin"
 ln -sf /opt/liquid-glass-launcher/bin/liquid-glass-launcher "$work/pkg/usr/bin/liquid-glass-launcher"
 install -D -m 0755 "$here/liquid-glass-session" "$work/pkg/usr/bin/liquid-glass-session"
 install -D -m 0644 "$here/liquid-glass.xsession.desktop" "$work/pkg/usr/share/xsessions/liquid-glass.desktop"
+install -D -m 0755 "$here/liquid-glass-wayland-session" "$work/pkg/usr/bin/liquid-glass-wayland-session"
+install -D -m 0644 "$here/liquid-glass-wayland.session.desktop" "$work/pkg/usr/share/wayland-sessions/liquid-glass-wayland.desktop"
 rm -f "$work/pkg/opt/liquid-glass-launcher/lib/liquid-glass-launcher-liquid-glass-launcher.desktop"
 
 for script in postinst postrm; do

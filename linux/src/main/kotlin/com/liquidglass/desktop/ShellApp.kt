@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
@@ -47,9 +48,11 @@ import com.liquidglass.desktop.ui.shell.TaskMenuActions
 import com.liquidglass.desktop.ui.shell.TaskMenuContent
 import com.liquidglass.desktop.ui.shell.ToastContent
 import com.liquidglass.desktop.ui.shell.taskMenuHeight
+import com.liquidglass.desktop.wayland.WaylandConnection
 import com.liquidglass.desktop.x11.X11Bridge
 import com.sun.jna.Native
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.awt.GraphicsEnvironment
 import java.awt.Rectangle
 import java.awt.event.WindowAdapter
@@ -78,7 +81,15 @@ data class ScreenGeometry(val bounds: Rectangle, val scale: Double) {
 fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewModel, x11: X11Bridge, resolver: IconResolver) {
     val launcher by launcherVm.state.collectAsState()
     val shell by shellVm.state.collectAsState()
-    val screen = remember { ScreenGeometry.current() }
+    var screen by remember { mutableStateOf(ScreenGeometry.current()) }
+    LaunchedEffect(Unit) {
+        // Resolution changes and monitor hot-plugs: follow the primary screen.
+        while (true) {
+            delay(2_000)
+            val now = ScreenGeometry.current()
+            if (now != screen) screen = now
+        }
+    }
     val palette = GlassPalette.of(launcher.settings.theme)
     var toast by remember { mutableStateOf<String?>(null) }
     var popupAnchorRight by remember { mutableStateOf(0f) }
@@ -92,6 +103,9 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
             }
         }
     }
+    LaunchedEffect(launcher.visible) {
+        if (launcher.visible) shellVm.focusLauncherWindow()
+    }
     LaunchedEffect(toast) {
         if (toast != null) {
             delay(4_000)
@@ -100,9 +114,10 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
     }
 
     val rootPx = IntSize(screen.widthPx, screen.heightPx)
-    // Rounded popups need per-pixel translucency, which only works under a compositor.
+    // Rounded popups need per-pixel translucency, which only works under a compositor; under
+    // Wayland the compositor blends XWayland windows itself.
     val translucentPopups = remember {
-        x11.compositing() && GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice
+        (x11.compositing() || WaylandConnection.socketPath() != null) && GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice
             .isWindowTranslucencySupported(java.awt.GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSLUCENT)
     }
 
@@ -123,18 +138,24 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
     }
 
     // ---------------------------------------------------------------- desktop
+    // The desktop stops above the panel. Under XWayland a full-screen desktop window would sit
+    // under the panel in X's own stacking order, and once raised it could take panel clicks.
+    val desktopBounds = Rectangle(screen.bounds.x, screen.bounds.y, screen.bounds.width, screen.bounds.height - PANEL_HEIGHT)
     Window(
         create = {
             ComposeWindow().apply {
                 title = "Liquid Glass Masaüstü"
                 isUndecorated = true
-                bounds = screen.bounds
+                bounds = desktopBounds
                 addNotify()
                 x11.makeDesktop(Native.getWindowID(this))
             }
         },
         dispose = ComposeWindow::dispose,
     ) {
+        LaunchedEffect(desktopBounds) {
+            if (window.bounds != desktopBounds) window.bounds = desktopBounds
+        }
         LaunchedEffect(Unit) {
             delay(500)
             val id = Native.getWindowID(window)
@@ -199,6 +220,12 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
         },
         dispose = ComposeWindow::dispose,
     ) {
+        LaunchedEffect(panelBounds) {
+            if (window.bounds != panelBounds) {
+                window.bounds = panelBounds
+                x11.makeDock(Native.getWindowID(window), (PANEL_HEIGHT * screen.scale).toInt(), screen.widthPx)
+            }
+        }
         LaunchedEffect(Unit) {
             // Some toolkits rewrite the window type when mapping; check and map again if so.
             delay(600)
@@ -322,6 +349,9 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
     }
 }
 
+/** How long a window must stay unfocused before it counts as left (focus can bounce). */
+const val FOCUS_SETTLE_MS = 250L
+
 @Composable
 private fun PopupWindow(
     bounds: Rectangle,
@@ -350,9 +380,22 @@ private fun PopupWindow(
                 window.requestFocus()
             }
         }
+        val dismissScope = rememberCoroutineScope()
         DisposableEffect(window) {
             val listener = object : WindowAdapter() {
-                override fun windowLostFocus(e: WindowEvent) = onDismiss()
+                override fun windowGainedFocus(e: WindowEvent) {
+                    if (DEBUG) System.err.println("popup focus gained")
+                }
+
+                override fun windowLostFocus(e: WindowEvent) {
+                    if (DEBUG) System.err.println("popup focus lost to ${e.oppositeWindow?.name}")
+                    // Under XWayland focus can bounce away and back while a window maps or is
+                    // clicked; close only when it stays away.
+                    dismissScope.launch {
+                        delay(FOCUS_SETTLE_MS)
+                        if (!window.isFocused) onDismiss()
+                    }
+                }
             }
             window.addWindowFocusListener(listener)
             onDispose { window.removeWindowFocusListener(listener) }

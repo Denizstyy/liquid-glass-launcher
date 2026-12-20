@@ -1,0 +1,147 @@
+#!/bin/sh
+# "Liquid Glass (Wayland)" session: the labwc compositor plus the Liquid Glass shell
+# (panel, task bar, desktop, launcher), which runs through XWayland and lists windows over
+# the Wayland foreign-toplevel protocol. Started by the display manager from
+# /usr/share/wayland-sessions/liquid-glass-wayland.desktop.
+#
+#   liquid-glass-wayland-session            start the compositor (from the display manager)
+#   liquid-glass-wayland-session --inside   run the shell; labwc starts this from autostart
+
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -z "${LG_SESSION_DBUS:-}" ] && command -v dbus-run-session >/dev/null 2>&1; then
+    LG_SESSION_DBUS=1 exec dbus-run-session -- "$0" "$@"
+fi
+
+here="$(cd "$(dirname "$0")" && pwd)"
+self="$here/$(basename "$0")"
+app=""
+for candidate in "$here/liquid-glass-launcher" "$here/app/bin/liquid-glass-launcher" /opt/liquid-glass-launcher/bin/liquid-glass-launcher; do
+    if [ -x "$candidate" ] && [ ! -d "$candidate" ]; then app="$candidate"; break; fi
+done
+[ -n "$app" ] || app="$(command -v liquid-glass-launcher || true)"
+if [ -z "$app" ]; then
+    echo "liquid-glass-wayland-session: liquid-glass-launcher bulunamadı" >&2
+    exit 1
+fi
+
+if [ "${1:-}" = "--inside" ]; then
+    # Inside labwc: run the shell, restart it after a crash (at most 3 times a minute) and
+    # end the compositor when the shell exits cleanly (Oturumu kapat).
+    # Shell output goes to a log, replaced at every login, for bug reports.
+    log_dir="${XDG_CACHE_HOME:-$HOME/.cache}/liquid-glass"
+    mkdir -p "$log_dir" && exec >"$log_dir/wayland-session.log" 2>&1
+    "$app" --quit >/dev/null 2>&1 || true
+    crashes=0
+    window_start=$(date +%s)
+    while :; do
+        "$app" --shell
+        status=$?
+        [ "$status" -eq 0 ] && break
+        now=$(date +%s)
+        if [ $((now - window_start)) -gt 60 ]; then crashes=0; window_start=$now; fi
+        crashes=$((crashes + 1))
+        if [ "$crashes" -ge 3 ]; then
+            echo "liquid-glass-wayland-session: kabuk art arda çöktü (çıkış kodu $status)" >&2
+            break
+        fi
+        sleep 1
+    done
+    exec labwc --exit
+fi
+
+if ! command -v labwc >/dev/null 2>&1; then
+    echo "liquid-glass-wayland-session: labwc kurulu değil (sudo apt install labwc)" >&2
+    exit 1
+fi
+
+export XDG_CURRENT_DESKTOP="LiquidGlass:wlroots"
+export XDG_SESSION_DESKTOP="liquid-glass"
+export DESKTOP_SESSION="liquid-glass-wayland"
+export XDG_SESSION_TYPE="wayland"
+export MOZ_ENABLE_WAYLAND=1
+export QT_QPA_PLATFORM="wayland;xcb"
+export _JAVA_AWT_WM_NONREPARENTING=1
+
+config="${XDG_CONFIG_HOME:-$HOME/.config}/liquid-glass/labwc"
+mkdir -p "$config"
+marker="liquid-glass: generated"
+
+# Files we generated are refreshed on every login; delete the marker line to keep your edits.
+writable() { [ ! -e "$1" ] || grep -q "$marker" "$1"; }
+
+# labwc 0.7.2 added keybinds that fire on release, which lets a plain Super tap open the
+# launcher without stealing Super+key shortcuts.
+version="$(labwc --version 2>/dev/null | sed -n 's/^labwc \([0-9][0-9.]*\).*/\1/p')"
+super_tap=no
+case "$version" in
+    0.[0-6].*|0.7.[01]|0.7.[01].*|"") super_tap=no ;;
+    *) super_tap=yes ;;
+esac
+
+if writable "$config/rc.xml"; then
+    {
+        cat <<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- $marker -->
+<labwc_config>
+  <core><gap>0</gap></core>
+  <theme>
+    <cornerRadius>10</cornerRadius>
+    <font place="ActiveWindow"><name>sans</name><size>10</size><weight>bold</weight></font>
+  </theme>
+  <!-- Keep maximised windows clear of the Liquid Glass panel (54 px). -->
+  <margin bottom="54" />
+  <keyboard>
+    <default />
+    <keybind key="W-space"><action name="Execute" command="'$app' --toggle" /></keybind>
+    <keybind key="A-F1"><action name="Execute" command="'$app' --toggle" /></keybind>
+XML
+        if [ "$super_tap" = yes ]; then
+            echo "    <keybind key=\"Super_L\" onRelease=\"yes\"><action name=\"Execute\" command=\"'$app' --toggle\" /></keybind>"
+        fi
+        cat <<XML
+  </keyboard>
+  <windowRules>
+    <windowRule title="Liquid Glass Masaüstü" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" fixedPosition="yes">
+      <action name="ToggleAlwaysOnBottom" />
+    </windowRule>
+    <windowRule title="Liquid Glass Panel" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" fixedPosition="yes">
+      <action name="ToggleAlwaysOnTop" />
+    </windowRule>
+    <windowRule title="Liquid Glass" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" fixedPosition="yes">
+      <action name="ToggleAlwaysOnTop" />
+    </windowRule>
+    <!-- The launcher stays visible to the shell's window list: it asks labwc to focus it. -->
+    <windowRule title="Liquid Glass Launcher" serverDecoration="no" skipWindowSwitcher="yes" fixedPosition="yes">
+      <action name="ToggleAlwaysOnTop" />
+    </windowRule>
+  </windowRules>
+</labwc_config>
+XML
+    } > "$config/rc.xml"
+fi
+
+if writable "$config/environment"; then
+    # labwc reads the keyboard layout from XKB_DEFAULT_*; take the system layout.
+    layout="" variant="" options="" model=""
+    if [ -r /etc/default/keyboard ]; then
+        layout="$(sed -n 's/^XKBLAYOUT="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' /etc/default/keyboard)"
+        variant="$(sed -n 's/^XKBVARIANT="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' /etc/default/keyboard)"
+        options="$(sed -n 's/^XKBOPTIONS="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' /etc/default/keyboard)"
+        model="$(sed -n 's/^XKBMODEL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' /etc/default/keyboard)"
+    fi
+    {
+        echo "# $marker"
+        [ -n "$layout" ] && echo "XKB_DEFAULT_LAYOUT=$layout"
+        [ -n "$variant" ] && echo "XKB_DEFAULT_VARIANT=$variant"
+        [ -n "$options" ] && echo "XKB_DEFAULT_OPTIONS=$options"
+        [ -n "$model" ] && echo "XKB_DEFAULT_MODEL=$model"
+        true
+    } > "$config/environment"
+fi
+
+cat > "$config/autostart" <<SH
+# $marker
+'$self' --inside &
+SH
+
+exec labwc -C "$config"

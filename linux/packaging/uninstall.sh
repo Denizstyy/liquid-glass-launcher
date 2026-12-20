@@ -8,4 +8,7 @@ rm -f "$HOME/.local/bin/liquid-glass-launcher" "${XDG_CONFIG_HOME:-$HOME/.config
 if grep -qs "$data/liquid-glass-launcher/liquid-glass-session" /usr/share/xsessions/liquid-glass.desktop; then
     sudo rm -f /usr/share/xsessions/liquid-glass.desktop || echo "Oturum kaydını silmek için: sudo rm /usr/share/xsessions/liquid-glass.desktop"
 fi
+if grep -qs "$data/liquid-glass-launcher/liquid-glass-wayland-session" /usr/share/wayland-sessions/liquid-glass-wayland.desktop; then
+    sudo rm -f /usr/share/wayland-sessions/liquid-glass-wayland.desktop || echo "Oturum kaydını silmek için: sudo rm /usr/share/wayland-sessions/liquid-glass-wayland.desktop"
+fi
 echo "Kaldırıldı. Ayarlar ${XDG_CONFIG_HOME:-$HOME/.config}/liquid-glass-launcher içinde duruyor."

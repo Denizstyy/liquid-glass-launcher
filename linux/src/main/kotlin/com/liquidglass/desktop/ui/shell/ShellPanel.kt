@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -101,7 +102,9 @@ fun ShellPanel(
     val origin = LocalWindowOrigin.current
     Box(
         Modifier
-            .fillMaxSize()
+            // Fixed height: some compositors (labwc) enforce a taller minimum window size.
+            .fillMaxWidth()
+            .height(com.liquidglass.desktop.PANEL_HEIGHT.dp)
             .drawBehind {
                 if (wallpaper != null && root.width > 0) drawCover(wallpaper.sharp, root, origin) else drawRect(fallbackGradient(palette.dark))
             }

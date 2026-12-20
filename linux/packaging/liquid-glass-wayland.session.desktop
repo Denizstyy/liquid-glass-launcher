@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Liquid Glass (Wayland)
+Comment=Liquid Glass paneli ve masaüstü, labwc Wayland bileşimcisi ile
+Exec=/usr/bin/liquid-glass-wayland-session
+TryExec=/usr/bin/labwc
+Type=Application
+DesktopNames=LiquidGlass;wlroots
