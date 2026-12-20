@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 enum class Glyph {
     Search, Plus, Minus, Close, Gear, Check, Trash, Grid, Bolt, List, Wallpaper, Home, Widget,
     Play, Pause, Next, Previous, Flashlight, Camera, LockClosed, LockOpen, Alarm, Music, Bell,
+    Sparkle, Send, Stop, Key,
 }
 
 @Composable
@@ -222,6 +223,29 @@ fun GlassGlyph(glyph: Glyph, color: Color, modifier: Modifier = Modifier, size: 
                 drawRoundRect(color, Offset(w * 0.08f, h * 0.08f), Size(w * 0.84f, h * 0.4f), CornerRadius(w * 0.12f), style = stroke)
                 drawRoundRect(color, Offset(w * 0.08f, h * 0.56f), Size(w * 0.38f, h * 0.36f), CornerRadius(w * 0.12f), style = stroke)
                 drawRoundRect(color, Offset(w * 0.54f, h * 0.56f), Size(w * 0.38f, h * 0.36f), CornerRadius(w * 0.12f), style = stroke)
+            }
+            Glyph.Sparkle -> {
+                fun star(cx: Float, cy: Float, r: Float) = Path().apply {
+                    moveTo(cx, cy - r)
+                    quadraticTo(cx + r * 0.12f, cy - r * 0.12f, cx + r, cy)
+                    quadraticTo(cx + r * 0.12f, cy + r * 0.12f, cx, cy + r)
+                    quadraticTo(cx - r * 0.12f, cy + r * 0.12f, cx - r, cy)
+                    quadraticTo(cx - r * 0.12f, cy - r * 0.12f, cx, cy - r)
+                    close()
+                }
+                drawPath(star(w * 0.42f, h * 0.56f, w * 0.36f), color)
+                drawPath(star(w * 0.8f, h * 0.2f, w * 0.16f), color)
+            }
+            Glyph.Send -> {
+                drawLine(color, Offset(w * 0.5f, h * 0.84f), Offset(w * 0.5f, h * 0.18f), w * 0.12f, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.22f, h * 0.44f), Offset(w * 0.5f, h * 0.16f), w * 0.12f, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.78f, h * 0.44f), Offset(w * 0.5f, h * 0.16f), w * 0.12f, StrokeCap.Round)
+            }
+            Glyph.Stop -> drawRoundRect(color, Offset(w * 0.24f, h * 0.24f), Size(w * 0.52f, h * 0.52f), CornerRadius(w * 0.1f))
+            Glyph.Key -> {
+                drawCircle(color, w * 0.2f, Offset(w * 0.32f, h * 0.5f), style = stroke)
+                drawLine(color, Offset(w * 0.52f, h * 0.5f), Offset(w * 0.9f, h * 0.5f), w * 0.1f, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.78f, h * 0.5f), Offset(w * 0.78f, h * 0.68f), w * 0.1f, StrokeCap.Round)
             }
         }
     }

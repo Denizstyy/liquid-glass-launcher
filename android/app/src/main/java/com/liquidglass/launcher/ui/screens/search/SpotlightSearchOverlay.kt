@@ -1,5 +1,17 @@
 package com.liquidglass.launcher.ui.screens.search
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import com.liquidglass.launcher.ui.components.AURORA
+import com.liquidglass.launcher.ui.components.floating
+import com.liquidglass.launcher.ui.components.pressBounce
+import com.liquidglass.launcher.ui.components.shimmer
+import com.liquidglass.launcher.ui.components.staggeredEntrance
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -75,6 +87,9 @@ fun SpotlightSearchOverlay(
     onWebSearch: () -> Unit,
     onStoreSearch: () -> Unit,
     onDismiss: () -> Unit,
+    assistantEnabled: Boolean = false,
+    onAskAssistant: () -> Unit = {},
+    onOpenAssistant: () -> Unit = {},
 ) {
     // Text lives in a TextFieldState (cursor/IME friendly); the ViewModel stays the source of
     // truth for the query and pushes resets (open/close/clear) back into the field.
@@ -160,6 +175,20 @@ fun SpotlightSearchOverlay(
                         }
                     }
                 }
+                if (assistantEnabled) {
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .pressBounce(0.84f)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(AURORA))
+                            .clickable(onClickLabel = "Asistan", onClick = onOpenAssistant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        GlassGlyph(Glyph.Sparkle, Color.White, size = 20.dp)
+                    }
+                }
                 Spacer(Modifier.width(12.dp))
                 Text(
                     "Vazgeç",
@@ -174,9 +203,12 @@ fun SpotlightSearchOverlay(
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
                 val best = results.bestMatch
+                if (assistantEnabled && query.isNotBlank() && best == null) {
+                    item(key = "ask") { AskAssistantCard(query, onAskAssistant, Modifier.animateItem()) }
+                }
                 if (best != null && query.isNotBlank()) {
                     item(key = "best") {
-                        GlassSection(title = "En İyi Eşleşme") {
+                        GlassSection(title = "En İyi Eşleşme", modifier = Modifier.animateItem().staggeredEntrance(0, best.key)) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -202,15 +234,20 @@ fun SpotlightSearchOverlay(
                 }
                 if (results.others.isNotEmpty() && query.isNotBlank()) {
                     item(key = "apps") {
-                        GlassSection(title = "Uygulamalar") {
+                        GlassSection(title = "Uygulamalar", modifier = Modifier.animateItem()) {
                             results.others.chunked(4).forEach { row ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 8.dp, vertical = 8.dp),
                                 ) {
-                                    row.forEach { app ->
-                                        Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                                    row.forEachIndexed { col, app ->
+                                        Box(
+                                            Modifier
+                                                .weight(1f)
+                                                .staggeredEntrance(col + 1, app.key, stepMs = 40),
+                                            contentAlignment = Alignment.TopCenter,
+                                        ) {
                                             AppIconView(
                                                 app = app,
                                                 iconSize = iconSize * 0.9f,
@@ -232,8 +269,11 @@ fun SpotlightSearchOverlay(
                     }
                 }
                 if (query.isNotBlank()) {
+                    if (assistantEnabled && best != null) {
+                        item(key = "ask") { AskAssistantCard(query, onAskAssistant, Modifier.animateItem()) }
+                    }
                     item(key = "more") {
-                        GlassSection(title = "Daha Fazla") {
+                        GlassSection(title = "Daha Fazla", modifier = Modifier.animateItem()) {
                             GlassActionRow(label = "Web'de ara: “${query.trim()}”", onClick = onWebSearch, glyph = Glyph.Search)
                             GlassActionRow(label = "Play Store'da ara", onClick = onStoreSearch, glyph = Glyph.Grid)
                         }
@@ -258,6 +298,44 @@ fun SpotlightSearchOverlay(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** "Ask the assistant" row: the typed text becomes the first question. */
+@Composable
+private fun AskAssistantCard(query: String, onAsk: () -> Unit, modifier: Modifier = Modifier) {
+    val style = LocalGlassStyle.current
+    GlassSurface(
+        modifier = modifier
+            .fillMaxWidth()
+            .shimmer(true, Color.White.copy(alpha = 0.10f)),
+        shape = RoundedCornerShape(24.dp),
+        onClick = onAsk,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .floating(2.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(AURORA)),
+                contentAlignment = Alignment.Center,
+            ) { GlassGlyph(Glyph.Sparkle, Color.White, size = 18.dp) }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Asistana sor", style = MaterialTheme.typography.titleMedium, color = style.content)
+                Text(
+                    "“${query.trim()}”",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = style.secondaryContent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

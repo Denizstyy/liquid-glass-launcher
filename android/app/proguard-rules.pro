@@ -7,3 +7,6 @@
 -keepclasseswithmembers class com.liquidglass.launcher.model.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# Anthropic SDK: annotation-only and optional dependencies that are never loaded at runtime.
+-dontwarn com.google.auto.value.**

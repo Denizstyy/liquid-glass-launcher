@@ -3,6 +3,7 @@ package com.liquidglass.launcher
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.util.Log
+import com.liquidglass.launcher.ai.AiKeyStore
 import com.liquidglass.launcher.data.apps.AppRepository
 import com.liquidglass.launcher.data.apps.IconCache
 import com.liquidglass.launcher.data.apps.IconPackManager
@@ -72,6 +73,7 @@ class AppContainer(application: Application) {
     val widgetHostManager = LauncherWidgetHostManager(application)
     val notificationHub = NotificationHub(application.packageName)
     val lockScreenController = LockScreenController(application)
+    val aiKeyStore = AiKeyStore(application)
 
     private val appContext = application.applicationContext
 

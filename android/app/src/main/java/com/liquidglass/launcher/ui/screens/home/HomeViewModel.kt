@@ -9,6 +9,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.liquidglass.launcher.AppContainer
+import com.liquidglass.launcher.ai.AiApp
+import com.liquidglass.launcher.ui.screens.assistant.AssistantViewModel
 import com.liquidglass.launcher.data.apps.AppLibraryBuilder
 import com.liquidglass.launcher.data.apps.AppSearchEngine
 import com.liquidglass.launcher.data.apps.AppsSnapshot
@@ -52,6 +54,7 @@ sealed interface Overlay {
     data object WidgetPicker : Overlay
     data class RemoveConfirm(val itemId: String) : Overlay
     data object ResetConfirm : Overlay
+    data object Assistant : Overlay
 }
 
 @Immutable
@@ -96,6 +99,7 @@ sealed interface LauncherEvent {
     data object OpenNotificationAccess : LauncherEvent
     data object PreviewLockScreen : LauncherEvent
     data object HideKeyboard : LauncherEvent
+    data class OpenUrl(val url: String) : LauncherEvent
 }
 
 /**
@@ -129,7 +133,31 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private val settingsWrites = MutableSharedFlow<LauncherSettings>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val query = MutableStateFlow("")
 
+    /** Claude chat; launches it asks for go through the same LaunchApp event as a tap. */
+    val assistant = AssistantViewModel(
+        scope = viewModelScope,
+        keyStore = container.aiKeyStore,
+        apps = {
+            _uiState.value.allApps.map { AiApp(id = it.key, name = it.label, description = it.category.displayName) }
+        },
+        openApp = { id ->
+            val app = _uiState.value.apps[id]
+            if (app == null) {
+                null
+            } else {
+                _events.trySend(LauncherEvent.LaunchApp(app, null))
+                app.label
+            }
+        },
+        onClose = {
+            if (_uiState.value.overlay == Overlay.Assistant) _uiState.update { it.copy(overlay = Overlay.None) }
+            _events.trySend(LauncherEvent.HideKeyboard)
+        },
+        onOpenKeyPage = { _events.trySend(LauncherEvent.OpenUrl(ANTHROPIC_KEYS_URL)) },
+    )
+
     init {
+        assistant.start()
         viewModelScope.launch { bootstrap() }
         viewModelScope.launch { layoutWrites.debounce(300).collect { prefs.saveLayout(it) } }
         viewModelScope.launch { settingsWrites.debounce(250).collect { prefs.saveSettings(it) } }
@@ -360,6 +388,27 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         if (q.isNotEmpty()) send(LauncherEvent.StoreSearch(q))
     }
 
+    // ------------------------------------------------------------------ assistant
+
+    /** Opens the assistant sheet, optionally asking [question] right away. */
+    fun openAssistant(question: String? = null) {
+        if (!_uiState.value.settings.assistantEnabled) return
+        if (_uiState.value.overlay == Overlay.Search) closeSearch()
+        closeFolder()
+        exitJiggle()
+        _uiState.update { it.copy(overlay = Overlay.Assistant) }
+        assistant.open(question?.trim()?.takeIf { it.isNotEmpty() })
+    }
+
+    /** Spotlight's "Asistana sor" row: the query becomes the first question. */
+    fun askAssistantFromSearch() = openAssistant(_uiState.value.searchQuery)
+
+    /** Settings: opens the sheet on the key form. */
+    fun openAssistantKeyForm() {
+        openAssistant()
+        assistant.showKeyForm(true)
+    }
+
     // ------------------------------------------------------------------ overlays
 
     fun openSettings() {
@@ -384,7 +433,15 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun dismissOverlay() {
         val overlay = _uiState.value.overlay
         if (overlay == Overlay.None) return
-        if (overlay == Overlay.Search) closeSearch() else _uiState.update { it.copy(overlay = Overlay.None) }
+        when (overlay) {
+            Overlay.Search -> closeSearch()
+            Overlay.Assistant -> {
+                assistant.hide()
+                _uiState.update { it.copy(overlay = Overlay.None) }
+                send(LauncherEvent.HideKeyboard)
+            }
+            else -> _uiState.update { it.copy(overlay = Overlay.None) }
+        }
     }
 
     // ------------------------------------------------------------------ widgets
@@ -503,6 +560,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val state = _uiState.value
         val hadLayers = state.overlay != Overlay.None || state.openFolderId != null || state.isJiggleMode
         if (state.overlay == Overlay.Search) closeSearch()
+        if (state.overlay == Overlay.Assistant) assistant.hide()
         _uiState.update { it.copy(overlay = Overlay.None, openFolderId = null) }
         exitJiggle()
         send(LauncherEvent.HideKeyboard)
@@ -514,6 +572,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val state = _uiState.value
         when {
             state.overlay == Overlay.Search -> closeSearch()
+            state.overlay == Overlay.Assistant && assistant.state.value.keyFormOpen && assistant.state.value.ready -> assistant.showKeyForm(false)
             state.openFolderId != null -> closeFolder()
             state.overlay != Overlay.None -> dismissOverlay()
             state.isLibraryVisible -> send(LauncherEvent.ScrollToPage((state.layout.pages.size - 1).coerceAtLeast(0), animate = true))
@@ -521,7 +580,14 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    override fun onCleared() {
+        assistant.dispose()
+        super.onCleared()
+    }
+
     companion object {
+        const val ANTHROPIC_KEYS_URL = "https://console.anthropic.com/settings/keys"
+
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer { HomeViewModel(container) }
         }

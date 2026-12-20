@@ -112,8 +112,13 @@ fun Modifier.auroraRim(active: Boolean, width: Dp = 2.dp, corner: Dp = 34.dp): M
     val level = LocalMotion.current
     val visible by animateFloatAsState(if (active) 1f else 0f, tween(400), label = "rimAlpha")
     if (visible == 0f) return@composed this
-    val t = rememberInfiniteTransition(label = "aurora")
-    val angle by t.animateFloat(0f, 1f, infiniteRepeatable(tween(if (level == MotionLevel.RICH) 2_600 else 5_000, easing = LinearEasing)), label = "angle")
+    // Reduced motion keeps the glow but stops it from turning.
+    val angle = if (level == MotionLevel.REDUCED) {
+        0.125f
+    } else {
+        val t = rememberInfiniteTransition(label = "aurora")
+        t.animateFloat(0f, 1f, infiniteRepeatable(tween(if (level == MotionLevel.RICH) 2_600 else 5_000, easing = LinearEasing)), label = "angle").value
+    }
     drawWithContent {
         drawContent()
         val colors = AURORA.map { it.copy(alpha = it.alpha * visible) }
@@ -134,8 +139,13 @@ val AURORA = listOf(Color(0xFF7AB8FF), Color(0xFFB98CFF), Color(0xFFFF8FC8), Col
 /** Three dots that bounce in turn, shown while waiting for the first words of an answer. */
 @Composable
 fun TypingDots(color: Color, modifier: Modifier = Modifier) {
-    val t = rememberInfiniteTransition(label = "dots")
-    val phase by t.animateFloat(0f, 3f, infiniteRepeatable(tween(1_050, easing = LinearEasing)), label = "phase")
+    // With reduced motion the dots stay still (phase 0.5 lifts the first one halfway).
+    val phase = if (LocalMotion.current == MotionLevel.REDUCED) {
+        0.5f
+    } else {
+        val t = rememberInfiniteTransition(label = "dots")
+        t.animateFloat(0f, 3f, infiniteRepeatable(tween(1_050, easing = LinearEasing)), label = "phase").value
+    }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
         repeat(3) { i ->
             val d = ((phase - i).mod(3f)).let { if (it < 1f) it else 0f }
@@ -156,6 +166,7 @@ fun TypingDots(color: Color, modifier: Modifier = Modifier) {
 /** Blinking text caret appended to streaming answers. */
 @Composable
 fun blinkAlpha(): Float {
+    if (LocalMotion.current == MotionLevel.REDUCED) return 1f
     val t = rememberInfiniteTransition(label = "caret")
     val a by t.animateFloat(1f, 0f, infiniteRepeatable(tween(530, easing = LinearEasing), RepeatMode.Reverse), label = "a")
     return a

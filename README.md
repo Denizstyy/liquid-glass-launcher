@@ -1,6 +1,6 @@
 # Liquid Glass Launcher
 
-Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar.
+Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. 1.3.0 ile iki platformda da Claude tabanlı bir yapay zeka asistanı ve daha zengin animasyonlar geldi.
 
 ## İndir
 
@@ -9,8 +9,21 @@ Hazır dosyalar [`downloads/`](downloads) klasöründe (SHA-256 özetleri `downl
 | Platform | Dosya |
 | --- | --- |
 | Android 8.0+ | [LiquidGlassLauncher.apk](downloads/LiquidGlassLauncher.apk) |
-| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.2.0_amd64.deb](downloads/liquid-glass-launcher_1.2.0_amd64.deb) |
-| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.2.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.2.0-linux-x64.tar.gz) |
+| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.3.0_amd64.deb](downloads/liquid-glass-launcher_1.3.0_amd64.deb) |
+| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.3.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.3.0-linux-x64.tar.gz) |
+
+## Yapay zeka asistanı
+
+İki platformda da Anthropic'in Claude modeliyle çalışan bir asistan var. Soru sorun ya da "hesap makinesini aç" deyin: yanıt yazılırken akarak gelir ve asistan telefonda veya bilgisayarda kurulu uygulamaları sizin yerinize açabilir.
+
+- **Android:** ana ekranda aşağı kaydırıp aramayı açın, sağ üstteki ✦ düğmesine dokunun ya da yazdığınız metnin altındaki **Asistana sor** kartına basın.
+- **Linux:** Ctrl+Boşluk, aramada Tab, sağ üstteki ✦ düğmesi, paneldeki ✦ düğmesi, `liquid-glass-launcher --assistant` ya da Wayland oturumunda Super+A.
+
+Asistan kendi Anthropic API anahtarınızla çalışır: [console.anthropic.com](https://console.anthropic.com) › API Keys'ten bir anahtar oluşturup asistan ekranına yapıştırın. Linux'ta anahtar yerine `ant auth login` ile giriş yapabilir ya da `ANTHROPIC_API_KEY` ortam değişkenini ayarlayabilirsiniz.
+
+Gizlilik ve ücret: sorularınız ve kurulu uygulamalarınızın adları yanıt üretmek için Anthropic'e gönderilir; kullanım API hesabınızdan ücretlendirilir. Anahtar Android'de Android Keystore ile şifrelenir, Linux'ta yalnızca sizin okuyabildiğiniz `~/.config/liquid-glass-launcher/anthropic-api-key` dosyasında durur. Asistanı Ayarlar › Yapay Zeka Asistanı'ndan kapatabilirsiniz.
+
+Animasyonların miktarını Ayarlar › Hareket'ten seçin (**Az**, **Normal**, **Bol**): dalga gibi beliren simgeler, yaylı basma, derinlikli sayfa geçişi, Linux'ta dock büyütmesi. Sistemde animasyonlar kapalıysa Android her zaman **Az**'ı kullanır.
 
 ## Android
 
@@ -29,11 +42,11 @@ Kurulumdan sonra ana ekran tuşuna basıp **Liquid Glass**'ı varsayılan başla
 
 ```sh
 # Ubuntu / Debian
-sudo apt install ./liquid-glass-launcher_1.2.0_amd64.deb
+sudo apt install ./liquid-glass-launcher_1.3.0_amd64.deb
 
 # Diğer dağıtımlar (yalnızca kendi kullanıcınız için, sudo gerekmez)
-tar xzf liquid-glass-launcher-1.2.0-linux-x64.tar.gz
-sh liquid-glass-launcher-1.2.0/install.sh
+tar xzf liquid-glass-launcher-1.3.0-linux-x64.tar.gz
+sh liquid-glass-launcher-1.3.0/install.sh
 ```
 
 ### Masaüstü oturumu
@@ -52,7 +65,7 @@ Paket, giriş ekranına KDE Plasma'ya benzer bir kabukla iki oturum ekler: **Liq
 
 Sınırlar: Wayland oturumunda sanal masaüstü değiştirici ve pencere simgeleri yoktur (uygulama simgesi gösterilir), kabuğun kendisi XWayland üzerinden çalışır; GNOME ve KDE'nin Wayland oturumları bu protokolü sunmadığı için orada görev çubuğu yalnızca XWayland pencerelerini görebilir; sistem tepsisi simgeleri (XEmbed/StatusNotifier) henüz gösterilmez; yuvarlak köşeli saydam menüler birleştirici (compositor) içeren bir pencere yöneticisi ister.
 
-Komut satırı: `--toggle`, `--show`, `--hide`, `--search`, `--hidden`, `--quit`, `--shell`, `--version`.
+Komut satırı: `--toggle`, `--show`, `--hide`, `--search`, `--assistant`, `--hidden`, `--quit`, `--shell`, `--version`.
 Başlatıcı tek başına her Wayland masaüstünde XWayland üzerinden çalışır.
 
 ## Derleme

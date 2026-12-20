@@ -1,5 +1,14 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.liquidglass.launcher.model.MotionLevel
+import com.liquidglass.launcher.ui.components.LocalMotion
+import com.liquidglass.launcher.ui.components.effectiveMotion
+import com.liquidglass.launcher.ui.components.pressBounce
+import com.liquidglass.launcher.ui.components.staggeredEntrance
+import com.liquidglass.launcher.ui.screens.assistant.AssistantSheet
 import androidx.compose.animation.AnimatedVisibility
 import com.liquidglass.launcher.ui.widgets.LocalNotificationHub
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -40,6 +49,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -138,6 +148,11 @@ fun HomeScreen(
     val notifications by viewModel.notificationHub.state.collectAsStateWithLifecycle()
     val lockPermissions by viewModel.lockPermissions.collectAsStateWithLifecycle()
     val lockStatus by viewModel.lockStatus.collectAsStateWithLifecycle()
+    val assistantState by viewModel.assistant.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // Replays the icon entrance each time the launcher comes back to the front.
+    var entranceTick by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { entranceTick++ }
 
     LiquidGlassTheme(settings = state.settings, palette = wallpaper.palette) {
         val style = LocalGlassStyle.current
@@ -265,6 +280,7 @@ fun HomeScreen(
         }
 
         CompositionLocalProvider(
+            LocalMotion provides remember(state.settings.motionLevel, entranceTick) { effectiveMotion(context, state.settings.motionLevel) },
             LocalGlassBackdrop provides backdrop,
             LocalIconCache provides iconCache,
             LocalWidgetHost provides widgetHost,
@@ -312,6 +328,7 @@ fun HomeScreen(
                         folderBounds = folderBounds,
                         viewModel = viewModel,
                         onGridCellSize = onGridCellSize,
+                        entranceTick = entranceTick,
                         onSearchDrag = { dy ->
                             scope.launch {
                                 val distance = with(density) { 220.dp.toPx() }
@@ -420,7 +437,20 @@ fun HomeScreen(
                         onWebSearch = viewModel::webSearch,
                         onStoreSearch = viewModel::storeSearch,
                         onDismiss = viewModel::closeSearch,
+                        assistantEnabled = state.settings.assistantEnabled,
+                        onAskAssistant = viewModel::askAssistantFromSearch,
+                        onOpenAssistant = { viewModel.openAssistant() },
                     )
+                }
+
+                // Claude assistant.
+                AnimatedVisibility(
+                    visible = state.overlay == Overlay.Assistant,
+                    enter = fadeIn(tween(180)) + scaleIn(spring(dampingRatio = 0.8f, stiffness = 380f), initialScale = 0.9f, transformOrigin = TransformOrigin(0.5f, 1f)) +
+                        slideInVertically(spring(dampingRatio = 0.85f, stiffness = 380f)) { it / 6 },
+                    exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f, transformOrigin = TransformOrigin(0.5f, 1f)),
+                ) {
+                    AssistantSheet(state = assistantState, actions = viewModel.assistant)
                 }
 
                 // Modal glass sheets.
@@ -489,6 +519,9 @@ fun HomeScreen(
                         lockStatus = lockStatus,
                         onOpenBackgroundStart = viewModel::openBackgroundStartPermission,
                         onOpenBatteryOptimization = viewModel::openBatteryOptimization,
+                        assistantReady = assistantState.ready,
+                        onOpenAssistant = { viewModel.openAssistant() },
+                        onAssistantKey = viewModel::openAssistantKeyForm,
                     )
                 }
 
@@ -511,9 +544,11 @@ private fun HomeContent(
     folderBounds: MutableMap<String, Rect>,
     viewModel: HomeViewModel,
     onGridCellSize: (Float, Float) -> Unit,
+    entranceTick: Int,
     onSearchDrag: (Float) -> Unit,
     onSearchDragEnd: (Float) -> Unit,
 ) {
+    val motion = LocalMotion.current
     val pages = state.layout.pages
     val homePageCount = pages.size.coerceAtLeast(1)
     val grid = state.grid
@@ -542,6 +577,25 @@ private fun HomeContent(
                     if (index >= homePageCount) "app_library" else pages.getOrNull(index)?.id ?: "home_placeholder_$index"
                 },
             ) { index ->
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            // Pages tilt and recede as they slide away (depth carousel).
+                            if (motion == MotionLevel.REDUCED) return@graphicsLayer
+                            val offset = (pagerState.currentPage - index) + pagerState.currentPageOffsetFraction
+                            val d = abs(offset).coerceIn(0f, 1f)
+                            val rich = motion == MotionLevel.RICH
+                            val s = 1f - d * (if (rich) 0.1f else 0.05f)
+                            scaleX = s
+                            scaleY = s
+                            alpha = 1f - d * (if (rich) 0.45f else 0.25f)
+                            if (rich) {
+                                rotationY = offset.coerceIn(-1f, 1f) * 14f
+                                cameraDistance = 14f * density
+                            }
+                        },
+                ) {
                 if (index < homePageCount) {
                     // Before the layout loads (or if it is empty) show an empty first page, never a second library.
                     val page = pages.getOrNull(index) ?: HomePage("home_placeholder_$index")
@@ -557,6 +611,7 @@ private fun HomeContent(
                         folderBounds = folderBounds,
                         viewModel = viewModel,
                         onGridCellSize = onGridCellSize,
+                        entranceTick = entranceTick,
                     )
                 } else {
                     AppLibraryScreen(
@@ -566,6 +621,7 @@ private fun HomeContent(
                         onAppTap = viewModel::onAppTap,
                         onOpenSearch = viewModel::openSearch,
                     )
+                }
                 }
             }
         }
@@ -585,9 +641,11 @@ private fun HomeContent(
             if (state.layout.dock.isEmpty()) {
                 Spacer(Modifier.weight(1f))
             }
-            state.layout.dock.forEach { item ->
+            state.layout.dock.forEachIndexed { dockIndex, item ->
                 key(item.id) {
                     HomeItemCell(
+                        entrance = dockIndex + 2,
+                        entranceKey = entranceTick,
                         item = item,
                         source = DragSource.Dock,
                         state = state,
@@ -625,6 +683,7 @@ private fun HomePageGrid(
     folderBounds: MutableMap<String, Rect>,
     viewModel: HomeViewModel,
     onGridCellSize: (Float, Float) -> Unit,
+    entranceTick: Int,
 ) {
     val haptics = LocalHapticFeedback.current
     val isJiggle by rememberUpdatedState(state.isJiggleMode)
@@ -678,6 +737,9 @@ private fun HomePageGrid(
             page.items.forEach { item ->
                 key(item.id) {
                     HomeItemCell(
+                        // Ripple outward from the top-left corner, row by row.
+                        entrance = item.y * grid.columns + item.x,
+                        entranceKey = if (pagerState.currentPage == pageIndex) entranceTick else Unit,
                         item = item,
                         source = DragSource.Page(pageIndex),
                         state = state,
@@ -730,6 +792,8 @@ private fun HomeItemCell(
     folderBounds: MutableMap<String, Rect>,
     viewModel: HomeViewModel,
     modifier: Modifier,
+    entrance: Int = 0,
+    entranceKey: Any? = Unit,
 ) {
     val isJiggleState = rememberUpdatedState(state.isJiggleMode)
     val isMergeTarget by remember(item.id) { derivedStateOf { hoverTarget.value.mergeId == item.id } }
@@ -740,6 +804,7 @@ private fun HomeItemCell(
     }
     Box(
         modifier = modifier
+            .staggeredEntrance(entrance, entranceKey)
             .graphicsLayer { alpha = if (dragState.payload?.item?.id == item.id) 0f else 1f }
             .then(
                 if (item is HomeItem.Folder) {
@@ -761,7 +826,8 @@ private fun HomeItemCell(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.jiggle(state.isJiggleMode, item.id.hashCode()), contentAlignment = Alignment.Center) {
+        val bounce = if (state.isJiggleMode || item is HomeItem.AndroidWidget) Modifier else Modifier.pressBounce()
+        Box(Modifier.jiggle(state.isJiggleMode, item.id.hashCode()).then(bounce), contentAlignment = Alignment.Center) {
             ItemVisual(item, state, iconSize, isMergeTarget, badge, showLabel, viewModel::openSearch)
         }
     }

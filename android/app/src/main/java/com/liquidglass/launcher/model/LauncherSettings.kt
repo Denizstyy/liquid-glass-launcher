@@ -30,6 +30,10 @@ data class LauncherSettings(
     val lockShowNotifications: Boolean = true,
     val lockShowMedia: Boolean = true,
     val lockClockStyle: LockClockStyle = LockClockStyle.THIN,
+    /** How much the interface animates. */
+    val motionLevel: MotionLevel = MotionLevel.RICH,
+    /** Claude assistant entry points (Spotlight row, sparkle button). */
+    val assistantEnabled: Boolean = true,
 ) {
     /** Clamps values that may come from an older or corrupted store. */
     fun sanitized(): LauncherSettings = copy(
@@ -45,6 +49,14 @@ data class LauncherSettings(
         const val MIN_ICON_SCALE = 0.8f
         const val MAX_ICON_SCALE = 1.15f
     }
+}
+
+/** Animation richness; REDUCED also applies when the system turns animations off. */
+@Serializable
+enum class MotionLevel(val displayName: String) {
+    REDUCED("Az"),
+    STANDARD("Normal"),
+    RICH("Bol"),
 }
 
 /** Weight of the large lock screen clock. */

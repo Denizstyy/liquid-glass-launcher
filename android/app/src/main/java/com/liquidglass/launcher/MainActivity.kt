@@ -159,6 +159,7 @@ class MainActivity : ComponentActivity() {
             )
             is LauncherEvent.StartWidgetBinding -> startWidgetBinding(event.provider, event.page)
             is LauncherEvent.WebSearch -> webSearch(event.query)
+            is LauncherEvent.OpenUrl -> safeStart(Intent(Intent.ACTION_VIEW, event.url.toUri()), "Tarayıcı bulunamadı")
             is LauncherEvent.StoreSearch -> storeSearch(event.query)
             is LauncherEvent.Message -> toast(event.text)
             LauncherEvent.OpenDefaultLauncherSettings -> openDefaultLauncherSettings()

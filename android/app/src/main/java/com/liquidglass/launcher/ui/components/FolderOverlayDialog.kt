@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.components
 
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.foundation.text.input.InputTransformation
@@ -202,8 +203,15 @@ fun FolderOverlay(
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(folderApps, key = { it.key }) { app ->
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
+                    itemsIndexed(folderApps, key = { _, it -> it.key }) { index, app ->
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem()
+                                .staggeredEntrance(index, stepMs = 35)
+                                .then(if (isJiggle) Modifier else Modifier.pressBounce()),
+                        ) {
                             AppIconView(
                                 app = app,
                                 iconSize = iconSize,

@@ -88,9 +88,21 @@ class InteractionSmokeTest {
                 render(activity)
             }
             val steps: List<Pair<String, () -> Unit>> = listOf(
+                // Rich motion keeps endless decorative animations (floating ✦, shimmer, typing
+                // dots) running on the search and assistant screens, and Robolectric's looper
+                // never goes idle while they run. Those screens are stepped with reduced motion,
+                // which keeps them still; rich motion is switched on again for the rest.
+                "motionReduced" to { vm.updateSettings { it.copy(motionLevel = com.liquidglass.launcher.model.MotionLevel.REDUCED) } },
                 "search" to { vm.openSearch(); vm.onQueryChange("uyg") },
                 "searchEmpty" to { vm.onQueryChange("zzzz") },
+                "askAssistant" to { vm.askAssistantFromSearch() },
+                "assistantBadKey" to { vm.assistant.saveKey("not-a-key") },
+                "assistantBack" to { vm.onBack() },
+                "assistantAgain" to { vm.openAssistant("selam") },
+                "assistantClose" to { vm.assistant.close() },
+                "search2" to { vm.openSearch(); vm.onQueryChange("zzzz") },
                 "closeSearch" to { vm.closeSearch() },
+                "motionRich" to { vm.updateSettings { it.copy(motionLevel = com.liquidglass.launcher.model.MotionLevel.RICH) } },
                 "settings" to { vm.openSettings() },
                 "gridChange" to { vm.updateSettings { it.copy(gridPreset = GridPreset.GRID_5X6, iconScale = 1.15f, showLabels = false) } },
                 "lightTheme" to { vm.updateSettings { it.copy(themeMode = GlassThemeMode.LIGHT_GLASS, backdropSource = BackdropSource.LIQUID_AURORA) } },

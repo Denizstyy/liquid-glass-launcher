@@ -30,6 +30,7 @@ import com.liquidglass.launcher.model.BackdropSource
 import com.liquidglass.launcher.model.GlassThemeMode
 import com.liquidglass.launcher.model.GridPreset
 import com.liquidglass.launcher.model.LauncherSettings
+import com.liquidglass.launcher.model.MotionLevel
 import com.liquidglass.launcher.ui.components.GlassActionRow
 import com.liquidglass.launcher.ui.components.GlassPillButton
 import com.liquidglass.launcher.ui.components.GlassSection
@@ -67,6 +68,9 @@ fun LauncherSettingsScreen(
     lockStatus: LockScreenStatus = LockScreenStatus(),
     onOpenBackgroundStart: () -> Unit = {},
     onOpenBatteryOptimization: () -> Unit = {},
+    assistantReady: Boolean = false,
+    onOpenAssistant: () -> Unit = {},
+    onAssistantKey: () -> Unit = {},
 ) {
     val style = LocalGlassStyle.current
     val mode = resolveGlassMode(LocalGlassBackdrop.current)
@@ -261,6 +265,48 @@ fun LauncherSettingsScreen(
                             selected = settings.iconPackPackage == pack.packageName,
                         )
                     }
+                }
+
+                GlassSection(title = "Hareket") {
+                    val levels = MotionLevel.entries
+                    GlassSegmentedControl(
+                        options = levels.map { it.displayName },
+                        selectedIndex = levels.indexOf(settings.motionLevel),
+                        onSelect = { i -> onUpdate { it.copy(motionLevel = levels[i]) } },
+                    )
+                    Text(
+                        text = "Bol: yaylı açılışlar, derinlikli sayfa geçişi ve dalga gibi beliren ikonlar. Az: yalnızca gerekli geçişler " +
+                            "(sistemde animasyonlar kapalıysa her zaman Az kullanılır).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = style.secondaryContent,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                    )
+                }
+
+                GlassSection(title = "Yapay Zeka Asistanı") {
+                    GlassSwitchRow(
+                        label = "Asistan",
+                        subtitle = "Spotlight'ta \"Asistana sor\" ve ✦ düğmesi",
+                        checked = settings.assistantEnabled,
+                        onCheckedChange = { v -> onUpdate { it.copy(assistantEnabled = v) } },
+                    )
+                    if (settings.assistantEnabled) {
+                        GlassActionRow(
+                            label = if (assistantReady) "Anahtarı değiştir…" else "API anahtarı gir…",
+                            onClick = onAssistantKey,
+                            glyph = Glyph.Key,
+                            trailing = if (assistantReady) "Kayıtlı" else "Yok",
+                        )
+                        if (assistantReady) GlassActionRow("Asistanı aç", onOpenAssistant, glyph = Glyph.Sparkle)
+                    }
+                    Text(
+                        text = "Asistan, Anthropic'in Claude modelini kendi API anahtarınızla kullanır. Sorularınız ve kurulu " +
+                            "uygulamalarınızın adları yanıt için Anthropic'e gönderilir; ücret API hesabınıza yansır. Anahtar " +
+                            "telefonda Android Keystore ile şifrelenir.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = style.secondaryContent,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                    )
                 }
 
                 GlassSection(title = "Sistem") {

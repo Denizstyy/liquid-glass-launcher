@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.library
 
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import com.liquidglass.launcher.ui.components.staggeredEntrance
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.snapshotFlow
@@ -141,8 +143,14 @@ fun AppLibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(library.categories, key = { it.category.name }) { group ->
-                        CategoryCard(group, onAppTap = onAppTap, onExpand = { expanded = group })
+                    itemsIndexed(library.categories, key = { _, it -> it.category.name }) { index, group ->
+                        Box(
+                            Modifier
+                                .animateItem()
+                                .staggeredEntrance(index, stepMs = 45),
+                        ) {
+                            CategoryCard(group, onAppTap = onAppTap, onExpand = { expanded = group })
+                        }
                     }
                 }
             } else {
