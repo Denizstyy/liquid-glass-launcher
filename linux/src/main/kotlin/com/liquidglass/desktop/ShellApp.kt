@@ -1,0 +1,362 @@
+package com.liquidglass.desktop
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.window.ApplicationScope
+import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.window.Window
+import com.liquidglass.desktop.desktop.IconResolver
+import com.liquidglass.desktop.model.ThemeMode
+import com.liquidglass.desktop.state.LauncherViewModel
+import com.liquidglass.desktop.state.PowerAction
+import com.liquidglass.desktop.state.ShellEvent
+import com.liquidglass.desktop.state.ShellPopup
+import com.liquidglass.desktop.state.ShellViewModel
+import com.liquidglass.desktop.ui.GlassPalette
+import com.liquidglass.desktop.ui.LocalGlassIntensity
+import com.liquidglass.desktop.ui.LocalIconResolver
+import com.liquidglass.desktop.ui.LocalPalette
+import com.liquidglass.desktop.ui.LocalRootSize
+import com.liquidglass.desktop.ui.LocalWallpaper
+import com.liquidglass.desktop.ui.LocalWindowOrigin
+import com.liquidglass.desktop.ui.shell.CalendarContent
+import com.liquidglass.desktop.ui.shell.LocalPopupRounded
+import androidx.compose.ui.graphics.toArgb
+import com.liquidglass.desktop.ui.shell.DesktopMenuActions
+import com.liquidglass.desktop.ui.shell.DesktopMenuContent
+import com.liquidglass.desktop.ui.shell.DesktopView
+import com.liquidglass.desktop.ui.shell.PanelActions
+import com.liquidglass.desktop.ui.shell.PowerContent
+import com.liquidglass.desktop.ui.shell.QuickSettingsActions
+import com.liquidglass.desktop.ui.shell.QuickSettingsContent
+import com.liquidglass.desktop.ui.shell.ShellPanel
+import com.liquidglass.desktop.ui.shell.TaskMenuActions
+import com.liquidglass.desktop.ui.shell.TaskMenuContent
+import com.liquidglass.desktop.ui.shell.ToastContent
+import com.liquidglass.desktop.ui.shell.taskMenuHeight
+import com.liquidglass.desktop.x11.X11Bridge
+import com.sun.jna.Native
+import kotlinx.coroutines.delay
+import java.awt.GraphicsEnvironment
+import java.awt.Rectangle
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
+
+const val PANEL_HEIGHT = 54
+
+/** Screen geometry in AWT user-space units, plus the HiDPI scale to reach device pixels. */
+data class ScreenGeometry(val bounds: Rectangle, val scale: Double) {
+    val widthPx: Int get() = (bounds.width * scale).toInt()
+    val heightPx: Int get() = (bounds.height * scale).toInt()
+
+    companion object {
+        fun current(): ScreenGeometry {
+            val gc = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
+            return ScreenGeometry(gc.bounds, gc.defaultTransform.scaleX)
+        }
+    }
+}
+
+/**
+ * The desktop shell windows around the launcher: desktop layer, bottom panel, popups and toasts.
+ * All of them read the launcher's settings (theme, glass, wallpaper) so the session looks as one.
+ */
+@Composable
+fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewModel, x11: X11Bridge, resolver: IconResolver) {
+    val launcher by launcherVm.state.collectAsState()
+    val shell by shellVm.state.collectAsState()
+    val screen = remember { ScreenGeometry.current() }
+    val palette = GlassPalette.of(launcher.settings.theme)
+    var toast by remember { mutableStateOf<String?>(null) }
+    var popupAnchorRight by remember { mutableStateOf(0f) }
+    var desktopMenuAt by remember { mutableStateOf(Offset.Zero) }
+
+    LaunchedEffect(Unit) {
+        shellVm.events.collect { event ->
+            when (event) {
+                is ShellEvent.Message -> toast = event.text
+                ShellEvent.Logout -> exitApplication()
+            }
+        }
+    }
+    LaunchedEffect(toast) {
+        if (toast != null) {
+            delay(4_000)
+            toast = null
+        }
+    }
+
+    val rootPx = IntSize(screen.widthPx, screen.heightPx)
+    // Rounded popups need per-pixel translucency, which only works under a compositor.
+    val translucentPopups = remember {
+        x11.compositing() && GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice
+            .isWindowTranslucencySupported(java.awt.GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSLUCENT)
+    }
+
+    @Composable
+    fun Themed(originPx: Offset, content: @Composable () -> Unit) {
+        MaterialTheme(colorScheme = if (launcher.settings.theme == ThemeMode.DARK) darkColorScheme() else lightColorScheme()) {
+            CompositionLocalProvider(
+                LocalPalette provides palette,
+                LocalGlassIntensity provides launcher.settings.glassIntensity,
+                LocalWallpaper provides launcher.wallpaper,
+                LocalRootSize provides rootPx,
+                LocalWindowOrigin provides originPx,
+                LocalIconResolver provides resolver,
+                LocalPopupRounded provides translucentPopups,
+                content = content,
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------- desktop
+    Window(
+        create = {
+            ComposeWindow().apply {
+                title = "Liquid Glass Masaüstü"
+                isUndecorated = true
+                bounds = screen.bounds
+                addNotify()
+                x11.makeDesktop(Native.getWindowID(this))
+            }
+        },
+        dispose = ComposeWindow::dispose,
+    ) {
+        LaunchedEffect(Unit) {
+            delay(500)
+            val id = Native.getWindowID(window)
+            if (x11.atom("_NET_WM_WINDOW_TYPE_DESKTOP").toLong() !in x11.atomNames(id, "_NET_WM_WINDOW_TYPE")) {
+                x11.makeDesktop(id)
+                x11.remap(id)
+            }
+        }
+        Themed(Offset.Zero) {
+            DesktopView(
+                items = shell.desktopItems,
+                showClock = launcher.settings.showWidgets,
+                onOpen = shellVm::openDesktopItem,
+                onContextMenu = { pos ->
+                    desktopMenuAt = Offset(pos.x / screen.scale.toFloat(), pos.y / screen.scale.toFloat())
+                    shellVm.openPopup(ShellPopup.DesktopMenu)
+                },
+                onBackgroundClick = shellVm::closePopup,
+            )
+        }
+    }
+
+    // ------------------------------------------------------------------ panel
+    val panelBounds = Rectangle(screen.bounds.x, screen.bounds.y + screen.bounds.height - PANEL_HEIGHT, screen.bounds.width, PANEL_HEIGHT)
+    val panelActions = remember(shellVm, launcherVm) {
+        object : PanelActions {
+            override fun toggleLauncher() {
+                shellVm.closePopup()
+                launcherVm.toggle()
+            }
+            override fun onEntryClick(key: String) {
+                if (launcherVm.state.value.visible) launcherVm.hide()
+                shellVm.onEntryClick(key)
+            }
+            override fun onEntryMiddleClick(key: String) = shellVm.onEntryMiddleClick(key)
+            override fun onEntryMenu(key: String, anchorX: Float) {
+                popupAnchorRight = anchorX / screen.scale.toFloat()
+                shellVm.openPopup(ShellPopup.TaskMenu(key))
+            }
+            override fun openPopup(popup: ShellPopup, anchorRightX: Float) {
+                popupAnchorRight = anchorRightX / screen.scale.toFloat()
+                shellVm.openPopup(popup)
+            }
+            override fun switchDesktop(index: Int) {
+                shellVm.switchDesktop(index)
+            }
+            override fun toggleShowDesktop() = shellVm.toggleShowDesktop()
+        }
+    }
+    Window(
+        create = {
+            ComposeWindow().apply {
+                title = "Liquid Glass Panel"
+                isUndecorated = true
+                isAlwaysOnTop = true
+                focusableWindowState = false
+                isAutoRequestFocus = false
+                bounds = panelBounds
+                addNotify()
+                x11.makeDock(Native.getWindowID(this), (PANEL_HEIGHT * screen.scale).toInt(), screen.widthPx)
+            }
+        },
+        dispose = ComposeWindow::dispose,
+    ) {
+        LaunchedEffect(Unit) {
+            // Some toolkits rewrite the window type when mapping; check and map again if so.
+            delay(600)
+            val id = Native.getWindowID(window)
+            val dock = x11.atom("_NET_WM_WINDOW_TYPE_DOCK").toLong()
+            if (dock !in x11.atomNames(id, "_NET_WM_WINDOW_TYPE")) {
+                x11.makeDock(id, (PANEL_HEIGHT * screen.scale).toInt(), screen.widthPx)
+                x11.remap(id)
+            }
+        }
+        Themed(Offset(0f, (screen.heightPx - PANEL_HEIGHT * screen.scale).toFloat())) {
+            ShellPanel(shell, launcher.visible, launcher.battery, panelActions)
+        }
+    }
+
+    // ----------------------------------------------------------------- popups
+    val popup = shell.popup
+    if (popup != null) {
+        val (w, h) = when (popup) {
+            ShellPopup.QuickSettings -> 360 to 28 + 44 + 14 + (if (shell.volume != null) 64 else 36) +
+                (if (shell.brightness != null) 70 else 0) + (if (launcher.media != null) 70 else 0) + 16 + 36
+            ShellPopup.Calendar -> 330 to 362
+            is ShellPopup.Power -> 300 to (if (popup.confirm != null) 170 else 272)
+            is ShellPopup.TaskMenu -> 300 to (shell.entries.firstOrNull { it.key == popup.key }?.let(::taskMenuHeight) ?: 120)
+            ShellPopup.DesktopMenu -> 250 to 186
+        }
+        val margin = 8
+        val bottom = screen.bounds.y + screen.bounds.height - PANEL_HEIGHT - margin
+        val bounds = when (popup) {
+            ShellPopup.DesktopMenu -> Rectangle(
+                (screen.bounds.x + desktopMenuAt.x.toInt()).coerceAtMost(screen.bounds.x + screen.bounds.width - w - margin),
+                (screen.bounds.y + desktopMenuAt.y.toInt()).coerceAtMost(bottom - h),
+                w, h,
+            )
+            is ShellPopup.TaskMenu -> Rectangle(
+                (popupAnchorRight.toInt() - w / 2).coerceIn(screen.bounds.x + margin, screen.bounds.x + screen.bounds.width - w - margin),
+                bottom - h, w, h,
+            )
+            else -> Rectangle(
+                (popupAnchorRight.toInt() - w).coerceIn(screen.bounds.x + margin, screen.bounds.x + screen.bounds.width - w - margin),
+                bottom - h, w, h,
+            )
+        }
+        key(popup::class, popup) {
+            PopupWindow(bounds, translucentPopups, palette.tint, onDismiss = { shellVm.dismissPopup(popup) }) {
+                Themed(Offset.Zero) {
+                    when (popup) {
+                        ShellPopup.QuickSettings -> QuickSettingsContent(
+                            shell, launcher.battery, launcher.media,
+                            object : QuickSettingsActions {
+                                override fun setVolume(percent: Int) = shellVm.setVolume(percent)
+                                override fun toggleMute() = shellVm.toggleMute()
+                                override fun setBrightness(percent: Int) = shellVm.setBrightness(percent)
+                                override fun setWifi(enabled: Boolean) = shellVm.setWifi(enabled)
+                                override fun openSettings() {
+                                    shellVm.closePopup()
+                                    launcherVm.show()
+                                    launcherVm.openSettings(true)
+                                }
+                                override fun openPower() = shellVm.openPopup(ShellPopup.Power())
+                                override fun mediaPlayPause() = launcherVm.mediaPlayPause()
+                                override fun mediaNext() = launcherVm.mediaNext()
+                                override fun mediaPrevious() = launcherVm.mediaPrevious()
+                            },
+                        )
+                        ShellPopup.Calendar -> CalendarContent()
+                        is ShellPopup.Power -> PowerContent(
+                            confirm = popup.confirm,
+                            userName = System.getProperty("user.name").orEmpty(),
+                            onAction = { action: PowerAction, confirmed: Boolean -> shellVm.power(action, confirmed) },
+                            onCancel = { shellVm.openPopup(ShellPopup.Power()) },
+                        )
+                        is ShellPopup.TaskMenu -> {
+                            val entry = shell.entries.firstOrNull { it.key == popup.key }
+                            if (entry != null) {
+                                TaskMenuContent(
+                                    entry,
+                                    object : TaskMenuActions {
+                                        override fun activate(id: Long) = shellVm.activateWindow(id)
+                                        override fun minimize(id: Long) = shellVm.minimizeWindow(id)
+                                        override fun close(id: Long) = shellVm.closeWindow(id)
+                                        override fun launchNew(key: String) = shellVm.launchNew(key)
+                                        override fun togglePin(key: String) = shellVm.togglePin(key)
+                                        override fun closeAll(key: String) = shellVm.closeAllWindows(key)
+                                    },
+                                )
+                            }
+                        }
+                        ShellPopup.DesktopMenu -> DesktopMenuContent(
+                            object : DesktopMenuActions {
+                                override fun openDesktopFolder() = shellVm.openDesktopFolder()
+                                override fun openTerminal() = shellVm.openTerminal()
+                                override fun changeWallpaper() {
+                                    shellVm.closePopup()
+                                    launcherVm.pickWallpaper()
+                                }
+                                override fun openSettings() {
+                                    shellVm.closePopup()
+                                    launcherVm.show()
+                                    launcherVm.openSettings(true)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ toast
+    val text = toast
+    if (text != null) {
+        val w = 460
+        val h = 56
+        val b = Rectangle(screen.bounds.x + (screen.bounds.width - w) / 2, screen.bounds.y + screen.bounds.height - PANEL_HEIGHT - h - 16, w, h)
+        key(text) {
+            PopupWindow(b, translucentPopups, palette.tint, focusable = false, onDismiss = {}) {
+                Themed(Offset.Zero) { ToastContent(text) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PopupWindow(
+    bounds: Rectangle,
+    translucent: Boolean,
+    background: androidx.compose.ui.graphics.Color,
+    focusable: Boolean = true, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    Window(
+        create = {
+            ComposeWindow().apply {
+                title = "Liquid Glass"
+                isUndecorated = true
+                isAlwaysOnTop = true
+                if (translucent) isTransparent = true else this.background = java.awt.Color(background.toArgb(), false)
+                focusableWindowState = focusable
+                // AWT writes the window type itself when mapping; UTILITY keeps popups out of
+                // task lists and undecorated in every window manager we target.
+                type = java.awt.Window.Type.UTILITY
+                this.bounds = bounds
+            }
+        },
+        dispose = ComposeWindow::dispose,
+    ) {
+        LaunchedEffect(Unit) {
+            if (focusable) {
+                window.toFront()
+                window.requestFocus()
+            }
+        }
+        DisposableEffect(window) {
+            val listener = object : WindowAdapter() {
+                override fun windowLostFocus(e: WindowEvent) = onDismiss()
+            }
+            window.addWindowFocusListener(listener)
+            onDispose { window.removeWindowFocusListener(listener) }
+        }
+        content()
+    }
+}

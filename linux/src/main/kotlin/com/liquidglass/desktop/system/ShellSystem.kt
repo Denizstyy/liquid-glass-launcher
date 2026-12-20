@@ -1,0 +1,196 @@
+package com.liquidglass.desktop.system
+
+import androidx.compose.runtime.Immutable
+import com.liquidglass.desktop.desktop.runCommand
+import java.io.File
+import java.util.Locale
+
+@Immutable
+data class VolumeStatus(val percent: Int, val muted: Boolean)
+
+@Immutable
+data class NetworkStatus(val kind: Kind, val name: String?, val signal: Int?, val wifiEnabled: Boolean?) {
+    enum class Kind { WIFI, WIRED, NONE }
+}
+
+private fun available(tool: String): Boolean =
+    System.getenv("PATH").orEmpty().split(':').any { it.isNotEmpty() && File(it, tool).canExecute() }
+
+/** Default audio output through PipeWire (`wpctl`) or PulseAudio (`pactl`). */
+class VolumeControl {
+    private val wpctl by lazy { available("wpctl") }
+    private val pactl by lazy { available("pactl") }
+
+    fun read(): VolumeStatus? {
+        if (wpctl) {
+            // "Volume: 0.45" or "Volume: 0.45 [MUTED]"
+            val out = runCommand(listOf("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"))?.trim()
+            if (out != null) parseWpctl(out)?.let { return it }
+        }
+        if (pactl) {
+            val volume = runCommand(listOf("pactl", "get-sink-volume", "@DEFAULT_SINK@"))
+            val mute = runCommand(listOf("pactl", "get-sink-mute", "@DEFAULT_SINK@"))
+            if (volume != null) return parsePactl(volume, mute.orEmpty())
+        }
+        return null
+    }
+
+    fun set(percent: Int) {
+        val p = percent.coerceIn(0, 150)
+        when {
+            wpctl -> runCommand(listOf("wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", String.format(Locale.ROOT, "%.2f", p / 100f)))
+            pactl -> runCommand(listOf("pactl", "set-sink-volume", "@DEFAULT_SINK@", "$p%"))
+        }
+    }
+
+    fun toggleMute() {
+        when {
+            wpctl -> runCommand(listOf("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"))
+            pactl -> runCommand(listOf("pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"))
+        }
+    }
+
+    companion object {
+        fun parseWpctl(text: String): VolumeStatus? {
+            val value = Regex("""Volume:\s*([0-9.]+)""").find(text)?.groupValues?.get(1)?.toFloatOrNull() ?: return null
+            return VolumeStatus((value * 100).toInt().coerceIn(0, 150), text.contains("MUTED"))
+        }
+
+        fun parsePactl(volume: String, mute: String): VolumeStatus? {
+            val percents = Regex("""(\d+)%""").findAll(volume).map { it.groupValues[1].toInt() }.toList()
+            if (percents.isEmpty()) return null
+            return VolumeStatus(percents.average().toInt().coerceIn(0, 150), mute.contains("yes"))
+        }
+    }
+}
+
+/** Screen backlight from sysfs; changed through `brightnessctl` (works without root via logind). */
+class BrightnessControl(private val root: File = File("/sys/class/backlight")) {
+    private val tool by lazy { available("brightnessctl") }
+
+    private fun device(): File? = root.listFiles()?.sortedBy { it.name }?.firstOrNull { File(it, "max_brightness").isFile }
+
+    /** Percent, or null when there is no controllable backlight (most desktop monitors). */
+    fun read(): Int? {
+        val dev = device() ?: return null
+        val max = File(dev, "max_brightness").readSafe()?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: return null
+        val now = File(dev, "brightness").readSafe()?.trim()?.toIntOrNull() ?: return null
+        return (now * 100 / max).coerceIn(0, 100)
+    }
+
+    fun canSet(): Boolean = tool && device() != null
+
+    fun set(percent: Int) {
+        if (canSet()) runCommand(listOf("brightnessctl", "-q", "set", "${percent.coerceIn(1, 100)}%"))
+    }
+}
+
+/** Network state through NetworkManager (`nmcli`), falling back to sysfs link state. */
+class NetworkMonitor(private val netRoot: File = File("/sys/class/net")) {
+    private val nmcli by lazy { available("nmcli") }
+
+    fun read(): NetworkStatus {
+        if (nmcli) {
+            val devices = runCommand(listOf("nmcli", "-t", "-f", "TYPE,STATE,CONNECTION", "device"))
+            val radio = runCommand(listOf("nmcli", "-t", "radio", "wifi"))?.trim()
+            val wifiEnabled = radio?.let { it == "enabled" }
+            if (devices != null) {
+                val wifiSignal = if (devices.lines().any { it.startsWith("wifi:connected") }) {
+                    runCommand(listOf("nmcli", "-t", "-f", "ACTIVE,SIGNAL", "device", "wifi"))
+                        ?.lines()?.firstOrNull { it.startsWith("yes:") }?.substringAfter(':')?.toIntOrNull()
+                } else {
+                    null
+                }
+                return parseNmcli(devices, wifiSignal, wifiEnabled)
+            }
+        }
+        val up = netRoot.listFiles()?.filter { it.name != "lo" && File(it, "operstate").readSafe()?.trim() == "up" }.orEmpty()
+        val wifi = up.firstOrNull { File(it, "wireless").isDirectory }
+        return when {
+            wifi != null -> NetworkStatus(NetworkStatus.Kind.WIFI, null, null, true)
+            up.isNotEmpty() -> NetworkStatus(NetworkStatus.Kind.WIRED, null, null, null)
+            else -> NetworkStatus(NetworkStatus.Kind.NONE, null, null, null)
+        }
+    }
+
+    fun canToggleWifi(): Boolean = nmcli
+
+    fun setWifi(enabled: Boolean) {
+        if (nmcli) runCommand(listOf("nmcli", "radio", "wifi", if (enabled) "on" else "off"), timeoutMs = 5_000)
+    }
+
+    companion object {
+        /** `nmcli -t -f TYPE,STATE,CONNECTION device` lines such as `wifi:connected:Ev Ağı`. */
+        fun parseNmcli(devices: String, wifiSignal: Int?, wifiEnabled: Boolean?): NetworkStatus {
+            val rows = devices.lines().mapNotNull { line ->
+                val parts = line.split(':', limit = 3)
+                if (parts.size < 3) null else Triple(parts[0], parts[1], parts[2].replace("\\:", ":"))
+            }
+            rows.firstOrNull { it.first == "ethernet" && it.second == "connected" }?.let {
+                return NetworkStatus(NetworkStatus.Kind.WIRED, it.third.ifBlank { null }, null, wifiEnabled)
+            }
+            rows.firstOrNull { it.first == "wifi" && it.second == "connected" }?.let {
+                return NetworkStatus(NetworkStatus.Kind.WIFI, it.third.ifBlank { null }, wifiSignal, wifiEnabled)
+            }
+            return NetworkStatus(NetworkStatus.Kind.NONE, null, null, wifiEnabled)
+        }
+    }
+}
+
+/** Session actions; each returns an error message, or null on success. */
+class PowerActions {
+    fun lock(): String? = when {
+        available("light-locker-command") && runCommand(listOf("light-locker-command", "-l"), 3_000) != null -> null
+        available("xscreensaver-command") && runCommand(listOf("xscreensaver-command", "-lock"), 3_000) != null -> null
+        available("xdg-screensaver") && runCommand(listOf("xdg-screensaver", "lock"), 5_000) != null -> null
+        available("i3lock") && detach(listOf("i3lock", "-c", "1b1d2a")) -> null
+        else -> "Ekran kilitleyici bulunamadı (light-locker, xscreensaver veya i3lock kurun)"
+    }
+
+    fun suspend(): String? = systemctl("suspend")
+    fun reboot(): String? = systemctl("reboot")
+    fun powerOff(): String? = systemctl("poweroff")
+
+    private fun systemctl(action: String): String? =
+        if (runCommand(listOf("systemctl", action), 10_000) != null) null else "İşlem yapılamadı: systemctl $action"
+
+    private fun detach(command: List<String>): Boolean = try {
+        ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        true
+    } catch (e: java.io.IOException) {
+        false
+    }
+}
+
+/** Opens files and folders with the user's default application. */
+object FileOpener {
+    fun open(file: File): Boolean {
+        val command = when {
+            available("gio") -> listOf("gio", "open", file.absolutePath)
+            available("xdg-open") -> listOf("xdg-open", file.absolutePath)
+            else -> return false
+        }
+        return try {
+            ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            true
+        } catch (e: java.io.IOException) {
+            false
+        }
+    }
+}
+
+/** XDG desktop folder (~/Masaüstü, ~/Desktop or what user-dirs.dirs says). */
+fun desktopDirectory(home: String = System.getProperty("user.home"), env: Map<String, String> = System.getenv()): File {
+    val config = env["XDG_CONFIG_HOME"]?.takeIf { it.startsWith("/") } ?: "$home/.config"
+    val dirs = File(config, "user-dirs.dirs").readSafe()
+    val line = dirs?.lines()?.firstOrNull { it.trim().startsWith("XDG_DESKTOP_DIR=") }
+    val value = line?.substringAfter('=')?.trim()?.trim('"')?.replace("\$HOME", home)
+    if (!value.isNullOrBlank() && value.startsWith("/")) return File(value)
+    return listOf(File(home, "Masaüstü"), File(home, "Desktop")).firstOrNull { it.isDirectory } ?: File(home, "Desktop")
+}
+
+private fun File.readSafe(): String? = try {
+    if (isFile) readText() else null
+} catch (e: java.io.IOException) {
+    null
+}

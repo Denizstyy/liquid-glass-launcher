@@ -20,6 +20,8 @@ data class DesktopApp(
     val workingDirectory: String?,
     /** Absolute path of the .desktop file. */
     val filePath: String,
+    /** StartupWMClass, used to match open windows to this app. */
+    val startupWmClass: String? = null,
 )
 
 @Serializable

@@ -47,6 +47,7 @@ fun GlassSurface(
     val intensity = LocalGlassIntensity.current
     val wallpaper = LocalWallpaper.current
     val root = LocalRootSize.current
+    val origin = LocalWindowOrigin.current
     var position by remember { mutableStateOf(Offset.Zero) }
     val tintAlpha = (0.12f + intensity * 0.5f + tintBoost).coerceIn(0f, 0.92f)
     Box(
@@ -55,7 +56,7 @@ fun GlassSurface(
             .clip(shape)
             .drawBehind {
                 if (wallpaper != null && root.width > 0 && root.height > 0) {
-                    drawCover(wallpaper.blurred, root, position)
+                    drawCover(wallpaper.blurred, root, position + origin)
                 } else {
                     drawRect(fallbackGradient(palette.dark))
                 }

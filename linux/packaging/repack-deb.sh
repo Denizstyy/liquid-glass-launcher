@@ -13,6 +13,8 @@ trap 'rm -rf "$work"' EXIT
 
 dpkg-deb -R "$in_deb" "$work/pkg"
 control="$work/pkg/DEBIAN/control"
+# jpackage ends the file with a blank line; fields appended after it would start a second stanza.
+sed -i '/^[[:space:]]*$/d' "$control"
 
 deps="$(sed -n 's/^Depends: //p' "$control")"
 new_deps="$(printf '%s' "$deps" | tr ',' '\n' | sed 's/^ *//;s/ *$//' | awk 'NF {
@@ -22,12 +24,16 @@ new_deps="$(printf '%s' "$deps" | tr ',' '\n' | sed 's/^ *//;s/ *$//' | awk 'NF 
 }' | paste -sd ',' - | sed 's/,/, /g')"
 sed -i "s/^Depends: .*/Depends: $new_deps/" "$control"
 grep -q '^Section:' "$control" || echo 'Section: utils' >> "$control"
-grep -q '^Homepage:' "$control" || true
+grep -q '^Homepage:' "$control" || echo 'Homepage: https://liquid-glass-launcher.vercel.app' >> "$control"
+# The desktop session needs a window manager; any of these works.
+grep -q '^Recommends:' "$control" || echo 'Recommends: openbox | kwin-x11 | xfwm4 | marco | metacity, playerctl' >> "$control"
 
 install -D -m 0644 "$here/liquid-glass-launcher.desktop" "$work/pkg/usr/share/applications/liquid-glass-launcher.desktop"
 install -D -m 0644 "$here/liquid-glass-launcher.png" "$work/pkg/usr/share/icons/hicolor/512x512/apps/liquid-glass-launcher.png"
 install -d "$work/pkg/usr/bin"
 ln -sf /opt/liquid-glass-launcher/bin/liquid-glass-launcher "$work/pkg/usr/bin/liquid-glass-launcher"
+install -D -m 0755 "$here/liquid-glass-session" "$work/pkg/usr/bin/liquid-glass-session"
+install -D -m 0644 "$here/liquid-glass.xsession.desktop" "$work/pkg/usr/share/xsessions/liquid-glass.desktop"
 rm -f "$work/pkg/opt/liquid-glass-launcher/lib/liquid-glass-launcher-liquid-glass-launcher.desktop"
 
 for script in postinst postrm; do

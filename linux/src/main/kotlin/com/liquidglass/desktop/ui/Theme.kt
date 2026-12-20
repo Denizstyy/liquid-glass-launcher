@@ -56,4 +56,7 @@ val LocalPalette = staticCompositionLocalOf { GlassPalette.of(ThemeMode.DARK) }
 val LocalGlassIntensity = compositionLocalOf { 0.55f }
 val LocalWallpaper = compositionLocalOf<WallpaperImages?> { null }
 val LocalRootSize = compositionLocalOf { IntSize.Zero }
+
+/** Where this window's origin sits inside [LocalRootSize], in pixels (non-zero for shell panels). */
+val LocalWindowOrigin = compositionLocalOf { androidx.compose.ui.geometry.Offset.Zero }
 val LocalIconResolver = staticCompositionLocalOf<IconResolver?> { null }

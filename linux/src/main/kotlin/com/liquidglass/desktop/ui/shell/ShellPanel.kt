@@ -1,0 +1,403 @@
+package com.liquidglass.desktop.ui.shell
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.liquidglass.desktop.model.BatteryStatus
+import com.liquidglass.desktop.state.PanelEntry
+import com.liquidglass.desktop.state.ShellPopup
+import com.liquidglass.desktop.state.ShellUiState
+import com.liquidglass.desktop.system.NetworkStatus
+import com.liquidglass.desktop.ui.LocalIconResolver
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.liquidglass.desktop.ui.GlassSurface
+import com.liquidglass.desktop.ui.Glyph
+import com.liquidglass.desktop.ui.GlyphIcon
+import com.liquidglass.desktop.ui.LocalPalette
+import com.liquidglass.desktop.ui.LocalRootSize
+import com.liquidglass.desktop.ui.LocalWallpaper
+import com.liquidglass.desktop.ui.LocalWindowOrigin
+import com.liquidglass.desktop.ui.MonogramIcon
+import com.liquidglass.desktop.ui.drawCover
+import com.liquidglass.desktop.ui.fallbackGradient
+import kotlinx.coroutines.delay
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+interface PanelActions {
+    fun toggleLauncher()
+    fun onEntryClick(key: String)
+    fun onEntryMiddleClick(key: String)
+    /** [anchorX] is the button centre in window pixels, used to place the menu. */
+    fun onEntryMenu(key: String, anchorX: Float)
+    fun openPopup(popup: ShellPopup, anchorRightX: Float)
+    fun switchDesktop(index: Int)
+    fun toggleShowDesktop()
+}
+
+val TR: Locale = Locale.forLanguageTag("tr")
+
+/**
+ * Plasma-style bottom panel: launcher button, task manager, pager, system tray, clock and the
+ * "show desktop" corner. The window is opaque; it paints the wallpaper strip behind itself and
+ * a floating glass bar over it, so it looks translucent without a compositor.
+ */
+@Composable
+fun ShellPanel(
+    state: ShellUiState,
+    launcherVisible: Boolean,
+    battery: BatteryStatus?,
+    actions: PanelActions,
+) {
+    val palette = LocalPalette.current
+    val wallpaper = LocalWallpaper.current
+    val root = LocalRootSize.current
+    val origin = LocalWindowOrigin.current
+    Box(
+        Modifier
+            .fillMaxSize()
+            .drawBehind {
+                if (wallpaper != null && root.width > 0) drawCover(wallpaper.sharp, root, origin) else drawRect(fallbackGradient(palette.dark))
+            }
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+    ) {
+        GlassSurface(Modifier.fillMaxSize(), shape = RoundedCornerShape(16.dp), tintBoost = 0.08f) {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                LauncherButton(active = launcherVisible, onClick = actions::toggleLauncher)
+                Separator()
+                LazyRow(
+                    Modifier.weight(1f).fillMaxHeight(),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    items(state.entries, key = { it.key }) { entry -> TaskButton(entry, actions) }
+                }
+                if (state.desktopCount > 1) {
+                    Pager(state.currentDesktop, state.desktopCount, actions::switchDesktop)
+                    Separator()
+                }
+                Tray(state, battery, actions)
+                Clock(actions)
+                ShowDesktopButton(state.showingDesktop, actions::toggleShowDesktop)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Separator() {
+    val palette = LocalPalette.current
+    Box(Modifier.width(1.dp).height(24.dp).background(palette.secondary.copy(alpha = 0.25f)))
+}
+
+@Composable
+private fun LauncherButton(active: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (active || hovered) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+            .hoverable(interaction)
+            .mouseClicks(onPrimary = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFFE0559B), Color(0xFF6B3FD6), Color(0xFF3FC8E6)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            GlyphIcon(Glyph.Grid, Color.White, size = 16.dp)
+        }
+    }
+}
+
+@Composable
+private fun TaskButton(entry: PanelEntry, actions: PanelActions) {
+    val palette = LocalPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    var centerX by remember { mutableStateOf(0f) }
+    val showTitle = entry.running
+    val background = when {
+        entry.active -> Color.White.copy(alpha = if (palette.dark) 0.2f else 0.5f)
+        hovered -> Color.White.copy(alpha = if (palette.dark) 0.12f else 0.32f)
+        else -> Color.Transparent
+    }
+    Box(
+        Modifier
+            .height(40.dp)
+            .then(if (showTitle) Modifier.widthIn(min = 44.dp, max = 210.dp) else Modifier.width(44.dp))
+            .onGloballyPositioned { centerX = it.boundsInWindow().center.x }
+            .clip(RoundedCornerShape(10.dp))
+            .background(background)
+            .hoverable(interaction)
+            .mouseClicks(
+                onPrimary = { actions.onEntryClick(entry.key) },
+                onSecondary = { actions.onEntryMenu(entry.key, centerX) },
+                onTertiary = { actions.onEntryMiddleClick(entry.key) },
+            ),
+    ) {
+        Row(
+            Modifier.fillMaxHeight().padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            EntryIcon(entry, 26)
+            if (showTitle) {
+                val title = entry.windows.firstOrNull { it.active }?.title ?: entry.windows.first().title
+                Text(
+                    text = title,
+                    color = palette.content,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (entry.windows.size > 1) {
+                    Box(
+                        Modifier.clip(CircleShape).background(palette.content.copy(alpha = 0.18f)).padding(horizontal = 6.dp, vertical = 1.dp),
+                    ) {
+                        Text("${entry.windows.size}", color = palette.content, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+        if (entry.running) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 2.dp)
+                    .width(if (entry.active) 22.dp else 8.dp)
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(if (entry.active) palette.accent else palette.secondary),
+            )
+        }
+    }
+}
+
+@Composable
+fun EntryIcon(entry: PanelEntry, sizeDp: Int) {
+    val resolver = LocalIconResolver.current
+    val appIcon = entry.app?.icon
+    // Theme icon of the matched app first, then the window's own icon, then a monogram.
+    val themed by produceState<ImageBitmap?>(null, appIcon, resolver) {
+        value = if (resolver == null || appIcon == null) null else withContext(Dispatchers.IO) { resolver.load(appIcon) }
+    }
+    val image = themed ?: entry.windowIcon
+    if (image != null) {
+        Image(image, entry.title, Modifier.size(sizeDp.dp), filterQuality = FilterQuality.High)
+    } else {
+        MonogramIcon(entry.app?.name ?: entry.title, sizeDp.dp)
+    }
+}
+
+@Composable
+private fun Pager(current: Int, count: Int, onSelect: (Int) -> Unit) {
+    val palette = LocalPalette.current
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        for (i in 0 until count.coerceAtMost(9)) {
+            Box(
+                Modifier
+                    .size(width = 26.dp, height = 22.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (i == current) palette.accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.1f))
+                    .mouseClicks(onPrimary = { onSelect(i) }),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("${i + 1}", color = palette.content, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tray(state: ShellUiState, battery: BatteryStatus?, actions: PanelActions) {
+    val palette = LocalPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    var rightX by remember { mutableStateOf(0f) }
+    val open = state.popup == ShellPopup.QuickSettings
+    Row(
+        Modifier
+            .height(36.dp)
+            .onGloballyPositioned { rightX = it.boundsInWindow().right }
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (open || hovered) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+            .hoverable(interaction)
+            .mouseClicks(onPrimary = { actions.openPopup(ShellPopup.QuickSettings, rightX) })
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        GlyphIcon(networkGlyph(state.network), palette.content, size = 17.dp)
+        val vol = state.volume
+        if (vol != null) GlyphIcon(if (vol.muted || vol.percent == 0) Glyph.Mute else Glyph.Volume, palette.content, size = 17.dp)
+        if (battery != null) BatteryIndicator(battery)
+    }
+}
+
+fun networkGlyph(network: NetworkStatus?): Glyph = when (network?.kind) {
+    NetworkStatus.Kind.WIFI -> Glyph.Wifi
+    NetworkStatus.Kind.WIRED -> Glyph.Ethernet
+    else -> Glyph.Offline
+}
+
+@Composable
+fun BatteryIndicator(battery: BatteryStatus) {
+    val palette = LocalPalette.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(
+            Modifier
+                .size(width = 22.dp, height = 11.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(palette.content.copy(alpha = 0.25f)),
+        ) {
+            val fill = battery.percent / 100f
+            val color = when {
+                battery.charging -> Color(0xFF4CD964)
+                battery.percent <= 15 -> Color(0xFFFF453A)
+                else -> palette.content
+            }
+            Box(Modifier.fillMaxHeight().width((22 * fill).dp).background(color))
+        }
+        Text("%${battery.percent}", color = palette.content, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun Clock(actions: PanelActions) {
+    val palette = LocalPalette.current
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = LocalDateTime.now()
+            delay(1_000L - System.currentTimeMillis() % 1_000L)
+        }
+    }
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    var rightX by remember { mutableStateOf(0f) }
+    Column(
+        Modifier
+            .height(40.dp)
+            .onGloballyPositioned { rightX = it.boundsInWindow().right }
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (hovered) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+            .hoverable(interaction)
+            .mouseClicks(onPrimary = { actions.openPopup(ShellPopup.Calendar, rightX) })
+            .padding(horizontal = 10.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(now.format(DateTimeFormatter.ofPattern("HH:mm", TR)), color = palette.content, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(now.format(DateTimeFormatter.ofPattern("d MMM yyyy", TR)), color = palette.secondary, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun ShowDesktopButton(showing: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val palette = LocalPalette.current
+    Box(
+        Modifier
+            .width(12.dp)
+            .height(36.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (hovered || showing) palette.content.copy(alpha = 0.22f) else palette.content.copy(alpha = 0.06f))
+            .hoverable(interaction)
+            .mouseClicks(onPrimary = onClick),
+    )
+    Spacer(Modifier.width(2.dp))
+}
+
+/** Click handling by mouse button, on release inside the element. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+fun Modifier.mouseClicks(
+    onPrimary: () -> Unit,
+    onSecondary: (() -> Unit)? = null,
+    onTertiary: (() -> Unit)? = null,
+): Modifier = pointerInput(onPrimary, onSecondary, onTertiary) {
+    awaitPointerEventScope {
+        var pressed: PointerButton? = null
+        while (true) {
+            val event = awaitPointerEvent()
+            when (event.type) {
+                PointerEventType.Press -> pressed = event.button
+                PointerEventType.Release -> {
+                    val button = event.button
+                    val inside = event.changes.firstOrNull()?.position?.let { p ->
+                        p.x >= 0 && p.y >= 0 && p.x <= size.width && p.y <= size.height
+                    } ?: false
+                    if (inside && button == pressed) {
+                        when (button) {
+                            PointerButton.Primary -> onPrimary()
+                            PointerButton.Secondary -> onSecondary?.invoke()
+                            PointerButton.Tertiary -> onTertiary?.invoke()
+                            else -> Unit
+                        }
+                        event.changes.forEach { it.consume() }
+                    }
+                    pressed = null
+                }
+                else -> Unit
+            }
+        }
+    }
+}
+

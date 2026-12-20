@@ -56,8 +56,12 @@ import java.awt.Frame
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.io.File
+import kotlin.system.exitProcess
+import com.liquidglass.desktop.state.ShellViewModel
+import com.liquidglass.desktop.x11.X11Bridge
+import com.liquidglass.desktop.x11.X11Events
 
-const val APP_VERSION = "1.0.0"
+const val APP_VERSION = "1.1.0"
 
 fun main(args: Array<String>) {
     if ("--version" in args) {
@@ -73,15 +77,31 @@ fun main(args: Array<String>) {
               --search      Açar ve aramaya odaklanır
               --hide        Gizler
               --hidden      Arka planda gizli başlar (oturum açılışı için)
+              --shell       Masaüstü kabuğu olarak çalışır: panel, görev çubuğu, masaüstü
+                            (X11 oturumu gerekir; "Liquid Glass" oturumu bunu kullanır)
               --quit        Çalışan başlatıcıyı kapatır
               --version     Sürümü yazar
             """.trimIndent(),
         )
         return
     }
-    val startHidden = "--hidden" in args
-    val command = Command.fromArgs(args)
+    val shellMode = "--shell" in args
+    val startHidden = "--hidden" in args || shellMode
+    val command = if (shellMode) null else Command.fromArgs(args)
     val instance = SingleInstance()
+    if (shellMode) {
+        if (instance.sendToRunning(Command.HIDE)) {
+            System.err.println("Liquid Glass zaten çalışıyor. Kabuğu başlatmak için önce kapatın: liquid-glass-launcher --quit")
+            exitProcess(1)
+        }
+        val x11 = X11Bridge.open()
+        if (x11 == null) {
+            System.err.println("Masaüstü kabuğu bir X11 oturumu gerektirir (DISPLAY ayarlı değil veya libX11 yok).")
+            exitProcess(1)
+        }
+        runApp(instance, startHidden = true, focusSearch = false, x11 = x11)
+        return
+    }
     if (startHidden && command == null) {
         // Autostart while already running: nothing to do.
         if (instance.sendToRunning(Command.HIDE)) return
@@ -90,25 +110,47 @@ fun main(args: Array<String>) {
     }
     if (command == Command.QUIT || command == Command.HIDE) return
 
+    runApp(instance, startHidden = startHidden && command == null, focusSearch = command == Command.SEARCH, x11 = null)
+}
+
+private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: Boolean, x11: X11Bridge?) {
     val commands = MutableSharedFlow<Command>(extraBufferCapacity = 16)
     if (!instance.listen { commands.tryEmit(it) }) {
+        if (instance.isAlive()) {
+            // Another copy started at the same moment and owns the socket.
+            System.err.println("Liquid Glass zaten çalışıyor.")
+            exitProcess(1)
+        }
         System.err.println("Uyarı: tek kopya soketi açılamadı; --toggle komutları çalışmayacak.")
     }
     application {
-        LauncherApp(startHidden = startHidden && command == null, focusSearch = command == Command.SEARCH, commands = commands)
+        val scope = rememberCoroutineScope()
+        val vm = remember {
+            LauncherViewModel(scope = scope, store = JsonFileStore(configDir()), startVisible = !startHidden).also {
+                it.start()
+                if (focusSearch) it.show(focusSearch = true)
+            }
+        }
+        val resolver = remember { IconResolver(targetPx = 128) }
+        LauncherApp(vm = vm, resolver = resolver, shellMode = x11 != null, commands = commands)
+        if (x11 != null) {
+            val shellVm = remember { ShellViewModel(scope = scope, x11 = x11, launcher = vm).also { it.start() } }
+            DisposableEffect(Unit) {
+                val events = X11Events(
+                    onLauncherKey = { vm.toggle() },
+                    onWindowsChanged = shellVm::requestRefresh,
+                )
+                if (!events.start()) System.err.println("Uyarı: X olayları dinlenemiyor; Super tuşu çalışmayacak.")
+                onDispose { events.close() }
+            }
+            ShellApp(vm, shellVm, x11, resolver)
+        }
     }
+    exitProcess(0)
 }
 
 @Composable
-private fun ApplicationScope.LauncherApp(startHidden: Boolean, focusSearch: Boolean, commands: SharedFlow<Command>) {
-    val scope = rememberCoroutineScope()
-    val vm = remember {
-        LauncherViewModel(scope = scope, store = JsonFileStore(configDir()), startVisible = !startHidden).also {
-            it.start()
-            if (focusSearch) it.show(focusSearch = true)
-        }
-    }
-    val resolver = remember { IconResolver(targetPx = 128) }
+private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconResolver, shellMode: Boolean, commands: SharedFlow<Command>) {
     val state by vm.state.collectAsState()
     val searchFocus = remember { FocusRequester() }
     var searchFocused by remember { mutableStateOf(false) }
@@ -214,6 +256,7 @@ private fun ApplicationScope.LauncherApp(startHidden: Boolean, focusSearch: Bool
                             hasBattery = state.battery != null,
                             actions = settingsActions,
                             toggleCommand = toggleCommand,
+                            shellMode = shellMode,
                         )
                     },
                 )

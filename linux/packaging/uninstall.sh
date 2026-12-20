@@ -5,4 +5,7 @@ data="${XDG_DATA_HOME:-$HOME/.local/share}"
 rm -rf "$data/liquid-glass-launcher"
 rm -f "$data/applications/liquid-glass-launcher.desktop" "$data/icons/hicolor/512x512/apps/liquid-glass-launcher.png"
 rm -f "$HOME/.local/bin/liquid-glass-launcher" "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/liquid-glass-launcher.desktop"
+if grep -qs "$data/liquid-glass-launcher/liquid-glass-session" /usr/share/xsessions/liquid-glass.desktop; then
+    sudo rm -f /usr/share/xsessions/liquid-glass.desktop || echo "Oturum kaydını silmek için: sudo rm /usr/share/xsessions/liquid-glass.desktop"
+fi
 echo "Kaldırıldı. Ayarlar ${XDG_CONFIG_HOME:-$HOME/.config}/liquid-glass-launcher içinde duruyor."

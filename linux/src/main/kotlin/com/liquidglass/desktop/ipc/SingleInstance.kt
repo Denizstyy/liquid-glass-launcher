@@ -41,12 +41,27 @@ class SingleInstance(private val socketFile: File = defaultSocketFile()) {
         }
     }
 
+    /** True when a process accepts connections on the socket. */
+    fun isAlive(): Boolean {
+        if (!socketFile.exists()) return false
+        return try {
+            SocketChannel.open(StandardProtocolFamily.UNIX).use { it.connect(UnixDomainSocketAddress.of(socketFile.toPath())) }
+            true
+        } catch (e: IOException) {
+            false
+        }
+    }
+
     /** Becomes the primary instance; [onCommand] runs on a daemon thread. False if binding failed. */
     fun listen(onCommand: (Command) -> Unit): Boolean {
         return try {
             socketFile.parentFile?.mkdirs()
-            // A stale socket from a crashed run would make bind fail.
-            if (socketFile.exists()) socketFile.delete()
+            // A stale socket from a crashed run would make bind fail; a live one belongs to
+            // another instance and must not be taken over.
+            if (socketFile.exists()) {
+                if (isAlive()) return false
+                socketFile.delete()
+            }
             val channel = ServerSocketChannel.open(StandardProtocolFamily.UNIX)
             channel.bind(UnixDomainSocketAddress.of(socketFile.toPath()))
             socketFile.setReadable(false, false)

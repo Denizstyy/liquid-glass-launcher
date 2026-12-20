@@ -10,7 +10,7 @@ plugins {
 val composeVersion = "1.13.0"
 
 group = "com.liquidglass"
-version = "1.0.0"
+version = "1.1.0"
 
 kotlin {
     jvmToolchain(21)
@@ -22,6 +22,8 @@ dependencies {
     implementation("org.jetbrains.compose.material3:material3:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    implementation("net.java.dev.jna:jna:5.19.1")
+    implementation("net.java.dev.jna:jna-platform:5.19.1")
 
     testImplementation(kotlin("test"))
     testImplementation("junit:junit:4.13.2")
@@ -89,7 +91,7 @@ val portableTar = tasks.register<Tar>("portableTar") {
             eachFile { if (file.canExecute()) permissions { unix("rwxr-xr-x") } }
         }
         from("packaging") {
-            include("install.sh", "uninstall.sh", "liquid-glass-launcher.desktop", "liquid-glass-launcher.png")
+            include("install.sh", "uninstall.sh", "liquid-glass-session", "liquid-glass.xsession.desktop", "liquid-glass-launcher.desktop", "liquid-glass-launcher.png")
             filePermissions { unix("rwxr-xr-x") }
         }
         from(rootProject.file("../LICENSE"))

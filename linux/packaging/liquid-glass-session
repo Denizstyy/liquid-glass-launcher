@@ -1,0 +1,90 @@
+#!/bin/sh
+# "Liquid Glass" X11 desktop session: a window manager plus the Liquid Glass shell
+# (panel, task bar, desktop, launcher). Started by the display manager from
+# /usr/share/xsessions/liquid-glass.desktop; the session ends when the shell exits.
+
+# A session D-Bus is needed by many apps; start one when the display manager did not.
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -z "${LG_SESSION_DBUS:-}" ] && command -v dbus-run-session >/dev/null 2>&1; then
+    LG_SESSION_DBUS=1 exec dbus-run-session -- "$0" "$@"
+fi
+
+export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-LiquidGlass}"
+export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-liquid-glass}"
+export DESKTOP_SESSION="${DESKTOP_SESSION:-liquid-glass}"
+export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-x11}"
+
+here="$(cd "$(dirname "$0")" && pwd)"
+app=""
+for candidate in "$here/liquid-glass-launcher" "$here/app/bin/liquid-glass-launcher" /opt/liquid-glass-launcher/bin/liquid-glass-launcher; do
+    if [ -x "$candidate" ] && [ ! -d "$candidate" ]; then app="$candidate"; break; fi
+done
+[ -n "$app" ] || app="$(command -v liquid-glass-launcher || true)"
+if [ -z "$app" ]; then
+    echo "liquid-glass-session: liquid-glass-launcher bulunamadı" >&2
+    exit 1
+fi
+
+# A launcher left running from another desktop session would keep the shell from starting.
+"$app" --quit >/dev/null 2>&1 || true
+
+# Window manager: LIQUID_GLASS_WM wins, otherwise the first one installed. Compositing
+# window managers give the popups rounded, translucent corners.
+wm_pid=""
+start_wm() {
+    "$@" >/dev/null 2>&1 &
+    wm_pid=$!
+}
+if [ -n "${LIQUID_GLASS_WM:-}" ]; then
+    # shellcheck disable=SC2086
+    start_wm $LIQUID_GLASS_WM
+elif command -v kwin_x11 >/dev/null 2>&1; then
+    start_wm kwin_x11 --replace
+elif command -v xfwm4 >/dev/null 2>&1; then
+    start_wm xfwm4 --replace --compositor=on
+elif command -v marco >/dev/null 2>&1; then
+    start_wm marco --replace --composite
+elif command -v openbox >/dev/null 2>&1; then
+    start_wm openbox --sm-disable
+elif command -v metacity >/dev/null 2>&1; then
+    start_wm metacity --replace
+else
+    echo "liquid-glass-session: pencere yöneticisi yok; openbox kurmanız önerilir" >&2
+fi
+
+# Optional helpers, when installed: password prompts for system actions and notifications.
+for agent in \
+    /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 \
+    /usr/libexec/polkit-gnome-authentication-agent-1 \
+    /usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1 \
+    /usr/libexec/polkit-kde-authentication-agent-1 \
+    /usr/bin/lxpolkit; do
+    if [ -x "$agent" ]; then "$agent" >/dev/null 2>&1 & break; fi
+done
+for notifier in dunst /usr/lib/x86_64-linux-gnu/xfce4/notifyd/xfce4-notifyd /usr/lib/xfce4/notifyd/xfce4-notifyd mate-notification-daemon; do
+    if command -v "$notifier" >/dev/null 2>&1; then "$notifier" >/dev/null 2>&1 & break; fi
+done
+
+# Give the window manager a moment to claim the screen.
+sleep 1
+
+# Run the shell; restart it after a crash (non-zero exit), at most 3 times a minute.
+# A clean exit (Oturumu kapat) ends the session.
+crashes=0
+window_start=$(date +%s)
+while :; do
+    "$app" --shell
+    status=$?
+    [ "$status" -eq 0 ] && break
+    now=$(date +%s)
+    if [ $((now - window_start)) -gt 60 ]; then crashes=0; window_start=$now; fi
+    crashes=$((crashes + 1))
+    if [ "$crashes" -ge 3 ]; then
+        echo "liquid-glass-session: kabuk art arda çöktü (çıkış kodu $status)" >&2
+        break
+    fi
+    sleep 1
+done
+
+[ -n "$wm_pid" ] && kill "$wm_pid" 2>/dev/null
+pkill -P $$ 2>/dev/null
+exit 0

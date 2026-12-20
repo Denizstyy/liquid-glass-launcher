@@ -81,12 +81,22 @@ class SystemTest {
         val socket = File(tmp(), "test.sock")
         val first = SingleInstance(socket)
         val received = CountDownLatch(1)
-        var got: Command? = null
-        assertTrue(first.listen { got = it; received.countDown() })
+        val got = java.util.concurrent.atomic.AtomicReference<Command?>()
+        assertTrue(first.listen { got.set(it); received.countDown() })
         assertTrue(SingleInstance(socket).sendToRunning(Command.TOGGLE))
         assertTrue(received.await(5, TimeUnit.SECONDS))
-        assertEquals(Command.TOGGLE, got)
+        assertEquals(Command.TOGGLE, got.get())
+        // A second instance must not take over a live socket.
+        assertFalse(SingleInstance(socket).listen { })
+        got.set(null)
+        assertTrue(SingleInstance(socket).sendToRunning(Command.SHOW))
+        assertTrue(waitFor { got.get() == Command.SHOW })
         first.close()
+        // A stale socket file left by a crash is replaced.
+        socket.createNewFile()
+        val third = SingleInstance(socket)
+        assertTrue(third.listen { })
+        third.close()
         assertFalse(SingleInstance(socket).sendToRunning(Command.SHOW))
     }
 
@@ -113,5 +123,14 @@ class SystemTest {
         assertEquals(57, status.percent)
         assertFalse(status.charging)
         assertNull(BatteryReader(tmp()).read())
+    }
+
+    private fun waitFor(condition: () -> Boolean): Boolean {
+        val end = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < end) {
+            if (condition()) return true
+            Thread.sleep(20)
+        }
+        return false
     }
 }

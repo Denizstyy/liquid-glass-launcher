@@ -56,7 +56,14 @@ interface SettingsActions {
 }
 
 @Composable
-fun SettingsPanel(settings: LauncherSettings, autostart: Boolean, hasBattery: Boolean, actions: SettingsActions, toggleCommand: String) {
+fun SettingsPanel(
+    settings: LauncherSettings,
+    autostart: Boolean,
+    hasBattery: Boolean,
+    actions: SettingsActions,
+    toggleCommand: String,
+    shellMode: Boolean = false,
+) {
     val palette = LocalPalette.current
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f))
@@ -105,24 +112,35 @@ fun SettingsPanel(settings: LauncherSettings, autostart: Boolean, hasBattery: Bo
                         SwitchRow("Sık kullanılanlar", "En çok açtığınız uygulamalar", settings.showSuggestions) { v -> actions.update { it.copy(showSuggestions = v) } }
                         SwitchRow("Uygulama açılınca gizle", null, settings.hideOnLaunch) { v -> actions.update { it.copy(hideOnLaunch = v) } }
                         SwitchRow("Başka pencereye geçince gizle", null, settings.hideOnFocusLoss) { v -> actions.update { it.copy(hideOnFocusLoss = v) } }
-                        SwitchRow("Oturum açılınca başlat", "Arka planda hazır bekler, kısayolla anında açılır", autostart, actions::setAutostart)
+                        if (!shellMode) {
+                            SwitchRow("Oturum açılınca başlat", "Arka planda hazır bekler, kısayolla anında açılır", autostart, actions::setAutostart)
+                        }
                     }
                     Section("Klavye Kısayolu") {
-                        Text(
-                            "Sistem Ayarları › Klavye › Özel Kısayollar bölümüne aşağıdaki komutu ekleyin (örneğin Super+Boşluk):",
-                            color = palette.secondary,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(8.dp),
-                        )
-                        SelectionContainer {
+                        if (shellMode) {
                             Text(
-                                "$toggleCommand --toggle",
-                                color = palette.content,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 14.sp,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    .clip(RoundedCornerShape(10.dp)).background(palette.content.copy(alpha = 0.08f)).padding(10.dp),
+                                "Liquid Glass oturumunda Super (Windows) tuşuna bir kez basmak veya Alt+F1 başlatıcıyı açar.",
+                                color = palette.secondary,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(8.dp),
                             )
+                        } else {
+                            Text(
+                                "Sistem Ayarları › Klavye › Özel Kısayollar bölümüne aşağıdaki komutu ekleyin (örneğin Super+Boşluk):",
+                                color = palette.secondary,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(8.dp),
+                            )
+                            SelectionContainer {
+                                Text(
+                                    "$toggleCommand --toggle",
+                                    color = palette.content,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .clip(RoundedCornerShape(10.dp)).background(palette.content.copy(alpha = 0.08f)).padding(10.dp),
+                                )
+                            }
                         }
                         Text(
                             "Esc: kapat · Yazmaya başlayın: ara · ↑↓ ve Enter: sonuç aç · ←→ / tekerlek: sayfa · Ctrl+,: ayarlar",
@@ -134,7 +152,7 @@ fun SettingsPanel(settings: LauncherSettings, autostart: Boolean, hasBattery: Bo
                     Section("Diğer") {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(8.dp)) {
                             PillButton("Uygulamaları yeniden tara", actions::rescan)
-                            PillButton("Başlatıcıyı kapat", actions::quit, destructive = true)
+                            if (!shellMode) PillButton("Başlatıcıyı kapat", actions::quit, destructive = true)
                         }
                     }
                     Spacer(Modifier.height(16.dp))

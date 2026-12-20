@@ -51,6 +51,7 @@ object DesktopEntryParser {
             terminal = values["Terminal"].isTrue(),
             workingDirectory = values["Path"]?.let(::unescape)?.trim()?.ifEmpty { null },
             filePath = filePath,
+            startupWmClass = values["StartupWMClass"]?.let(::unescape)?.trim()?.ifEmpty { null },
         )
     }
 
