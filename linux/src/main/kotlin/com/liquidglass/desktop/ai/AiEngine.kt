@@ -1,0 +1,351 @@
+package com.liquidglass.desktop.ai
+
+import com.anthropic.client.AnthropicClient
+import com.anthropic.client.okhttp.AnthropicOkHttpClient
+import com.anthropic.core.JsonValue
+import com.anthropic.errors.AnthropicIoException
+import com.anthropic.errors.AnthropicServiceException
+import com.anthropic.errors.BadRequestException
+import com.anthropic.errors.InternalServerException
+import com.anthropic.errors.NoCredentialsException
+import com.anthropic.errors.OverloadedException
+import com.anthropic.errors.PermissionDeniedException
+import com.anthropic.errors.RateLimitException
+import com.anthropic.errors.UnauthorizedException
+import com.anthropic.helpers.BetaMessageAccumulator
+import com.anthropic.models.beta.AnthropicBeta
+import com.anthropic.models.beta.messages.BetaCacheControlEphemeral
+import com.anthropic.models.beta.messages.BetaContentBlock
+import com.anthropic.models.beta.messages.BetaContentBlockParam
+import com.anthropic.models.beta.messages.BetaMessage
+import com.anthropic.models.beta.messages.BetaMessageParam
+import com.anthropic.models.beta.messages.BetaOutputConfig
+import com.anthropic.models.beta.messages.BetaStopReason
+import com.anthropic.models.beta.messages.BetaTextBlockParam
+import com.anthropic.models.beta.messages.BetaTool
+import com.anthropic.models.beta.messages.BetaToolResultBlockParam
+import com.anthropic.models.beta.messages.MessageCreateParams
+
+/** An installed application the assistant may open. */
+data class AiApp(val id: String, val name: String, val description: String?)
+
+/** What one user turn produced. */
+sealed interface AiReply {
+    /** [text] is everything the assistant said this turn; [opened] the names of apps it launched. */
+    data class Answer(val text: String, val opened: List<String>, val truncated: Boolean) : AiReply
+    data class Failure(val message: String, val keyProblem: Boolean = false) : AiReply
+    data object Cancelled : AiReply
+}
+
+/**
+ * Claude-backed assistant shared by the Linux and Android launchers.
+ *
+ * One instance holds one conversation. [send] is blocking (streams over HTTP) and must run off the
+ * UI thread; it is not reentrant, callers serialize turns. Messages go back to the API exactly as
+ * they came out (thinking and fallback blocks included) so the conversation stays valid.
+ */
+class AiEngine(
+    private val platform: String,
+    private val clientFactory: (apiKey: String?) -> AnthropicClient = ::defaultClient,
+) {
+    private val history = ArrayList<BetaMessageParam>()
+    private var client: AnthropicClient? = null
+    private var clientKey: String? = null
+
+    val isEmpty: Boolean get() = history.isEmpty()
+
+    /** Starts a new conversation. */
+    @Synchronized
+    fun reset() {
+        history.clear()
+    }
+
+    /** Drops the HTTP client, e.g. after the key changed. */
+    @Synchronized
+    fun close() {
+        client?.close()
+        client = null
+        clientKey = null
+    }
+
+    /**
+     * Runs one user turn. [onText] receives the full assistant text of this turn so far, each time
+     * it grows. [openApp] launches an app by id and returns its display name, or null when the
+     * id is unknown or the launch failed. [isActive] is polled while streaming; returning false
+     * stops the turn and leaves the conversation as it was before it.
+     */
+    @Synchronized
+    fun send(
+        apiKey: String?,
+        userText: String,
+        apps: List<AiApp>,
+        onText: (String) -> Unit,
+        openApp: (String) -> String?,
+        isActive: () -> Boolean,
+    ): AiReply {
+        val text = userText.trim().take(MAX_USER_CHARS)
+        if (text.isEmpty()) return AiReply.Cancelled
+        val checkpoint = history.size
+        history += BetaMessageParam.ofUser(text)
+
+        val c = try {
+            clientFor(apiKey)
+        } catch (e: NoCredentialsException) {
+            rollback(checkpoint)
+            return AiReply.Failure(NO_KEY_MESSAGE, keyProblem = true)
+        }
+
+        val system = systemBlocks(apps)
+        val shown = StringBuilder()
+        val opened = ArrayList<String>()
+        try {
+            repeat(MAX_ROUNDS) {
+                if (!isActive()) {
+                    rollback(checkpoint)
+                    return AiReply.Cancelled
+                }
+                val params = MessageCreateParams.builder()
+                    .model(MODEL)
+                    .maxTokens(MAX_TOKENS)
+                    .outputConfig(BetaOutputConfig.builder().effort(BetaOutputConfig.Effort.LOW).build())
+                    .systemOfBetaTextBlockParams(system)
+                    .addTool(OPEN_APP_TOOL)
+                    .messages(history.toList())
+                    // Refusals are retried server-side on the model Anthropic recommends for them.
+                    .fallbacksDefault()
+                    .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
+                    .build()
+
+                val prefix = shown.toString()
+                val streamed = StringBuilder()
+                val accumulator = BetaMessageAccumulator.create()
+                c.beta().messages().createStreaming(params).use { stream ->
+                    val events = stream.stream().iterator()
+                    while (events.hasNext()) {
+                        if (!isActive()) {
+                            rollback(checkpoint)
+                            return AiReply.Cancelled
+                        }
+                        val event = events.next()
+                        accumulator.accumulate(event)
+                        event.contentBlockDelta().flatMap { it.delta().text() }.ifPresent { delta ->
+                            streamed.append(delta.text())
+                            onText(joinParagraphs(prefix, streamed.toString()))
+                        }
+                    }
+                }
+                val message = accumulator.message()
+                val stop = message.stopReason().orElse(null)
+
+                if (stop == BetaStopReason.REFUSAL) {
+                    // The whole fallback chain declined; partial output is discarded.
+                    rollback(checkpoint)
+                    return AiReply.Failure("Bu isteğe yanıt veremiyorum. Farklı bir şekilde sormayı deneyin.")
+                }
+
+                history += echoable(message)
+                val turnText = finalText(message)
+                if (turnText.isNotBlank()) {
+                    shown.setLength(0)
+                    shown.append(joinParagraphs(prefix, turnText))
+                    onText(shown.toString())
+                }
+
+                when (stop) {
+                    BetaStopReason.TOOL_USE -> {
+                        val results = runTools(message, apps, openApp, opened)
+                        history += BetaMessageParam.ofUserOfContentBlockParams(results)
+                    }
+                    BetaStopReason.PAUSE_TURN -> Unit // Server paused a long turn; sending it back resumes it.
+                    BetaStopReason.MAX_TOKENS -> return AiReply.Answer(shown.toString(), opened, truncated = true)
+                    else -> return AiReply.Answer(shown.toString(), opened, truncated = false)
+                }
+            }
+            return AiReply.Answer(shown.toString(), opened, truncated = true)
+        } catch (e: UnauthorizedException) {
+            rollback(checkpoint)
+            return AiReply.Failure("API anahtarı geçersiz. Ayarlardan yeni bir anahtar girin.", keyProblem = true)
+        } catch (e: PermissionDeniedException) {
+            rollback(checkpoint)
+            return AiReply.Failure("Bu API anahtarının Claude'u kullanma izni yok.", keyProblem = true)
+        } catch (e: RateLimitException) {
+            rollback(checkpoint)
+            return AiReply.Failure("Çok fazla istek gönderildi. Biraz bekleyip tekrar deneyin.")
+        } catch (e: OverloadedException) {
+            rollback(checkpoint)
+            return AiReply.Failure("Claude şu an çok yoğun. Birkaç saniye sonra tekrar deneyin.")
+        } catch (e: InternalServerException) {
+            rollback(checkpoint)
+            return AiReply.Failure("Claude sunucusunda bir hata oluştu. Tekrar deneyin.")
+        } catch (e: BadRequestException) {
+            // Most likely a conversation the API no longer accepts; start over rather than loop.
+            history.clear()
+            return AiReply.Failure("İstek reddedildi, sohbet sıfırlandı. Lütfen tekrar sorun.")
+        } catch (e: AnthropicServiceException) {
+            rollback(checkpoint)
+            return AiReply.Failure("Claude hata döndürdü (${e.statusCode()}). Tekrar deneyin.")
+        } catch (e: NoCredentialsException) {
+            rollback(checkpoint)
+            return AiReply.Failure(NO_KEY_MESSAGE, keyProblem = true)
+        } catch (e: AnthropicIoException) {
+            rollback(checkpoint)
+            return if (isActive()) AiReply.Failure("Claude'a bağlanılamadı. İnternet bağlantınızı kontrol edin.") else AiReply.Cancelled
+        }
+    }
+
+    private fun rollback(size: Int) {
+        while (history.size > size) history.removeAt(history.size - 1)
+    }
+
+    private fun clientFor(apiKey: String?): AnthropicClient {
+        val key = apiKey?.trim()?.takeIf { it.isNotEmpty() }
+        client?.let { if (clientKey == key) return it }
+        client?.close()
+        return clientFactory(key).also {
+            client = it
+            clientKey = key
+        }
+    }
+
+    private fun systemBlocks(apps: List<AiApp>): List<BetaTextBlockParam> {
+        val catalog = apps.asSequence()
+            .take(MAX_APPS)
+            .joinToString("\n") { app ->
+                val desc = app.description?.replace('\n', ' ')?.take(80)
+                if (desc.isNullOrBlank()) "${app.id} | ${app.name}" else "${app.id} | ${app.name} | $desc"
+            }
+        val stable = """
+            Sen Liquid Glass Launcher'ın içindeki yardımcı asistansın; kullanıcı seni $platform üzerindeki başlatıcının arama alanından açar.
+            Kullanıcıyla onun dilinde, çoğunlukla Türkçe konuş. Yanıtların kısa ve doğrudan olsun: birkaç cümle, gerekirse kısa bir liste. Başlık ve tablo kullanma.
+            Kullanıcı bir uygulamayı açmak, bir iş için uygulama bulmak ya da "şunu aç" gibi bir şey istediğinde open_app aracıyla aşağıdaki listeden en uygun uygulamayı aç ve ne açtığını tek cümleyle söyle.
+            Listede uygun uygulama yoksa bunu söyle ve kurulabilecek bir uygulama öner; liste dışında bir kimlik uydurma.
+            Uygulama açmak dışında cihazda işlem yapamazsın (dosya, ayar, mesaj, alarm). Bunlar istendiğinde kullanıcıya nasıl yapacağını kısaca anlat.
+            Güncel bilgiye (hava durumu, haberler, kurlar) erişimin yok; böyle bir soruda bunu açıkça söyle.
+
+            Kurulu uygulamalar (kimlik | ad | açıklama):
+            $catalog
+        """.trimIndent()
+        val now = java.time.ZonedDateTime.now()
+        val volatile = "Şu anki tarih ve saat: " +
+            now.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy EEEE, HH:mm", java.util.Locale.forLanguageTag("tr")))
+        return listOf(
+            BetaTextBlockParam.builder().text(stable).cacheControl(BetaCacheControlEphemeral.builder().build()).build(),
+            BetaTextBlockParam.builder().text(volatile).build(),
+        )
+    }
+
+    private fun runTools(
+        message: BetaMessage,
+        apps: List<AiApp>,
+        openApp: (String) -> String?,
+        opened: MutableList<String>,
+    ): List<BetaContentBlockParam> {
+        val known = apps.associateBy { it.id }
+        return afterLastFallback(message.content()).mapNotNull { block -> block.toolUse().orElse(null) }.map { call ->
+            val result = if (call.name() != OPEN_APP) {
+                BetaToolResultBlockParam.builder().toolUseId(call.id()).content("Bilinmeyen araç: ${call.name()}").isError(true).build()
+            } else {
+                val id = readAppId(call._input())
+                when {
+                    id == null -> BetaToolResultBlockParam.builder().toolUseId(call.id())
+                        .content("app_id eksik ya da metin değil").isError(true).build()
+                    id !in known -> BetaToolResultBlockParam.builder().toolUseId(call.id())
+                        .content("'$id' kurulu uygulamalar listesinde yok. Listeden bir kimlik seç ya da kullanıcıya uygun uygulama olmadığını söyle.").isError(true).build()
+                    else -> {
+                        val name = openApp(id)
+                        if (name != null) {
+                            opened += name
+                            BetaToolResultBlockParam.builder().toolUseId(call.id()).content("$name açıldı.").build()
+                        } else {
+                            BetaToolResultBlockParam.builder().toolUseId(call.id())
+                                .content("${known.getValue(id).name} açılamadı.").isError(true).build()
+                        }
+                    }
+                }
+            }
+            BetaContentBlockParam.ofToolResult(result)
+        }
+    }
+
+    companion object {
+        const val MODEL = "claude-opus-5-5"
+        const val OPEN_APP = "open_app"
+        const val NO_KEY_MESSAGE = "Yapay zeka için bir Anthropic API anahtarı gerekiyor. Anahtarınızı asistan panelinden ya da ayarlardan girin."
+        private const val MAX_TOKENS = 16_000L
+        private const val MAX_ROUNDS = 6
+        private const val MAX_APPS = 600
+        private const val MAX_USER_CHARS = 4_000
+
+        private fun defaultClient(apiKey: String?): AnthropicClient =
+            if (apiKey != null) {
+                AnthropicOkHttpClient.builder().apiKey(apiKey).build()
+            } else {
+                // No key stored: fall back to ANTHROPIC_API_KEY or an `ant auth login` profile.
+                AnthropicOkHttpClient.fromEnv()
+            }
+
+        private val OPEN_APP_TOOL: BetaTool = BetaTool.builder()
+            .name(OPEN_APP)
+            .description(
+                "Kullanıcının cihazında kurulu bir uygulamayı açar. app_id, sistem isteminde verilen listedeki kimliklerden biri olmalı. " +
+                    "Yalnızca kullanıcı bir uygulamayı açmak istediğinde ya da isteği açıkça bir uygulama gerektirdiğinde kullan.",
+            )
+            .inputSchema(
+                BetaTool.InputSchema.builder()
+                    .properties(
+                        BetaTool.InputSchema.Properties.builder()
+                            .putAdditionalProperty(
+                                "app_id",
+                                JsonValue.from(mapOf("type" to "string", "description" to "Listeden uygulama kimliği")),
+                            )
+                            .build(),
+                    )
+                    .required(listOf("app_id"))
+                    .putAdditionalProperty("additionalProperties", JsonValue.from(false))
+                    .build(),
+            )
+            .strict(true)
+            .build()
+
+        /** Reads app_id from a tool input; null when the input is cut off, malformed or not a string. */
+        internal fun readAppId(input: JsonValue): String? {
+            @Suppress("UNCHECKED_CAST")
+            val map = try {
+                input.convert(Map::class.java) as? Map<String, Any?>
+            } catch (e: RuntimeException) {
+                null
+            }
+            return (map?.get("app_id") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        }
+
+        /** Blocks the model still stands behind: everything after the last fallback boundary. */
+        internal fun afterLastFallback(content: List<BetaContentBlock>): List<BetaContentBlock> {
+            val last = content.indexOfLast { it.isFallback() }
+            return if (last < 0) content else content.subList(last + 1, content.size)
+        }
+
+        /** Text of the final model's answer this round (text after the last fallback boundary). */
+        internal fun finalText(message: BetaMessage): String =
+            afterLastFallback(message.content()).mapNotNull { it.text().orElse(null)?.text() }.joinToString("").trim()
+
+        /**
+         * The assistant message as it must be sent back. After a mid-output fallback, thinking and
+         * tool-use blocks before the last fallback boundary are omitted; the boundary itself stays.
+         */
+        internal fun echoable(message: BetaMessage): BetaMessageParam {
+            val content = message.content()
+            val last = content.indexOfLast { it.isFallback() }
+            if (last < 0) return message.toParam()
+            val kept = content.filterIndexed { i, block ->
+                i >= last || !(block.isThinking() || block.isRedactedThinking() || block.isToolUse() || block.isServerToolUse())
+            }
+            return BetaMessageParam.ofAssistantOfContentBlockParams(kept.map { it.toParam() })
+        }
+
+        internal fun joinParagraphs(a: String, b: String): String = when {
+            a.isBlank() -> b.trimStart()
+            b.isBlank() -> a
+            else -> a.trimEnd() + "\n\n" + b.trimStart()
+        }
+    }
+}

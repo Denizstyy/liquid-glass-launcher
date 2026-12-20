@@ -126,6 +126,7 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
         MaterialTheme(colorScheme = if (launcher.settings.theme == ThemeMode.DARK) darkColorScheme() else lightColorScheme()) {
             CompositionLocalProvider(
                 LocalPalette provides palette,
+                com.liquidglass.desktop.ui.LocalMotion provides launcher.settings.motion,
                 LocalGlassIntensity provides launcher.settings.glassIntensity,
                 LocalWallpaper provides launcher.wallpaper,
                 LocalRootSize provides rootPx,
@@ -182,6 +183,12 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
     val panelBounds = Rectangle(screen.bounds.x, screen.bounds.y + screen.bounds.height - PANEL_HEIGHT, screen.bounds.width, PANEL_HEIGHT)
     val panelActions = remember(shellVm, launcherVm) {
         object : PanelActions {
+            override fun openAssistant() {
+                shellVm.closePopup()
+                launcherVm.show(focusSearch = false)
+                launcherVm.askAssistant(null)
+            }
+
             override fun toggleLauncher() {
                 shellVm.closePopup()
                 launcherVm.toggle()
@@ -237,7 +244,7 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
             }
         }
         Themed(Offset(0f, (screen.heightPx - PANEL_HEIGHT * screen.scale).toFloat())) {
-            ShellPanel(shell, launcher.visible, launcher.battery, panelActions)
+            ShellPanel(shell, launcher.visible, launcher.battery, panelActions, assistantEnabled = launcher.assistantAvailable)
         }
     }
 

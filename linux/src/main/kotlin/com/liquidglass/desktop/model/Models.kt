@@ -27,6 +27,10 @@ data class DesktopApp(
 @Serializable
 enum class ThemeMode(val displayName: String) { DARK("Koyu"), LIGHT("Açık") }
 
+/** How much the interface moves. REDUCED keeps only short fades. */
+@Serializable
+enum class MotionLevel(val displayName: String) { REDUCED("Az"), STANDARD("Normal"), RICH("Bol") }
+
 @Serializable
 enum class ViewMode(val displayName: String) { HOME("Uygulamalar"), LIBRARY("Kütüphane") }
 
@@ -48,6 +52,8 @@ data class LauncherSettings(
     val hideOnLaunch: Boolean = true,
     val hideOnFocusLoss: Boolean = true,
     val defaultView: ViewMode = ViewMode.HOME,
+    val motion: MotionLevel = MotionLevel.RICH,
+    val assistantEnabled: Boolean = true,
 ) {
     fun sanitized(): LauncherSettings = copy(
         iconSize = iconSize.coerceIn(MIN_ICON, MAX_ICON),

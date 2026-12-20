@@ -70,7 +70,7 @@ import com.liquidglass.desktop.x11.X11Events
 /** Set LIQUID_GLASS_DEBUG=1 to log focus and window events to stderr. */
 val DEBUG = System.getenv("LIQUID_GLASS_DEBUG") != null
 
-const val APP_VERSION = "1.2.0"
+const val APP_VERSION = "1.3.0"
 
 fun main(args: Array<String>) {
     if ("--version" in args) {
@@ -84,6 +84,7 @@ fun main(args: Array<String>) {
               (seçeneksiz)  Başlatıcıyı açar; zaten çalışıyorsa öne getirir
               --toggle      Açıksa gizler, kapalıysa açar (klavye kısayolu için)
               --search      Açar ve aramaya odaklanır
+              --assistant   Açar ve yapay zeka asistanını gösterir
               --hide        Gizler
               --hidden      Arka planda gizli başlar (oturum açılışı için)
               --shell       Masaüstü kabuğu olarak çalışır: panel, görev çubuğu, masaüstü
@@ -119,10 +120,10 @@ fun main(args: Array<String>) {
     }
     if (command == Command.QUIT || command == Command.HIDE) return
 
-    runApp(instance, startHidden = startHidden && command == null, focusSearch = command == Command.SEARCH, x11 = null)
+    runApp(instance, startHidden = startHidden && command == null, focusSearch = command == Command.SEARCH, x11 = null, openAssistant = command == Command.ASSISTANT)
 }
 
-private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: Boolean, x11: X11Bridge?) {
+private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: Boolean, x11: X11Bridge?, openAssistant: Boolean = false) {
     val commands = MutableSharedFlow<Command>(extraBufferCapacity = 16)
     if (!instance.listen { commands.tryEmit(it) }) {
         if (instance.isAlive()) {
@@ -135,9 +136,10 @@ private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: 
     application {
         val scope = rememberCoroutineScope()
         val vm = remember {
-            LauncherViewModel(scope = scope, store = JsonFileStore(configDir()), startVisible = !startHidden).also {
+            LauncherViewModel(scope = scope, store = JsonFileStore(configDir()), startVisible = !startHidden, aiKeyStore = com.liquidglass.desktop.ai.AiKeyStore(configDir())).also {
                 it.start()
                 if (focusSearch) it.show(focusSearch = true)
+                if (openAssistant) it.askAssistant(null)
             }
         }
         val resolver = remember { IconResolver(targetPx = 128) }
@@ -184,6 +186,8 @@ private fun windowSource(x11: X11Bridge, onChange: () -> Unit): WindowSource {
 @Composable
 private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconResolver, shellMode: Boolean, commands: SharedFlow<Command>) {
     val state by vm.state.collectAsState()
+    val assistantVm = vm.assistant
+    val assistantState = assistantVm?.state?.collectAsState()?.value
     val searchFocus = remember { FocusRequester() }
     var searchFocused by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -197,6 +201,10 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
                 Command.TOGGLE -> vm.toggle()
                 Command.SHOW -> vm.show(focusSearch = true)
                 Command.SEARCH -> vm.show(focusSearch = true)
+                Command.ASSISTANT -> {
+                    vm.show(focusSearch = false)
+                    vm.askAssistant(null)
+                }
                 Command.HIDE -> vm.hide()
                 Command.QUIT -> exitApplication()
             }
@@ -303,6 +311,8 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
                     searchFocus = searchFocus,
                     onSearchFocusChanged = { searchFocused = it },
                     message = message,
+                    assistant = assistantState,
+                    assistantActions = assistantVm,
                     settingsContent = {
                         SettingsPanel(
                             settings = state.settings,
@@ -311,6 +321,7 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
                             actions = settingsActions,
                             toggleCommand = toggleCommand,
                             shellMode = shellMode,
+                            aiKeySource = assistantState?.keySource,
                         )
                     },
                 )
@@ -333,6 +344,16 @@ private fun handleKey(event: KeyEvent, vm: LauncherViewModel, searchFocus: Focus
             true
         }
         s.settingsOpen -> false
+        // The assistant panel has its own text field; let it receive every key.
+        vm.assistant?.state?.value?.open == true -> false
+        event.isCtrlPressed && event.key == Key.Spacebar -> {
+            vm.askAssistant(s.query.takeIf { it.isNotBlank() })
+            true
+        }
+        s.query.isNotEmpty() && s.assistantAvailable && event.key == Key.Tab -> {
+            vm.askAssistant(s.query)
+            true
+        }
         s.query.isNotEmpty() && event.key == Key.DirectionDown -> {
             vm.moveSelection(1)
             true
@@ -385,6 +406,7 @@ private class ViewModelActions(private val vm: LauncherViewModel) : LauncherActi
     override fun mediaPlayPause() = vm.mediaPlayPause()
     override fun mediaNext() = vm.mediaNext()
     override fun mediaPrevious() = vm.mediaPrevious()
+    override fun askAssistant(question: String?) = vm.askAssistant(question)
 }
 
 private class ViewModelSettingsActions(private val vm: LauncherViewModel) : SettingsActions {
@@ -395,4 +417,9 @@ private class ViewModelSettingsActions(private val vm: LauncherViewModel) : Sett
     override fun setAutostart(enabled: Boolean) = vm.setAutostart(enabled)
     override fun rescan() = vm.reloadApps()
     override fun quit() = vm.requestQuit()
+    override fun openAssistantKey() {
+        vm.openSettings(false)
+        vm.askAssistant(null)
+        vm.assistant?.showKeyForm(true)
+    }
 }

@@ -1,6 +1,8 @@
 package com.liquidglass.desktop.state
 
 import androidx.compose.runtime.Immutable
+import com.liquidglass.desktop.ai.AiApp
+import com.liquidglass.desktop.ai.AiKeyStore
 import com.liquidglass.desktop.data.JsonFileStore
 import com.liquidglass.desktop.data.UsageData
 import com.liquidglass.desktop.desktop.AppLauncher
@@ -57,6 +59,7 @@ data class LauncherUiState(
     val wallpaper: WallpaperImages? = null,
     val autostart: Boolean = false,
     val focusSearchTick: Int = 0,
+    val assistantAvailable: Boolean = false,
 ) {
     val pageSize: Int get() = settings.columns * settings.rows
     val pageCount: Int get() = if (apps.isEmpty()) 1 else (apps.size + pageSize - 1) / pageSize
@@ -84,6 +87,7 @@ class LauncherViewModel(
     private val autostart: Autostart = Autostart(),
     private val io: CoroutineDispatcher = Dispatchers.IO,
     startVisible: Boolean = true,
+    aiKeyStore: AiKeyStore? = null,
 ) {
     private val _state = MutableStateFlow(LauncherUiState(visible = startVisible))
     val state: StateFlow<LauncherUiState> = _state.asStateFlow()
@@ -94,11 +98,23 @@ class LauncherViewModel(
     private var usage = UsageData()
     private var wallpaperJob: Job? = null
 
+    /** Claude chat; null when no key store was given (tests). */
+    val assistant: AssistantViewModel? = aiKeyStore?.let { keys ->
+        AssistantViewModel(
+            scope = scope,
+            keyStore = keys,
+            apps = { _state.value.apps.map { AiApp(it.id, it.name, it.comment ?: it.genericName) } },
+            openApp = ::launchForAssistant,
+            io = io,
+        )
+    }
+
     fun start() {
+        assistant?.start()
         scope.launch {
             val (settings, savedUsage, auto) = withContext(io) { Triple(store.loadSettings(), store.loadUsage(), autostart.isEnabled()) }
             usage = savedUsage
-            _state.update { it.copy(settings = settings, viewMode = settings.defaultView, autostart = auto) }
+            _state.update { it.copy(settings = settings, viewMode = settings.defaultView, autostart = auto, assistantAvailable = assistant != null && settings.assistantEnabled) }
             reloadApps()
             reloadWallpaper()
         }
@@ -165,18 +181,48 @@ class LauncherViewModel(
         scope.launch {
             val outcome = withContext(io) { launcher.launch(app) }
             when (outcome) {
-                AppLauncher.Outcome.Started -> {
-                    usage = usage.copy(
-                        launches = usage.launches + (app.id to ((usage.launches[app.id] ?: 0) + 1)),
-                        lastLaunch = usage.lastLaunch + (app.id to System.currentTimeMillis()),
-                    )
-                    withContext(io) { store.saveUsage(usage) }
-                    _state.update { recompute(it.copy(query = "", selectedIndex = 0)) }
-                    if (_state.value.settings.hideOnLaunch) hide()
-                }
+                AppLauncher.Outcome.Started -> onLaunched(app)
                 is AppLauncher.Outcome.Failed -> _events.send(LauncherEvent.Message("${app.name} açılamadı: ${outcome.reason}"))
             }
         }
+    }
+
+    private suspend fun onLaunched(app: DesktopApp) {
+        usage = usage.copy(
+            launches = usage.launches + (app.id to ((usage.launches[app.id] ?: 0) + 1)),
+            lastLaunch = usage.lastLaunch + (app.id to System.currentTimeMillis()),
+        )
+        val snapshot = usage
+        withContext(io) { store.saveUsage(snapshot) }
+        _state.update { recompute(it.copy(query = "", selectedIndex = 0)) }
+        if (_state.value.settings.hideOnLaunch) hide()
+    }
+
+    /** Called by the assistant on a worker thread; blocks while the app starts. */
+    private fun launchForAssistant(id: String): String? {
+        val app = _state.value.apps.firstOrNull { it.id == id } ?: return null
+        return when (launcher.launch(app)) {
+            AppLauncher.Outcome.Started -> {
+                scope.launch {
+                    // Let the answer finish rendering before the window goes away.
+                    delay(900)
+                    onLaunched(app)
+                }
+                app.name
+            }
+            is AppLauncher.Outcome.Failed -> null
+        }
+    }
+
+    /** Opens the assistant, sending [question] when given. */
+    fun askAssistant(question: String? = null) {
+        val a = assistant ?: return
+        if (!_state.value.settings.assistantEnabled) {
+            scope.launch { _events.send(LauncherEvent.Message("Asistan ayarlardan kapatılmış")) }
+            return
+        }
+        _state.update { it.copy(query = "", results = emptyList(), settingsOpen = false, openCategory = null) }
+        a.open(question)
     }
 
     // ---------------------------------------------------------------- search
@@ -192,9 +238,14 @@ class LauncherViewModel(
         }
     }
 
+    /** Enter in the search field: opens the selected app, or asks the assistant when nothing matched. */
     fun launchSelected() {
         val s = _state.value
-        s.results.getOrNull(s.selectedIndex)?.let(::launch)
+        val app = s.results.getOrNull(s.selectedIndex)
+        when {
+            app != null -> launch(app)
+            s.query.isNotBlank() && s.assistantAvailable -> askAssistant(s.query)
+        }
     }
 
     // ------------------------------------------------------------ navigation
@@ -215,6 +266,7 @@ class LauncherViewModel(
     fun onEscape() {
         val s = _state.value
         when {
+            assistant?.state?.value?.open == true -> assistant.close()
             s.settingsOpen -> _state.update { it.copy(settingsOpen = false) }
             s.openCategory != null -> _state.update { it.copy(openCategory = null) }
             s.query.isNotEmpty() -> onQueryChange("")
@@ -235,6 +287,7 @@ class LauncherViewModel(
     }
 
     fun hide() {
+        assistant?.close()
         _state.update { it.copy(visible = false, query = "", results = emptyList(), settingsOpen = false, openCategory = null) }
     }
 
@@ -282,7 +335,7 @@ class LauncherViewModel(
         val before = _state.value.settings
         val after = transform(before).sanitized()
         if (after == before) return
-        _state.update { recompute(it.copy(settings = after)) }
+        _state.update { recompute(it.copy(settings = after, assistantAvailable = assistant != null && after.assistantEnabled)) }
         scope.launch { withContext(io) { store.saveSettings(after) } }
         if (after.blurRadius != before.blurRadius || after.wallpaperPath != before.wallpaperPath || after.theme != before.theme) {
             reloadWallpaper()

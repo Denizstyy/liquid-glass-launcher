@@ -1,5 +1,6 @@
 package com.liquidglass.desktop.ui.shell
 
+import com.liquidglass.desktop.ui.staggeredEntrance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -111,7 +112,8 @@ fun DesktopView(
             DesktopIcon(
                 item = item,
                 selected = selected == item.file.path,
-                modifier = Modifier.offset(x = (16 + col * CELL_W).dp, y = (16 + row * CELL_H).dp),
+                modifier = Modifier.offset(x = (16 + col * CELL_W).dp, y = (16 + row * CELL_H).dp)
+                    .staggeredEntrance(index, key = item.file.path, stepMs = 50),
                 onSelect = { selected = item.file.path },
                 onOpen = { onOpen(item) },
             )

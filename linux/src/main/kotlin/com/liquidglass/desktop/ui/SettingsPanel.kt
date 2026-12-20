@@ -40,7 +40,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.liquidglass.desktop.ai.AiKeySource
 import com.liquidglass.desktop.model.LauncherSettings
+import com.liquidglass.desktop.model.MotionLevel
 import com.liquidglass.desktop.model.ThemeMode
 import com.liquidglass.desktop.model.ViewMode
 import kotlin.math.roundToInt
@@ -53,6 +55,7 @@ interface SettingsActions {
     fun setAutostart(enabled: Boolean)
     fun rescan()
     fun quit()
+    fun openAssistantKey()
 }
 
 @Composable
@@ -63,6 +66,7 @@ fun SettingsPanel(
     actions: SettingsActions,
     toggleCommand: String,
     shellMode: Boolean = false,
+    aiKeySource: AiKeySource? = null,
 ) {
     val palette = LocalPalette.current
     Box(
@@ -93,6 +97,39 @@ fun SettingsPanel(
                         }
                         Stepper("Sütun", settings.columns, 4..10) { v -> actions.update { it.copy(columns = v) } }
                         Stepper("Satır", settings.rows, 2..7) { v -> actions.update { it.copy(rows = v) } }
+                    }
+                    Section("Hareket") {
+                        Segmented("Animasyonlar", MotionLevel.entries.map { it.displayName }, settings.motion.ordinal) { i -> actions.update { it.copy(motion = MotionLevel.entries[i]) } }
+                        Text(
+                            "Bol: yaylanan, katmanlı animasyonlar. Az: yalnızca kısa geçişler (hareket hassasiyeti için).",
+                            color = palette.secondary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                    if (aiKeySource != null) {
+                        Section("Yapay Zeka Asistanı") {
+                            SwitchRow("Asistanı göster", "Arama sonuçlarında ve sağ üstte Claude asistanı", settings.assistantEnabled) { v -> actions.update { it.copy(assistantEnabled = v) } }
+                            Text(
+                                when (aiKeySource) {
+                                    AiKeySource.STORED -> "API anahtarı kayıtlı."
+                                    AiKeySource.ENVIRONMENT -> "ANTHROPIC_API_KEY ya da `ant auth login` oturumu kullanılıyor."
+                                    AiKeySource.NONE -> "Henüz API anahtarı girilmedi."
+                                },
+                                color = palette.secondary,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(8.dp)) {
+                                PillButton(if (aiKeySource == AiKeySource.NONE) "API anahtarı gir…" else "Anahtarı değiştir…", actions::openAssistantKey)
+                            }
+                            Text(
+                                "Asistan sorularınızı ve kurulu uygulama listenizi yanıt için Anthropic'e gönderir. Arama alanında Tab ya da Ctrl+Boşluk asistanı açar.",
+                                color = palette.secondary,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
                     }
                     Section("Duvar Kağıdı") {
                         Text(
@@ -143,7 +180,7 @@ fun SettingsPanel(
                             }
                         }
                         Text(
-                            "Esc: kapat · Yazmaya başlayın: ara · ↑↓ ve Enter: sonuç aç · ←→ / tekerlek: sayfa · Ctrl+,: ayarlar",
+                            "Esc: kapat · Yazmaya başlayın: ara · ↑↓ ve Enter: sonuç aç · Tab / Ctrl+Boşluk: asistan · ←→ / tekerlek: sayfa · Ctrl+,: ayarlar",
                             color = palette.secondary,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(8.dp),

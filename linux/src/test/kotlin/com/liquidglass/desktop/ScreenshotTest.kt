@@ -15,6 +15,10 @@ import com.liquidglass.desktop.model.MediaInfo
 import com.liquidglass.desktop.model.ThemeMode
 import com.liquidglass.desktop.model.ViewMode
 import com.liquidglass.desktop.state.LauncherUiState
+import com.liquidglass.desktop.state.AssistantUiState
+import com.liquidglass.desktop.state.AssistantActions
+import com.liquidglass.desktop.state.ChatMessage
+import com.liquidglass.desktop.ai.AiKeySource
 import com.liquidglass.desktop.state.Search
 import com.liquidglass.desktop.system.WallpaperProcessor
 import com.liquidglass.desktop.ui.LauncherActions
@@ -134,6 +138,7 @@ class ScreenshotTest {
         override fun mediaPlayPause() = Unit
         override fun mediaNext() = Unit
         override fun mediaPrevious() = Unit
+        override fun askAssistant(question: String?) = Unit
     }
 
     private val noSettings = object : SettingsActions {
@@ -144,6 +149,7 @@ class ScreenshotTest {
         override fun setAutostart(enabled: Boolean) = Unit
         override fun rescan() = Unit
         override fun quit() = Unit
+        override fun openAssistantKey() = Unit
     }
 
     private fun baseState(theme: ThemeMode, blur: Int = 48): LauncherUiState {
@@ -161,7 +167,17 @@ class ScreenshotTest {
         )
     }
 
-    private fun render(name: String, state: LauncherUiState) {
+    private val noAssistant = object : AssistantActions {
+        override fun ask(text: String) = Unit
+        override fun stop() = Unit
+        override fun newChat() = Unit
+        override fun close() = Unit
+        override fun showKeyForm(show: Boolean) = Unit
+        override fun saveKey(key: String) = Unit
+        override fun removeKey() = Unit
+    }
+
+    private fun render(name: String, state: LauncherUiState, assistant: AssistantUiState? = null) {
         val resolver = IconResolver(targetPx = 128, env = emptyMap(), home = iconDir.path, themeOverride = "hicolor")
         // One thread owns the scene: composition, effects and rendering never run concurrently.
         val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -176,6 +192,8 @@ class ScreenshotTest {
                         onSearchFocusChanged = {},
                         message = null,
                         settingsContent = { SettingsPanel(state.settings, autostart = true, hasBattery = true, actions = noSettings, toggleCommand = "liquid-glass-launcher") },
+                        assistant = assistant,
+                        assistantActions = noAssistant,
                     )
                 }
             }
@@ -205,4 +223,22 @@ class ScreenshotTest {
     }
 
     @Test fun settings() = render("linux-settings", baseState(ThemeMode.DARK).copy(settingsOpen = true))
+
+    @Test fun assistantChat() = render(
+        "linux-assistant", baseState(ThemeMode.DARK),
+        AssistantUiState(
+            open = true, busy = true, keySource = AiKeySource.STORED,
+            messages = listOf(
+                ChatMessage(1, fromUser = true, text = "Fotoğraf düzenlemek için hangi uygulamam var? Aç onu."),
+                ChatMessage(2, fromUser = false, text = "GIMP yüklü; katmanlar ve rötuş için ideal. Senin için açtım.", opened = listOf("GIMP")),
+                ChatMessage(3, fromUser = true, text = "Peki not almak için?"),
+                ChatMessage(4, fromUser = false, text = "Metin Düzenleyici hızlı notlar için", streaming = true),
+            ),
+        ),
+    )
+
+    @Test fun assistantKeyForm() = render(
+        "linux-assistant-key", baseState(ThemeMode.LIGHT),
+        AssistantUiState(open = true, keySource = AiKeySource.NONE, keyFormOpen = true),
+    )
 }

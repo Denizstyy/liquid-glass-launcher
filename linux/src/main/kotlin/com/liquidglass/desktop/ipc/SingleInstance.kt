@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets
 
 /** Commands another invocation can send to the running launcher. */
 enum class Command(val flag: String) {
-    TOGGLE("--toggle"), SHOW("--show"), HIDE("--hide"), SEARCH("--search"), QUIT("--quit");
+    TOGGLE("--toggle"), SHOW("--show"), HIDE("--hide"), SEARCH("--search"), ASSISTANT("--assistant"), QUIT("--quit");
 
     companion object {
         fun fromArgs(args: Array<String>): Command? = entries.firstOrNull { c -> args.any { it == c.flag } }

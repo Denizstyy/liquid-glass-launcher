@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 enum class Glyph {
     Search, Settings, Play, Pause, Next, Previous, Close, Bolt, Grid, Library, Refresh,
     Volume, Mute, Wifi, Ethernet, Offline, Power, Lock, Logout, Moon, Sun, Pin, Plus, Folder, Terminal, Minimize,
+    Sparkle, Send, Stop, Key,
 }
 
 /** Small vector glyphs drawn with paths, so the app needs no icon font or resources. */
@@ -172,6 +173,29 @@ fun GlyphIcon(glyph: Glyph, color: Color, modifier: Modifier = Modifier, size: D
             Glyph.Refresh -> {
                 drawArc(color, 30f, 280f, false, topLeft = Offset(w * 0.18f, h * 0.18f), size = Size(w * 0.64f, h * 0.64f), style = stroke)
                 drawPath(Path().apply { moveTo(w * 0.72f, h * 0.08f); lineTo(w * 0.86f, h * 0.34f); lineTo(w * 0.58f, h * 0.34f); close() }, color)
+            }
+            Glyph.Sparkle -> {
+                fun star(cx: Float, cy: Float, r: Float) = Path().apply {
+                    moveTo(cx, cy - r)
+                    quadraticTo(cx + r * 0.12f, cy - r * 0.12f, cx + r, cy)
+                    quadraticTo(cx + r * 0.12f, cy + r * 0.12f, cx, cy + r)
+                    quadraticTo(cx - r * 0.12f, cy + r * 0.12f, cx - r, cy)
+                    quadraticTo(cx - r * 0.12f, cy - r * 0.12f, cx, cy - r)
+                    close()
+                }
+                drawPath(star(w * 0.42f, h * 0.56f, w * 0.36f), color)
+                drawPath(star(w * 0.8f, h * 0.2f, w * 0.16f), color)
+            }
+            Glyph.Send -> {
+                drawLine(color, Offset(w * 0.5f, h * 0.84f), Offset(w * 0.5f, h * 0.18f), strokeWidth = w * 0.12f, cap = StrokeCap.Round)
+                drawLine(color, Offset(w * 0.22f, h * 0.44f), Offset(w * 0.5f, h * 0.16f), strokeWidth = w * 0.12f, cap = StrokeCap.Round)
+                drawLine(color, Offset(w * 0.78f, h * 0.44f), Offset(w * 0.5f, h * 0.16f), strokeWidth = w * 0.12f, cap = StrokeCap.Round)
+            }
+            Glyph.Stop -> drawRoundRect(color, Offset(w * 0.24f, h * 0.24f), Size(w * 0.52f, h * 0.52f), CornerRadius(w * 0.1f))
+            Glyph.Key -> {
+                drawCircle(color, radius = w * 0.2f, center = Offset(w * 0.32f, h * 0.5f), style = stroke)
+                drawLine(color, Offset(w * 0.52f, h * 0.5f), Offset(w * 0.9f, h * 0.5f), strokeWidth = w * 0.1f, cap = StrokeCap.Round)
+                drawLine(color, Offset(w * 0.78f, h * 0.5f), Offset(w * 0.78f, h * 0.68f), strokeWidth = w * 0.1f, cap = StrokeCap.Round)
             }
         }
     }

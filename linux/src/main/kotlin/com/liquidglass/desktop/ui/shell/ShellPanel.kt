@@ -1,5 +1,19 @@
 package com.liquidglass.desktop.ui.shell
 
+import com.liquidglass.desktop.ui.LocalMotion
+import com.liquidglass.desktop.ui.bouncy
+import com.liquidglass.desktop.ui.floating
+import com.liquidglass.desktop.ui.staggeredEntrance
+import com.liquidglass.desktop.ui.AURORA
+import com.liquidglass.desktop.model.MotionLevel
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.hoverable
@@ -73,6 +87,7 @@ import java.util.Locale
 
 interface PanelActions {
     fun toggleLauncher()
+    fun openAssistant()
     fun onEntryClick(key: String)
     fun onEntryMiddleClick(key: String)
     /** [anchorX] is the button centre in window pixels, used to place the menu. */
@@ -95,8 +110,13 @@ fun ShellPanel(
     launcherVisible: Boolean,
     battery: BatteryStatus?,
     actions: PanelActions,
+    assistantEnabled: Boolean = false,
 ) {
     val palette = LocalPalette.current
+    val motion = LocalMotion.current
+    // The panel rises into place when the session starts.
+    val rise = remember { Animatable(if (motion == MotionLevel.REDUCED) 1f else 0f) }
+    LaunchedEffect(Unit) { rise.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 180f)) }
     val wallpaper = LocalWallpaper.current
     val root = LocalRootSize.current
     val origin = LocalWindowOrigin.current
@@ -110,20 +130,28 @@ fun ShellPanel(
             }
             .padding(horizontal = 8.dp, vertical = 5.dp),
     ) {
-        GlassSurface(Modifier.fillMaxSize(), shape = RoundedCornerShape(16.dp), tintBoost = 0.08f) {
+        GlassSurface(
+            Modifier.fillMaxSize().graphicsLayer {
+                translationY = (1f - rise.value) * size.height * 1.2f
+                alpha = rise.value.coerceIn(0f, 1f)
+            },
+            shape = RoundedCornerShape(16.dp),
+            tintBoost = 0.08f,
+        ) {
             Row(
                 Modifier.fillMaxSize().padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 LauncherButton(active = launcherVisible, onClick = actions::toggleLauncher)
+                if (assistantEnabled) AssistantButton(actions::openAssistant)
                 Separator()
                 LazyRow(
                     Modifier.weight(1f).fillMaxHeight(),
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    items(state.entries, key = { it.key }) { entry -> TaskButton(entry, actions) }
+                    items(state.entries, key = { it.key }) { entry -> TaskButton(entry, actions, Modifier.animateItem()) }
                 }
                 if (state.desktopCount > 1) {
                     Pager(state.currentDesktop, state.desktopCount, actions::switchDesktop)
@@ -147,9 +175,13 @@ private fun Separator() {
 private fun LauncherButton(active: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val motion = LocalMotion.current
+    val turn by animateFloatAsState(if (active && motion != MotionLevel.REDUCED) 45f else 0f, bouncy(motion), label = "launcherTurn")
+    val grow by animateFloatAsState(if (hovered && motion != MotionLevel.REDUCED) 1.1f else 1f, bouncy(motion), label = "launcherGrow")
     Box(
         Modifier
             .size(40.dp)
+            .graphicsLayer { scaleX = grow; scaleY = grow }
             .clip(RoundedCornerShape(12.dp))
             .background(if (active || hovered) Color.White.copy(alpha = 0.16f) else Color.Transparent)
             .hoverable(interaction)
@@ -163,25 +195,56 @@ private fun LauncherButton(active: Boolean, onClick: () -> Unit) {
                 .background(Brush.linearGradient(listOf(Color(0xFFE0559B), Color(0xFF6B3FD6), Color(0xFF3FC8E6)))),
             contentAlignment = Alignment.Center,
         ) {
-            GlyphIcon(Glyph.Grid, Color.White, size = 16.dp)
+            GlyphIcon(Glyph.Grid, Color.White, Modifier.graphicsLayer { rotationZ = turn }, size = 16.dp)
         }
     }
 }
 
 @Composable
-private fun TaskButton(entry: PanelEntry, actions: PanelActions) {
+private fun AssistantButton(onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val motion = LocalMotion.current
+    val grow by animateFloatAsState(if (hovered && motion != MotionLevel.REDUCED) 1.12f else 1f, bouncy(motion), label = "aiGrow")
+    Box(
+        Modifier
+            .size(40.dp)
+            .graphicsLayer { scaleX = grow; scaleY = grow }
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (hovered) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+            .hoverable(interaction)
+            .mouseClicks(onPrimary = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(30.dp).floating(1.5.dp).clip(RoundedCornerShape(9.dp)).background(Brush.linearGradient(AURORA)),
+            contentAlignment = Alignment.Center,
+        ) { GlyphIcon(Glyph.Sparkle, Color.White, size = 16.dp) }
+    }
+}
+
+@Composable
+private fun TaskButton(entry: PanelEntry, actions: PanelActions, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
+    val motion = LocalMotion.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     var centerX by remember { mutableStateOf(0f) }
     val showTitle = entry.running
-    val background = when {
-        entry.active -> Color.White.copy(alpha = if (palette.dark) 0.2f else 0.5f)
-        hovered -> Color.White.copy(alpha = if (palette.dark) 0.12f else 0.32f)
-        else -> Color.Transparent
-    }
+    val background by animateColorAsState(
+        when {
+            entry.active -> Color.White.copy(alpha = if (palette.dark) 0.2f else 0.5f)
+            hovered -> Color.White.copy(alpha = if (palette.dark) 0.12f else 0.32f)
+            else -> Color.Transparent
+        },
+        tween(180),
+        label = "taskBg",
+    )
+    val iconLift by animateFloatAsState(if (hovered && motion != MotionLevel.REDUCED) 1f else 0f, bouncy(motion), label = "taskIcon")
+    val indicator by animateDpAsState(if (entry.active) 22.dp else 8.dp, bouncy(motion), label = "taskInd")
     Box(
-        Modifier
+        modifier
+            .staggeredEntrance(0, key = entry.key)
             .height(40.dp)
             .then(if (showTitle) Modifier.widthIn(min = 44.dp, max = 210.dp) else Modifier.width(44.dp))
             .onGloballyPositioned { centerX = it.boundsInWindow().center.x }
@@ -199,7 +262,12 @@ private fun TaskButton(entry: PanelEntry, actions: PanelActions) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            EntryIcon(entry, 26)
+            Box(Modifier.graphicsLayer {
+                val sc = 1f + 0.14f * iconLift
+                scaleX = sc
+                scaleY = sc
+                translationY = -iconLift * 2.dp.toPx()
+            }) { EntryIcon(entry, 26) }
             if (showTitle) {
                 val title = entry.windows.firstOrNull { it.active }?.title ?: entry.windows.first().title
                 Text(
@@ -224,7 +292,7 @@ private fun TaskButton(entry: PanelEntry, actions: PanelActions) {
                 Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 2.dp)
-                    .width(if (entry.active) 22.dp else 8.dp)
+                    .width(indicator)
                     .height(3.dp)
                     .clip(CircleShape)
                     .background(if (entry.active) palette.accent else palette.secondary),

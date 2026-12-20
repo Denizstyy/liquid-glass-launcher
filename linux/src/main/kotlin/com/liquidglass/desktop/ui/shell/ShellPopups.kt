@@ -1,5 +1,10 @@
 package com.liquidglass.desktop.ui.shell
 
+import com.liquidglass.desktop.ui.LocalMotion
+import com.liquidglass.desktop.ui.bouncy
+import com.liquidglass.desktop.model.MotionLevel
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
@@ -62,9 +67,22 @@ val LocalPopupRounded = androidx.compose.runtime.compositionLocalOf { true }
 fun PopupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val palette = LocalPalette.current
     val shape = RoundedCornerShape(if (LocalPopupRounded.current) 18.dp else 0.dp)
+    val motion = LocalMotion.current
+    // Popups grow out of the panel: scale up from the bottom edge with a little overshoot.
+    val enter = remember { androidx.compose.animation.core.Animatable(if (motion == MotionLevel.REDUCED) 1f else 0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, bouncy(motion)) }
     Column(
         modifier
             .fillMaxSize()
+            .graphicsLayer {
+                val p = enter.value
+                alpha = p.coerceIn(0f, 1f)
+                val sc = 0.9f + 0.1f * p
+                scaleX = sc
+                scaleY = sc
+                translationY = (1f - p) * 14.dp.toPx()
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+            }
             .clip(shape)
             .background(
                 Brush.verticalGradient(
@@ -84,12 +102,15 @@ fun MenuRow(text: String, glyph: Glyph?, onClick: () -> Unit, danger: Boolean = 
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val color = if (danger) Color(0xFFFF6B60) else palette.content
+    val hover by androidx.compose.animation.core.animateFloatAsState(if (hovered) 1f else 0f, androidx.compose.animation.core.tween(140), label = "menuHover")
+    val nudge by androidx.compose.animation.core.animateFloatAsState(if (hovered && LocalMotion.current == MotionLevel.RICH) 1f else 0f, bouncy(LocalMotion.current), label = "menuNudge")
     Row(
         Modifier
             .fillMaxWidth()
             .height(38.dp)
+            .graphicsLayer { translationX = nudge * 3.dp.toPx() }
             .clip(RoundedCornerShape(10.dp))
-            .background(if (hovered) palette.selection.copy(alpha = 0.5f) else Color.Transparent)
+            .background(palette.selection.copy(alpha = 0.5f * hover))
             .hoverable(interaction)
             .mouseClicks(onPrimary = onClick)
             .padding(horizontal = 10.dp),
