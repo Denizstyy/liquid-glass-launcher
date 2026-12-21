@@ -434,6 +434,7 @@ fun HomeScreen(
                         onQueryChange = viewModel::onQueryChange,
                         onSubmit = viewModel::launchBestMatch,
                         onAppTap = viewModel::onAppTap,
+                        onAppLongPress = viewModel::showAppActions,
                         onWebSearch = viewModel::webSearch,
                         onStoreSearch = viewModel::storeSearch,
                         onDismiss = viewModel::closeSearch,
@@ -470,13 +471,36 @@ fun HomeScreen(
                     )
                 }
                 AnimatedVisibility(
+                    visible = state.overlay is Overlay.AppActions,
+                    enter = fadeIn() + scaleIn(initialScale = 0.9f),
+                    exit = fadeOut() + scaleOut(targetScale = 0.92f),
+                ) {
+                    // Keeps the last app while the sheet fades out.
+                    var shownKey by remember { mutableStateOf<String?>(null) }
+                    (state.overlay as? Overlay.AppActions)?.let { shownKey = it.appKey }
+                    val key = shownKey
+                    val app = key?.let { state.apps[it] }
+                    val onHome = remember(key, state.layout) { key != null && key in LayoutEngine.keysOnHome(state.layout) }
+                    AppActionsSheet(
+                        app = app,
+                        onHome = onHome,
+                        onAddToHome = { key?.let(viewModel::addToHome) },
+                        onOpen = {
+                            viewModel.dismissOverlay()
+                            app?.let { viewModel.onAppTap(it, null) }
+                        },
+                        onUninstall = { viewModel.requestUninstall(it) },
+                        onDismiss = viewModel::dismissOverlay,
+                    )
+                }
+                AnimatedVisibility(
                     visible = state.overlay == Overlay.ResetConfirm,
                     enter = fadeIn() + scaleIn(initialScale = 0.9f),
                     exit = fadeOut() + scaleOut(targetScale = 0.92f),
                 ) {
                     ConfirmSheet(
                         title = "Ana ekran düzeni sıfırlansın mı?",
-                        message = "Sayfalar, klasörler ve widget'lar varsayılan düzene döner. Uygulamalar silinmez.",
+                        message = "Ana ekranda yalnızca saat ve beş sistem uygulaması kalır; klasörler ve widget'lar kaldırılır. Uygulamalar silinmez, Kütüphane'de durur.",
                         confirmLabel = "Düzeni Sıfırla",
                         onConfirm = viewModel::resetLayout,
                         onDismiss = viewModel::dismissOverlay,
@@ -619,6 +643,7 @@ private fun HomeContent(
                         allApps = state.allApps,
                         iconSize = iconSize,
                         onAppTap = viewModel::onAppTap,
+                        onAppLongPress = viewModel::showAppActions,
                         onOpenSearch = viewModel::openSearch,
                     )
                 }

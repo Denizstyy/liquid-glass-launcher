@@ -116,6 +116,7 @@ interface LauncherActions {
     fun onBackgroundClick()
     fun toggleFavorite(app: DesktopApp)
     fun moveFavorite(app: DesktopApp, delta: Int)
+    fun toggleHome(app: DesktopApp)
     fun openSettings(open: Boolean)
     fun mediaPlayPause()
     fun mediaNext()
@@ -212,6 +213,8 @@ fun LauncherScreen(
                         when {
                             state.loading -> CenterNote("Uygulamalar yükleniyor…")
                             state.apps.isEmpty() -> CenterNote("Hiç uygulama bulunamadı. ~/.local/share/applications ve /usr/share/applications klasörlerini kontrol edin.")
+                            state.viewMode == ViewMode.HOME && state.homeApps.isEmpty() ->
+                                CenterNote("Ana ekran boş. Kütüphane'de veya aramada bir uygulamaya sağ tıklayıp \"Ana ekrana ekle\"yi seçin.")
                             state.viewMode == ViewMode.HOME -> HomePages(state, actions)
                             else -> LibraryGrid(state, actions)
                         }
@@ -499,7 +502,7 @@ private fun SuggestionsWidget(apps: List<DesktopApp>, actions: LauncherActions) 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun HomePages(state: LauncherUiState, actions: LauncherActions) {
-    val pages = remember(state.apps, state.pageSize) { state.apps.chunked(state.pageSize).ifEmpty { listOf(emptyList()) } }
+    val pages = remember(state.homeApps, state.pageSize) { state.homeApps.chunked(state.pageSize).ifEmpty { listOf(emptyList()) } }
     val pagerState = rememberPagerState(initialPage = state.page.coerceIn(0, pages.size - 1)) { pages.size }
     LaunchedEffect(state.page, pages.size) {
         val target = state.page.coerceIn(0, pages.size - 1)
@@ -580,7 +583,7 @@ private fun AppGrid(apps: List<DesktopApp>, state: LauncherUiState, actions: Lau
                             Modifier.width(cellWidth).height(cellHeight).staggeredEntrance(r + c, key = state.focusSearchTick * 100 + page, stepMs = 32),
                             contentAlignment = Alignment.Center,
                         ) {
-                            AppTile(app, iconSize, state.isFavorite(app), actions)
+                            AppTile(app, iconSize, state.isFavorite(app), actions, onHome = state.isOnHome(app))
                         }
                     }
                 }
@@ -591,7 +594,7 @@ private fun AppGrid(apps: List<DesktopApp>, state: LauncherUiState, actions: Lau
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AppTile(app: DesktopApp, iconSize: androidx.compose.ui.unit.Dp, favorite: Boolean, actions: LauncherActions, showLabel: Boolean = true) {
+private fun AppTile(app: DesktopApp, iconSize: androidx.compose.ui.unit.Dp, favorite: Boolean, actions: LauncherActions, onHome: Boolean, showLabel: Boolean = true) {
     val palette = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -601,6 +604,7 @@ private fun AppTile(app: DesktopApp, iconSize: androidx.compose.ui.unit.Dp, favo
     ContextMenuArea(items = {
         listOf(
             ContextMenuItem("Aç") { actions.launch(app) },
+            ContextMenuItem(if (onHome) "Ana ekrandan kaldır" else "Ana ekrana ekle") { actions.toggleHome(app) },
             ContextMenuItem(if (favorite) "Dock'tan kaldır" else "Dock'a sabitle") { actions.toggleFavorite(app) },
         )
     }) {
@@ -717,7 +721,7 @@ private fun CategoryOverlay(category: AppCategory, apps: List<DesktopApp>, state
                 Spacer(Modifier.height(16.dp))
                 LazyVerticalGrid(columns = GridCells.Adaptive(130.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(apps, key = { it.id }) { app ->
-                        Box(contentAlignment = Alignment.Center) { AppTile(app, 64.dp, state.isFavorite(app), actions) }
+                        Box(contentAlignment = Alignment.Center) { AppTile(app, 64.dp, state.isFavorite(app), actions, onHome = state.isOnHome(app)) }
                     }
                 }
             }
@@ -745,6 +749,13 @@ private fun SearchResults(state: LauncherUiState, actions: LauncherActions, modi
                     itemsIndexed(state.results, key = { _, app -> app.id }) { index, app ->
                         val selected = index == state.selectedIndex
                         val selAlpha by animateFloatAsState(if (selected) 1f else 0f, tween(160), label = "sel")
+                        val onHome = state.isOnHome(app)
+                        ContextMenuArea(items = {
+                            listOf(
+                                ContextMenuItem("Aç") { actions.launch(app) },
+                                ContextMenuItem(if (onHome) "Ana ekrandan kaldır" else "Ana ekrana ekle") { actions.toggleHome(app) },
+                            )
+                        }) {
                         Row(
                             Modifier.animateItem().staggeredEntrance(index, key = state.query.take(1), stepMs = 25).fillMaxWidth().clip(RoundedCornerShape(18.dp))
                                 .background(palette.selection.copy(alpha = palette.selection.alpha * selAlpha))
@@ -760,6 +771,7 @@ private fun SearchResults(state: LauncherUiState, actions: LauncherActions, modi
                                 if (sub != null) Text(sub, color = palette.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             if (selected) Text("↵", color = palette.secondary, fontSize = 16.sp)
+                        }
                         }
                     }
                 }

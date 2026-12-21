@@ -115,3 +115,40 @@ fun ConfirmSheet(
         GlassPillButton(onClick = onDismiss, text = "Vazgeç", modifier = Modifier.fillMaxWidth())
     }
 }
+
+/** Long-press actions for an app in the App Library or search. */
+@Composable
+fun AppActionsSheet(
+    app: AppInfo?,
+    onHome: Boolean,
+    onAddToHome: () -> Unit,
+    onOpen: () -> Unit,
+    onUninstall: (AppInfo) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val style = LocalGlassStyle.current
+    GlassAlert(onDismiss) {
+        if (app == null) {
+            Text("Uygulama bulunamadı", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+            GlassPillButton(onClick = onDismiss, text = "Tamam", modifier = Modifier.fillMaxWidth())
+            return@GlassAlert
+        }
+        AppIconImage(app, 56.dp)
+        Text(app.label, style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        Text(
+            if (onHome) "Bu uygulama zaten ana ekranda." else "Ana ekrana ekleyince bulunduğunuz sayfaya, yer yoksa sonraki boş yere yerleşir.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = style.secondaryContent,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        if (!onHome) {
+            GlassPillButton(onClick = onAddToHome, text = "Ana Ekrana Ekle", glyph = Glyph.Plus, accent = true, modifier = Modifier.fillMaxWidth())
+        }
+        GlassPillButton(onClick = onOpen, text = "Aç", modifier = Modifier.fillMaxWidth())
+        if (!app.isSystemApp) {
+            GlassPillButton(onClick = { onUninstall(app) }, text = "Uygulamayı Sil", glyph = Glyph.Trash, destructive = true, modifier = Modifier.fillMaxWidth())
+        }
+        GlassPillButton(onClick = onDismiss, text = "Vazgeç", modifier = Modifier.fillMaxWidth())
+    }
+}

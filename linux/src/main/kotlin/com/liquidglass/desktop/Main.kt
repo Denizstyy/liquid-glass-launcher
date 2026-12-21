@@ -70,7 +70,7 @@ import com.liquidglass.desktop.x11.X11Events
 /** Set LIQUID_GLASS_DEBUG=1 to log focus and window events to stderr. */
 val DEBUG = System.getenv("LIQUID_GLASS_DEBUG") != null
 
-const val APP_VERSION = "1.3.0"
+const val APP_VERSION = "1.4.0"
 
 fun main(args: Array<String>) {
     if ("--version" in args) {
@@ -402,6 +402,7 @@ private class ViewModelActions(private val vm: LauncherViewModel) : LauncherActi
     override fun onBackgroundClick() = vm.onEscape()
     override fun toggleFavorite(app: DesktopApp) = vm.toggleFavorite(app)
     override fun moveFavorite(app: DesktopApp, delta: Int) = vm.moveFavorite(app, delta)
+    override fun toggleHome(app: DesktopApp) = vm.toggleHome(app)
     override fun openSettings(open: Boolean) = vm.openSettings(open)
     override fun mediaPlayPause() = vm.mediaPlayPause()
     override fun mediaNext() = vm.mediaNext()

@@ -134,6 +134,7 @@ class ScreenshotTest {
         override fun onBackgroundClick() = Unit
         override fun toggleFavorite(app: DesktopApp) = Unit
         override fun moveFavorite(app: DesktopApp, delta: Int) = Unit
+        override fun toggleHome(app: DesktopApp) = Unit
         override fun openSettings(open: Boolean) = Unit
         override fun mediaPlayPause() = Unit
         override fun mediaNext() = Unit
@@ -153,12 +154,13 @@ class ScreenshotTest {
     }
 
     private fun baseState(theme: ThemeMode, blur: Int = 48): LauncherUiState {
-        val settings = LauncherSettings(theme = theme, favorites = apps.take(7).map { it.id }, blurRadius = blur)
+        val settings = LauncherSettings(theme = theme, favorites = apps.take(7).map { it.id }, homeApps = apps.take(5).map { it.id }, blurRadius = blur)
         return LauncherUiState(
             loading = false,
             apps = apps,
             settings = settings,
             favorites = apps.take(7),
+            homeApps = apps.take(5),
             suggestions = apps.drop(7).take(4),
             library = apps.groupBy { AppCategory.of(it) }.toList().sortedBy { it.first.ordinal },
             battery = BatteryStatus(76, charging = true),

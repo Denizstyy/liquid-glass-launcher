@@ -84,6 +84,7 @@ fun SpotlightSearchOverlay(
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onAppTap: (AppInfo, Rect?) -> Unit,
+    onAppLongPress: (AppInfo) -> Unit,
     onWebSearch: () -> Unit,
     onStoreSearch: () -> Unit,
     onDismiss: () -> Unit,
@@ -216,7 +217,7 @@ fun SpotlightSearchOverlay(
                                         key = best.key,
                                         allowDragStart = { false },
                                         onTap = { bounds -> onAppTap(best, bounds) },
-                                        onDragStart = { },
+                                        onDragStart = { onAppLongPress(best) },
                                     )
                                     .padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -257,7 +258,7 @@ fun SpotlightSearchOverlay(
                                                     key = app.key,
                                                     allowDragStart = { false },
                                                     onTap = { bounds -> onAppTap(app, bounds) },
-                                                    onDragStart = { },
+                                                    onDragStart = { onAppLongPress(app) },
                                                 ),
                                             )
                                         }

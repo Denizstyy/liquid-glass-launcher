@@ -52,6 +52,8 @@ data class LauncherUiState(
     val settingsOpen: Boolean = false,
     val openCategory: AppCategory? = null,
     val favorites: List<DesktopApp> = emptyList(),
+    /** The apps on the home pages: the user's picks, never every installed app. */
+    val homeApps: List<DesktopApp> = emptyList(),
     val suggestions: List<DesktopApp> = emptyList(),
     val library: List<Pair<AppCategory, List<DesktopApp>>> = emptyList(),
     val battery: BatteryStatus? = null,
@@ -62,8 +64,9 @@ data class LauncherUiState(
     val assistantAvailable: Boolean = false,
 ) {
     val pageSize: Int get() = settings.columns * settings.rows
-    val pageCount: Int get() = if (apps.isEmpty()) 1 else (apps.size + pageSize - 1) / pageSize
+    val pageCount: Int get() = if (homeApps.isEmpty()) 1 else (homeApps.size + pageSize - 1) / pageSize
     fun isFavorite(app: DesktopApp): Boolean = app.id in settings.favorites
+    fun isOnHome(app: DesktopApp): Boolean = settings.homeApps?.contains(app.id) == true
 }
 
 sealed interface LauncherEvent {
@@ -153,12 +156,17 @@ class LauncherViewModel(
         scope.launch {
             val apps = withContext(io) { scanner.scan() }
             _state.update { recompute(it.copy(apps = apps, loading = false)) }
+            // First run (or an older settings file): the home page starts with system apps only.
+            if (_state.value.settings.homeApps == null && apps.isNotEmpty()) {
+                updateSettings { it.copy(homeApps = HomeApps.starting(apps)) }
+            }
         }
     }
 
     private fun recompute(s: LauncherUiState): LauncherUiState {
         val byId = s.apps.associateBy { it.id }
         val favorites = s.settings.favorites.mapNotNull { byId[it] }
+        val homeApps = s.settings.homeApps.orEmpty().mapNotNull { byId[it] }
         val suggestions = usage.launches.entries
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenByDescending { usage.lastLaunch[it.key] ?: 0L })
             .mapNotNull { byId[it.key] }
@@ -169,11 +177,12 @@ class LauncherViewModel(
         val results = Search.rank(s.apps, s.query, usage.launches)
         return s.copy(
             favorites = favorites,
+            homeApps = homeApps,
             suggestions = suggestions,
             library = library,
             results = results,
             selectedIndex = s.selectedIndex.coerceIn(0, (results.size - 1).coerceAtLeast(0)),
-            page = s.page.coerceIn(0, s.pageCount - 1),
+            page = s.page.coerceIn(0, s.copy(homeApps = homeApps).pageCount - 1),
         )
     }
 
@@ -312,6 +321,30 @@ class LauncherViewModel(
                 s.copy(favorites = s.favorites + app.id)
             }
         }
+    }
+
+    // ------------------------------------------------------------- home page
+
+    fun toggleHome(app: DesktopApp) {
+        val current = _state.value.settings.homeApps.orEmpty()
+        if (app.id in current) {
+            updateSettings { it.copy(homeApps = current - app.id) }
+            scope.launch { _events.send(LauncherEvent.Message("${app.name} ana ekrandan kaldırıldı; Kütüphane'de duruyor")) }
+        } else if (current.size >= LauncherSettings.MAX_HOME_APPS) {
+            scope.launch { _events.send(LauncherEvent.Message("Ana ekran dolu")) }
+        } else {
+            updateSettings { it.copy(homeApps = current + app.id) }
+            val s = _state.value
+            val page = (s.homeApps.indexOfFirst { it.id == app.id }.coerceAtLeast(0)) / s.pageSize
+            _state.update { it.copy(page = page) }
+            scope.launch { _events.send(LauncherEvent.Message("${app.name} ana ekrana eklendi")) }
+        }
+    }
+
+    /** Back to the starting system apps. Apps are not uninstalled. */
+    fun resetHome() {
+        updateSettings { it.copy(homeApps = HomeApps.starting(_state.value.apps)) }
+        _state.update { it.copy(page = 0) }
     }
 
     fun moveFavorite(app: DesktopApp, delta: Int) {

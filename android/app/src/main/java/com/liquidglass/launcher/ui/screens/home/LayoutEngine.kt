@@ -113,27 +113,99 @@ object LayoutEngine {
 
     // ---------------------------------------------------------------- creation & sync
 
-    fun defaultLayout(apps: List<AppInfo>, dockPackages: List<String>, grid: GridConfig): LauncherLayout {
-        val dockApps = dockPackages
-            .mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
-            .distinctBy { it.key }
-            .take(grid.dockCapacity)
-        val dock = dockApps.mapIndexed { i, app -> HomeItem.App(newId("app"), app.key, x = i, y = 0) }
-        val dockKeys = dockApps.mapTo(HashSet()) { it.key }
-        val clock = HomeItem.BuiltInWidget(
-            id = newId("widget"),
-            type = BuiltInWidgetType.CLOCK_DATE,
-            x = 0,
-            y = 0,
-            spanX = min(4, grid.columns),
-            spanY = min(2, grid.rows),
-        )
-        val base = LauncherLayout(
-            pages = listOf(HomePage(newId("page"), listOf(clock))),
+    /** How many apps a fresh home screen starts with. Everything else lives in the App Library. */
+    const val HOME_APP_COUNT = 5
+
+    /** The dock holds the first apps of the starting set; the rest sit under the clock. */
+    private const val DOCK_START_COUNT = 4
+
+    /**
+     * Picks the system apps a fresh home screen starts with: the phone's own dialer, messages,
+     * browser, camera and settings when they are system apps, topped up with other everyday
+     * system apps (gallery, clock, calendar...) when one of those is missing or replaced by a
+     * downloaded app.
+     */
+    fun startingApps(apps: List<AppInfo>, preferredPackages: List<String>): List<AppInfo> {
+        val system = apps.filter { it.isSystemApp }
+        val chosen = LinkedHashMap<String, AppInfo>()
+        for (pkg in preferredPackages) {
+            if (chosen.size >= HOME_APP_COUNT) break
+            val app = system.firstOrNull { it.packageName == pkg } ?: continue
+            if (chosen.values.none { it.packageName == app.packageName }) chosen[app.key] = app
+        }
+        if (chosen.size < HOME_APP_COUNT) {
+            val ranked = system
+                .filter { candidate -> chosen.values.none { it.packageName == candidate.packageName } }
+                .sortedWith(compareBy<AppInfo> { everydayRank(it.packageName) }.thenBy { it.label.lowercase() })
+            for (app in ranked) {
+                if (chosen.size >= HOME_APP_COUNT) break
+                if (chosen.values.none { it.packageName == app.packageName }) chosen[app.key] = app
+            }
+        }
+        return chosen.values.toList()
+    }
+
+    private val EVERYDAY_HINTS = listOf(
+        "dialer", "phone", "contacts", "mms", "messag", "chrome", "browser", "camera", "settings",
+        "gallery", "photos", "clock", "calendar", "calculator", "files", "documentsui",
+    )
+
+    private fun everydayRank(packageName: String): Int {
+        val pkg = packageName.lowercase()
+        val index = EVERYDAY_HINTS.indexOfFirst { pkg.contains(it) }
+        return if (index < 0) EVERYDAY_HINTS.size else index
+    }
+
+    /**
+     * A fresh home screen: the clock widget and [HOME_APP_COUNT] system apps (most of them in
+     * the dock). Other apps stay in the App Library until the user adds them.
+     * [keepWidgets] carries widgets over from an older layout; they replace the default clock.
+     */
+    fun defaultLayout(
+        apps: List<AppInfo>,
+        preferredPackages: List<String>,
+        grid: GridConfig,
+        keepWidgets: List<HomeItem> = emptyList(),
+    ): LauncherLayout {
+        val starting = startingApps(apps, preferredPackages)
+        val dockCount = min(min(DOCK_START_COUNT, grid.dockCapacity), starting.size)
+        val dock = starting.take(dockCount).mapIndexed { i, app -> HomeItem.App(newId("app"), app.key, x = i, y = 0) }
+        val widgets = keepWidgets.filter { it.isWidget }.ifEmpty {
+            listOf(
+                HomeItem.BuiltInWidget(
+                    id = newId("widget"),
+                    type = BuiltInWidgetType.CLOCK_DATE,
+                    x = 0,
+                    y = 0,
+                    spanX = min(4, grid.columns),
+                    spanY = min(2, grid.rows),
+                ),
+            )
+        }
+        var layout = LauncherLayout(
+            pages = listOf(HomePage(newId("page"))),
             dock = dock,
             knownAppKeys = apps.mapTo(HashSet()) { it.key },
         )
-        return appendApps(base, apps.filterNot { it.key in dockKeys }.map { it.key }, grid)
+        for (widget in widgets) layout = placeAnywhere(layout, clampSpan(widget, grid), grid)
+        return appendApps(layout, starting.drop(dockCount).map { it.key }, grid)
+    }
+
+    /**
+     * Version 1 layouts put every installed app on the home screen. They are trimmed to the
+     * starting set once; widgets the user placed are kept.
+     */
+    fun migrate(layout: LauncherLayout, apps: List<AppInfo>, preferredPackages: List<String>, grid: GridConfig): LauncherLayout {
+        if (layout.version >= LauncherLayout.CURRENT_VERSION) return layout
+        val widgets = layout.pages.flatMap { page -> page.items.filter { it.isWidget } }
+        return defaultLayout(apps, preferredPackages, grid, keepWidgets = widgets)
+    }
+
+    /** Adds one app to the home screen, starting at [startPage]; no-op when it is already there. */
+    fun addApp(layout: LauncherLayout, appKey: String, grid: GridConfig, startPage: Int = 0): LauncherLayout {
+        if (appKey in keysOnHome(layout)) return layout
+        val withPage = if (layout.pages.isEmpty()) layout.copy(pages = listOf(HomePage(newId("page")))) else layout
+        return placeAnywhere(withPage, HomeItem.App(newId("app"), appKey, 0, 0), grid, startPage.coerceIn(0, withPage.pages.lastIndex))
     }
 
     /** Places apps after the last occupied page, iOS style; adds pages as needed. */
@@ -182,15 +254,14 @@ object LayoutEngine {
     }
 
     /**
-     * Reconciles the layout with the installed app set: prunes removed apps and appends apps
-     * that were installed since the last sync.
+     * Reconciles the layout with the installed app set: prunes removed apps and records the
+     * installed set.
      */
     fun sync(layout: LauncherLayout, installedOrdered: List<String>, grid: GridConfig): LauncherLayout {
         val installed = installedOrdered.toHashSet()
-        var result = prune(layout, installed)
-        val onHome = keysOnHome(result)
-        val fresh = installedOrdered.filter { it !in layout.knownAppKeys && it !in onHome }
-        if (fresh.isNotEmpty()) result = appendApps(result, fresh, grid)
+        val result = prune(layout, installed)
+        // Newly installed apps are not placed automatically: they appear in the App Library and
+        // can be added to the home screen from there or from search.
         return if (result.knownAppKeys == installed) result else result.copy(knownAppKeys = installed)
     }
 
@@ -224,7 +295,7 @@ object LayoutEngine {
         return removeEmptyPages(result)
     }
 
-    private fun clampSpan(item: HomeItem, grid: GridConfig): HomeItem = when (item) {
+    fun clampSpan(item: HomeItem, grid: GridConfig): HomeItem = when (item) {
         is HomeItem.BuiltInWidget -> item.copy(spanX = item.spanX.coerceIn(1, grid.columns), spanY = item.spanY.coerceIn(1, grid.rows))
         is HomeItem.AndroidWidget -> item.copy(spanX = item.spanX.coerceIn(1, grid.columns), spanY = item.spanY.coerceIn(1, grid.rows))
         else -> item

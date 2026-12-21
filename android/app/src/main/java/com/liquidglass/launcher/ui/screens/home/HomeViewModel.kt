@@ -22,6 +22,7 @@ import com.liquidglass.launcher.model.AppInfo
 import com.liquidglass.launcher.model.BuiltInWidgetType
 import com.liquidglass.launcher.model.GridConfig
 import com.liquidglass.launcher.model.HomeItem
+import com.liquidglass.launcher.model.appKeys
 import com.liquidglass.launcher.model.LauncherLayout
 import com.liquidglass.launcher.model.LauncherSettings
 import com.liquidglass.launcher.model.toConfig
@@ -55,6 +56,8 @@ sealed interface Overlay {
     data class RemoveConfirm(val itemId: String) : Overlay
     data object ResetConfirm : Overlay
     data object Assistant : Overlay
+    /** Actions for an app opened by a long press in the App Library or search. */
+    data class AppActions(val appKey: String, val fromSearch: Boolean) : Overlay
 }
 
 @Immutable
@@ -187,7 +190,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             } else {
                 // Older stores without knownAppKeys must not re-add every app.
                 val known = stored.knownAppKeys.ifEmpty { installedOrdered.toSet() }
-                LayoutEngine.sync(LayoutEngine.reflow(stored.copy(knownAppKeys = known), grid), installedOrdered, grid)
+                val current = LayoutEngine.migrate(stored, snapshot.apps, snapshot.defaultDockPackages, grid)
+                LayoutEngine.sync(LayoutEngine.reflow(current.copy(knownAppKeys = known), grid), installedOrdered, grid)
             }
         }
         _uiState.update {
@@ -315,6 +319,34 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         dismissOverlay()
     }
 
+    // ------------------------------------------------------------------ adding apps
+
+    fun showAppActions(app: AppInfo) {
+        val fromSearch = _uiState.value.overlay == Overlay.Search
+        if (fromSearch) send(LauncherEvent.HideKeyboard)
+        _uiState.update { it.copy(overlay = Overlay.AppActions(app.key, fromSearch)) }
+    }
+
+    /** Puts [appKey] on the current home page (or the next one with room) and shows it there. */
+    fun addToHome(appKey: String) {
+        val state = _uiState.value
+        val label = state.apps[appKey]?.label ?: "Uygulama"
+        if (appKey in LayoutEngine.keysOnHome(state.layout)) {
+            dismissOverlay()
+            send(LauncherEvent.Message("“$label” zaten ana ekranda"))
+            return
+        }
+        val homePages = state.layout.pages.size
+        val start = if (state.isLibraryVisible) 0 else state.currentPage.coerceIn(0, (homePages - 1).coerceAtLeast(0))
+        mutateLayout { LayoutEngine.addApp(it, appKey, state.grid, start) }
+        val page = _uiState.value.layout.pages.indexOfFirst { p -> p.items.any { appKey in it.appKeys } }.coerceAtLeast(0)
+        query.value = ""
+        _uiState.update { it.copy(overlay = Overlay.None, searchQuery = "", isJiggleMode = false) }
+        send(LauncherEvent.HideKeyboard)
+        send(LauncherEvent.ScrollToPage(page, animate = true))
+        send(LauncherEvent.Message("“$label” ana ekrana eklendi"))
+    }
+
     fun requestUninstall(app: AppInfo) {
         dismissOverlay()
         if (app.isSystemApp) {
@@ -440,6 +472,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 _uiState.update { it.copy(overlay = Overlay.None) }
                 send(LauncherEvent.HideKeyboard)
             }
+            is Overlay.AppActions -> _uiState.update { it.copy(overlay = if (overlay.fromSearch) Overlay.Search else Overlay.None) }
             else -> _uiState.update { it.copy(overlay = Overlay.None) }
         }
     }

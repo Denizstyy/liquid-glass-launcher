@@ -24,7 +24,8 @@ data class LauncherLayout(
     val version: Int = CURRENT_VERSION,
 ) {
     companion object {
-        const val CURRENT_VERSION = 1
+        /** 2: fresh home screens start with five system apps instead of every app. */
+        const val CURRENT_VERSION = 2
         val Empty = LauncherLayout()
     }
 }

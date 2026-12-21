@@ -47,6 +47,11 @@ data class LauncherSettings(
     val blurRadius: Int = 48,
     val wallpaperPath: String? = null,
     val favorites: List<String> = emptyList(),
+    /**
+     * Apps shown on the home pages, in order. Null until the first scan picks the starting
+     * system apps; everything else stays in the Library and search until the user adds it.
+     */
+    val homeApps: List<String>? = null,
     val showWidgets: Boolean = true,
     val showSuggestions: Boolean = true,
     val hideOnLaunch: Boolean = true,
@@ -62,12 +67,16 @@ data class LauncherSettings(
         glassIntensity = glassIntensity.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.55f,
         blurRadius = blurRadius.coerceIn(0, 120),
         favorites = favorites.distinct().take(MAX_FAVORITES),
+        homeApps = homeApps?.distinct()?.take(MAX_HOME_APPS),
     )
 
     companion object {
         const val MIN_ICON = 48
         const val MAX_ICON = 112
         const val MAX_FAVORITES = 14
+        const val MAX_HOME_APPS = 400
+        /** How many apps a fresh home page starts with. */
+        const val STARTING_HOME_APPS = 5
     }
 }
 

@@ -94,6 +94,16 @@ class InteractionSmokeTest {
                 // which keeps them still; rich motion is switched on again for the rest.
                 "motionReduced" to { vm.updateSettings { it.copy(motionLevel = com.liquidglass.launcher.model.MotionLevel.REDUCED) } },
                 "search" to { vm.openSearch(); vm.onQueryChange("uyg") },
+                "searchActions" to { vm.uiState.value.allApps.firstOrNull()?.let(vm::showAppActions) },
+                "searchActionsBack" to { vm.dismissOverlay() },
+                "searchAddToHome" to {
+                    vm.uiState.value.allApps.firstOrNull()?.let { app ->
+                        vm.showAppActions(app)
+                        vm.addToHome(app.key)
+                        check(app.key in com.liquidglass.launcher.ui.screens.home.LayoutEngine.keysOnHome(vm.uiState.value.layout))
+                    }
+                },
+                "searchAgain" to { vm.openSearch(); vm.onQueryChange("uyg") },
                 "searchEmpty" to { vm.onQueryChange("zzzz") },
                 "askAssistant" to { vm.askAssistantFromSearch() },
                 "assistantBadKey" to { vm.assistant.saveKey("not-a-key") },

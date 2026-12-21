@@ -82,6 +82,7 @@ fun AppLibraryScreen(
     allApps: List<AppInfo>,
     iconSize: Dp,
     onAppTap: (AppInfo, Rect?) -> Unit,
+    onAppLongPress: (AppInfo) -> Unit,
     onOpenSearch: () -> Unit,
 ) {
     val style = LocalGlassStyle.current
@@ -149,13 +150,13 @@ fun AppLibraryScreen(
                                 .animateItem()
                                 .staggeredEntrance(index, stepMs = 45),
                         ) {
-                            CategoryCard(group, onAppTap = onAppTap, onExpand = { expanded = group })
+                            CategoryCard(group, onAppTap = onAppTap, onAppLongPress = onAppLongPress, onExpand = { expanded = group })
                         }
                     }
                 }
             } else {
                 val sections = remember(library.alphabetical, filter) { filterSections(library.alphabetical, filter) }
-                AlphabeticalList(sections, onAppTap, emptyText = if (allApps.isEmpty()) "Uygulamalar yükleniyor…" else "Eşleşen uygulama yok")
+                AlphabeticalList(sections, onAppTap, onAppLongPress, emptyText = if (allApps.isEmpty()) "Uygulamalar yükleniyor…" else "Eşleşen uygulama yok")
             }
         }
 
@@ -166,7 +167,7 @@ fun AppLibraryScreen(
         ) {
             val group = expanded
             if (group != null) {
-                ExpandedCategory(group, iconSize, onAppTap, onClose = { expanded = null })
+                ExpandedCategory(group, iconSize, onAppTap, onAppLongPress, onClose = { expanded = null })
             }
         }
     }
@@ -182,7 +183,7 @@ private fun filterSections(sections: List<AlphaSection>, filter: String): List<A
 }
 
 @Composable
-private fun CategoryCard(group: LibraryCategory, onAppTap: (AppInfo, Rect?) -> Unit, onExpand: () -> Unit) {
+private fun CategoryCard(group: LibraryCategory, onAppTap: (AppInfo, Rect?) -> Unit, onAppLongPress: (AppInfo) -> Unit, onExpand: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         GlassSurface(
             modifier = Modifier
@@ -196,13 +197,13 @@ private fun CategoryCard(group: LibraryCategory, onAppTap: (AppInfo, Rect?) -> U
                 val apps = group.apps
                 Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        LibraryIcon(apps.getOrNull(0), cell, onAppTap)
-                        LibraryIcon(apps.getOrNull(1), cell, onAppTap)
+                        LibraryIcon(apps.getOrNull(0), cell, onAppTap, onAppLongPress)
+                        LibraryIcon(apps.getOrNull(1), cell, onAppTap, onAppLongPress)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        LibraryIcon(apps.getOrNull(2), cell, onAppTap)
+                        LibraryIcon(apps.getOrNull(2), cell, onAppTap, onAppLongPress)
                         if (apps.size <= 4) {
-                            LibraryIcon(apps.getOrNull(3), cell, onAppTap)
+                            LibraryIcon(apps.getOrNull(3), cell, onAppTap, onAppLongPress)
                         } else {
                             MiniCluster(apps.drop(3).take(4), cell, onExpand)
                         }
@@ -216,7 +217,7 @@ private fun CategoryCard(group: LibraryCategory, onAppTap: (AppInfo, Rect?) -> U
 }
 
 @Composable
-private fun LibraryIcon(app: AppInfo?, size: Dp, onAppTap: (AppInfo, Rect?) -> Unit) {
+private fun LibraryIcon(app: AppInfo?, size: Dp, onAppTap: (AppInfo, Rect?) -> Unit, onAppLongPress: (AppInfo) -> Unit) {
     if (app == null) {
         Spacer(Modifier.size(size))
         return
@@ -226,7 +227,7 @@ private fun LibraryIcon(app: AppInfo?, size: Dp, onAppTap: (AppInfo, Rect?) -> U
             key = app.key,
             allowDragStart = { false },
             onTap = { bounds -> onAppTap(app, bounds) },
-            onDragStart = { },
+            onDragStart = { onAppLongPress(app) },
         ),
     ) {
         AppIconImage(app, size)
@@ -255,7 +256,7 @@ private fun MiniCluster(apps: List<AppInfo>, size: Dp, onExpand: () -> Unit) {
 }
 
 @Composable
-private fun AlphabeticalList(sections: List<AlphaSection>, onAppTap: (AppInfo, Rect?) -> Unit, emptyText: String) {
+private fun AlphabeticalList(sections: List<AlphaSection>, onAppTap: (AppInfo, Rect?) -> Unit, onAppLongPress: (AppInfo) -> Unit, emptyText: String) {
     val style = LocalGlassStyle.current
     GlassSurface(
         modifier = Modifier
@@ -286,7 +287,7 @@ private fun AlphabeticalList(sections: List<AlphaSection>, onAppTap: (AppInfo, R
                                 key = app.key,
                                 allowDragStart = { false },
                                 onTap = { bounds -> onAppTap(app, bounds) },
-                                onDragStart = { },
+                                onDragStart = { onAppLongPress(app) },
                             )
                             .padding(horizontal = 18.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -302,7 +303,7 @@ private fun AlphabeticalList(sections: List<AlphaSection>, onAppTap: (AppInfo, R
 }
 
 @Composable
-private fun ExpandedCategory(group: LibraryCategory, iconSize: Dp, onAppTap: (AppInfo, Rect?) -> Unit, onClose: () -> Unit) {
+private fun ExpandedCategory(group: LibraryCategory, iconSize: Dp, onAppTap: (AppInfo, Rect?) -> Unit, onAppLongPress: (AppInfo) -> Unit, onClose: () -> Unit) {
     val style = LocalGlassStyle.current
     Box(
         modifier = Modifier
@@ -344,7 +345,7 @@ private fun ExpandedCategory(group: LibraryCategory, iconSize: Dp, onAppTap: (Ap
                                     key = app.key,
                                     allowDragStart = { false },
                                     onTap = { bounds -> onAppTap(app, bounds) },
-                                    onDragStart = { },
+                                    onDragStart = { onAppLongPress(app) },
                                 ),
                             )
                         }

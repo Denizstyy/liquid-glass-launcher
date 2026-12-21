@@ -1,5 +1,7 @@
 package com.liquidglass.launcher
 
+import com.liquidglass.launcher.model.AppCategory
+import com.liquidglass.launcher.model.AppInfo
 import com.liquidglass.launcher.model.BuiltInWidgetType
 import com.liquidglass.launcher.model.FolderItem
 import com.liquidglass.launcher.model.GridConfig
@@ -114,7 +116,7 @@ class LayoutEngineTest {
     }
 
     @Test
-    fun sync_removesUninstalledAndAppendsNewApps() {
+    fun sync_removesUninstalledAndLeavesNewAppsInLibrary() {
         val a = app("a", "pkg/A", 0, 0)
         val folder = HomeItem.Folder("f", FolderItem("f", "Klasör", listOf("pkg/B", "pkg/C", "pkg/D")), 1, 0)
         val layout = layoutOf(a, folder)
@@ -123,7 +125,7 @@ class LayoutEngineTest {
         assertFalse("pkg/A" in keys)
         assertFalse("pkg/D" in keys)
         assertTrue("pkg/B" in keys && "pkg/C" in keys)
-        assertTrue("pkg/E" in keys)
+        assertFalse("new apps are not placed on the home screen", "pkg/E" in keys)
         assertEquals(setOf("pkg/B", "pkg/C", "pkg/E"), synced.knownAppKeys)
     }
 
@@ -146,5 +148,72 @@ class LayoutEngineTest {
         val decoded = json.decodeFromString(LauncherLayout.serializer(), json.encodeToString(LauncherLayout.serializer(), layout))
         assertEquals(layout, decoded)
         assertNotNull(LayoutEngine.findFolder(decoded, "f"))
+    }
+
+    private fun info(pkg: String, label: String, system: Boolean) =
+        AppInfo(AppInfo.keyOf(pkg, "$pkg.Main"), pkg, "$pkg.Main", label, AppCategory.values().first(), system, 0L, 0L)
+
+    private val phoneApps = listOf(
+        info("com.android.dialer", "Telefon", true),
+        info("com.android.mms", "Mesajlar", true),
+        info("org.mozilla.firefox", "Firefox", false),
+        info("com.android.chrome", "Chrome", true),
+        info("com.android.camera", "Kamera", true),
+        info("com.android.settings", "Ayarlar", true),
+        info("com.android.deskclock", "Saat", true),
+        info("com.whatsapp", "WhatsApp", false),
+        info("com.spotify.music", "Spotify", false),
+    )
+
+    @Test
+    fun defaultLayout_hasOnlyFiveSystemApps() {
+        // The default browser is a downloaded app: it is skipped and another system app fills in.
+        val preferred = listOf("com.android.dialer", "com.android.mms", "org.mozilla.firefox", "com.android.camera", "com.android.settings")
+        val layout = LayoutEngine.defaultLayout(phoneApps, preferred, grid)
+        val keys = LayoutEngine.keysOnHome(layout)
+        assertEquals(LayoutEngine.HOME_APP_COUNT, keys.size)
+        val byKey = phoneApps.associateBy { it.key }
+        assertTrue(keys.all { byKey.getValue(it).isSystemApp })
+        assertEquals(listOf("Telefon", "Mesajlar", "Kamera", "Ayarlar"), layout.dock.map { byKey.getValue((it as HomeItem.App).appKey).label })
+        assertEquals(1, layout.pages.size)
+        assertTrue(layout.pages[0].items.any { it is HomeItem.BuiltInWidget && it.type == BuiltInWidgetType.CLOCK_DATE })
+        assertEquals(phoneApps.map { it.key }.toSet(), layout.knownAppKeys)
+    }
+
+    @Test
+    fun defaultLayout_withFewSystemApps_doesNotFillWithDownloadedOnes() {
+        val apps = listOf(info("com.android.settings", "Ayarlar", true), info("com.whatsapp", "WhatsApp", false))
+        val layout = LayoutEngine.defaultLayout(apps, emptyList(), grid)
+        assertEquals(setOf(apps[0].key), LayoutEngine.keysOnHome(layout))
+    }
+
+    @Test
+    fun migrate_trimsOldLayoutAndKeepsWidgets() {
+        val battery = HomeItem.BuiltInWidget("w", BuiltInWidgetType.BATTERY_SEARCH, 0, 0, 4, 2)
+        val android = HomeItem.AndroidWidget("aw", 7, "pkg/.P", 0, 2, 2, 2)
+        val old = LauncherLayout(
+            pages = listOf(
+                HomePage("p0", listOf(battery, android) + phoneApps.take(4).mapIndexed { i, a -> app("a$i", a.key, i, 5) }),
+                HomePage("p1", phoneApps.drop(4).mapIndexed { i, a -> app("b$i", a.key, i % 4, i / 4) }),
+            ),
+            version = 1,
+        )
+        val migrated = LayoutEngine.migrate(old, phoneApps, listOf("com.android.dialer"), grid)
+        assertEquals(LauncherLayout.CURRENT_VERSION, migrated.version)
+        assertEquals(LayoutEngine.HOME_APP_COUNT, LayoutEngine.keysOnHome(migrated).size)
+        assertEquals(setOf(7), LayoutEngine.widgetIds(migrated))
+        val widgets = migrated.pages.flatMap { it.items }.filter { it is HomeItem.BuiltInWidget }
+        assertEquals(listOf(BuiltInWidgetType.BATTERY_SEARCH), widgets.map { (it as HomeItem.BuiltInWidget).type })
+        // Already current: untouched.
+        assertEquals(migrated, LayoutEngine.migrate(migrated, phoneApps, emptyList(), grid))
+    }
+
+    @Test
+    fun addApp_placesOnceOnRequestedPage() {
+        val base = LayoutEngine.defaultLayout(phoneApps, emptyList(), grid)
+        val whatsapp = phoneApps.first { it.label == "WhatsApp" }.key
+        val added = LayoutEngine.addApp(base, whatsapp, grid, startPage = 0)
+        assertTrue(added.pages[0].items.any { it is HomeItem.App && it.appKey == whatsapp })
+        assertEquals(added, LayoutEngine.addApp(added, whatsapp, grid))
     }
 }

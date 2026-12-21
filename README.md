@@ -1,6 +1,6 @@
 # Liquid Glass Launcher
 
-Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. 1.3.0 ile iki platformda da Claude tabanlı bir yapay zeka asistanı ve daha zengin animasyonlar geldi.
+Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. 1.3.0 ile iki platformda da Claude tabanlı bir yapay zeka asistanı ve daha zengin animasyonlar geldi. 1.4.0'dan itibaren ana ekran sade başlar: yalnızca beş sistem uygulaması; diğerlerini istediğiniz zaman eklersiniz.
 
 ## İndir
 
@@ -9,8 +9,17 @@ Hazır dosyalar [`downloads/`](downloads) klasöründe (SHA-256 özetleri `downl
 | Platform | Dosya |
 | --- | --- |
 | Android 8.0+ | [LiquidGlassLauncher.apk](downloads/LiquidGlassLauncher.apk) |
-| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.3.0_amd64.deb](downloads/liquid-glass-launcher_1.3.0_amd64.deb) |
-| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.3.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.3.0-linux-x64.tar.gz) |
+| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.4.0_amd64.deb](downloads/liquid-glass-launcher_1.4.0_amd64.deb) |
+| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.4.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.4.0-linux-x64.tar.gz) |
+
+## Sade ana ekran
+
+Ana ekran yalnızca **beş sistem uygulamasıyla** başlar; diğer her şey Kütüphane'de ve aramada durur. Yeni yüklediğiniz uygulamalar da ana ekrana kendiliğinden eklenmez.
+
+- **Android:** Telefon, Mesajlar, Tarayıcı, Kamera ve Ayarlar (biri yoksa ya da varsayılanınız indirilmiş bir uygulamaysa yerine Galeri, Saat gibi başka bir sistem uygulaması). Dördü dock'ta, Ayarlar saatin altında durur. Başka bir uygulama eklemek için Kütüphane'de veya aramada simgesine **uzun basın › Ana Ekrana Ekle**.
+- **Linux:** Web tarayıcı, Dosyalar, Terminal, Ayarlar ve Metin Düzenleyici (dağıtımın kendi paketlerinden; Flatpak, Snap ve kullanıcı uygulamaları seçilmez). Kütüphane'de veya aramada bir uygulamaya **sağ tıklayın › Ana ekrana ekle**; kaldırmak için ana ekranda sağ tıklayın › Ana ekrandan kaldır.
+
+Önceki sürümden güncelleyenlerde ana ekran bir kez bu sade düzene geçer; Android'de eklediğiniz widget'lar korunur. Android'de Ayarlar › Düzeni Sıfırla da aynı düzene döndürür. Uygulamalar silinmez.
 
 ## Yapay zeka asistanı
 
@@ -42,11 +51,11 @@ Kurulumdan sonra ana ekran tuşuna basıp **Liquid Glass**'ı varsayılan başla
 
 ```sh
 # Ubuntu / Debian
-sudo apt install ./liquid-glass-launcher_1.3.0_amd64.deb
+sudo apt install ./liquid-glass-launcher_1.4.0_amd64.deb
 
 # Diğer dağıtımlar (yalnızca kendi kullanıcınız için, sudo gerekmez)
-tar xzf liquid-glass-launcher-1.3.0-linux-x64.tar.gz
-sh liquid-glass-launcher-1.3.0/install.sh
+tar xzf liquid-glass-launcher-1.4.0-linux-x64.tar.gz
+sh liquid-glass-launcher-1.4.0/install.sh
 ```
 
 ### Masaüstü oturumu

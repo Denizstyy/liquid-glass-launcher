@@ -51,10 +51,10 @@
       <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/LiquidGlassLauncher.apk">
         <strong>Android</strong><span>APK, Android 8.0 ve üstü, 3,2 MB</span>
       </a>
-      <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/liquid-glass-launcher_1.3.0_amd64.deb">
+      <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/liquid-glass-launcher_1.4.0_amd64.deb">
         <strong>Ubuntu, Debian, Mint</strong><span>.deb paketi, x86-64, 70 MB</span>
       </a>
-      <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/liquid-glass-launcher-1.3.0-linux-x64.tar.gz">
+      <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/liquid-glass-launcher-1.4.0-linux-x64.tar.gz">
         <strong>Diğer Linux dağıtımları</strong><span>Taşınabilir arşiv, x86-64, 88 MB</span>
       </a>
     </div>
@@ -81,7 +81,8 @@
       <div>
         <h3>Android</h3>
         <ul>
-          <li><b>Ana ekran.</b> Sayfalar, dock, klasörler, sürükle-bırak düzenleme ve simgeler sallanırken taşıma.</li>
+          <li><b>Sade ana ekran.</b> Yalnızca beş sistem uygulamasıyla başlar: Telefon, Mesajlar, Tarayıcı, Kamera, Ayarlar. Diğerlerini Kütüphane'de veya aramada uzun basıp "Ana Ekrana Ekle" ile siz seçersiniz.</li>
+          <li><b>Ana ekran düzeni.</b> Sayfalar, dock, klasörler, sürükle-bırak düzenleme ve simgeler sallanırken taşıma.</li>
           <li><b>Kilit ekranı.</b> İnce cam saat, bildirimler, çalan müzik, fener ve kamera. Yukarı kaydırınca sistemin kendi PIN veya parmak izi ekranına geçer.</li>
           <li><b>Bildirim rozetleri.</b> Okunmamış bildirim sayısı simgelerin köşesinde görünür.</li>
           <li><b>Widget'lar.</b> Saat, pil, Şimdi Çalıyor ve telefondaki tüm Android widget'ları.</li>
@@ -94,7 +95,7 @@
       <div>
         <h3>Linux</h3>
         <ul>
-          <li><b>Tam ekran başlatıcı.</b> Sayfalı uygulama ızgarası, fare tekerleği veya ok tuşlarıyla sayfa değiştirme.</li>
+          <li><b>Tam ekran başlatıcı.</b> Ana sayfa tarayıcı, dosyalar, terminal, ayarlar ve metin düzenleyiciyle başlar; diğer uygulamalara sağ tıklayıp "Ana ekrana ekle"yi seçin. Kütüphane'de hepsi kategorilere ayrılmış durur.</li>
           <li><b>Hemen yazın.</b> Pencere açılınca yazmaya başlamanız yeterli; ↑ ↓ ile seçip Enter ile açarsınız.</li>
           <li><b>Kendi uygulamalarınız.</b> GNOME, KDE, XFCE, Cinnamon ve MATE menüsündeki her şey; Flatpak ve Snap dahil.</li>
           <li><b>Sistemin simgeleri.</b> Seçili simge temanızı kullanır, yoksa renkli harf simgesi gösterir.</li>
@@ -117,7 +118,7 @@
     <div class="panel glass" role="tabpanel" id="t-deb" aria-labelledby="b-deb">
       <ol>
         <li>.deb dosyasını indirin.</li>
-        <li>İndirilenler klasöründe terminal açıp kurun:<pre><code>sudo apt install ./liquid-glass-launcher_1.3.0_amd64.deb</code></pre></li>
+        <li>İndirilenler klasöründe terminal açıp kurun:<pre><code>sudo apt install ./liquid-glass-launcher_1.4.0_amd64.deb</code></pre></li>
         <li>Uygulama menüsünden <b>Liquid Glass Launcher</b>'ı açın. Ayarlar'dan "Oturum açılınca başlat"ı açarsanız kısayolla anında gelir.</li>
         <li>Tam masaüstü olarak kullanmak için bir pencere yöneticisi kurun:<pre><code>sudo apt install openbox</code></pre>Oturumu kapatın, giriş ekranındaki oturum menüsünden <b>Liquid Glass (X11)</b>'i seçip giriş yapın.</li>
         <li>Wayland tercih ederseniz labwc kurun (paket bunu zaten önerir):<pre><code>sudo apt install labwc xwayland swaylock</code></pre>Giriş ekranında <b>Liquid Glass (Wayland)</b>'i seçin.</li>
@@ -125,9 +126,9 @@
     </div>
     <div class="panel glass" role="tabpanel" id="t-tar" aria-labelledby="b-tar" hidden>
       <ol>
-        <li>Arşivi indirin ve açın:<pre><code>tar xzf liquid-glass-launcher-1.3.0-linux-x64.tar.gz</code></pre></li>
-        <li>Yalnızca kendi kullanıcınız için kurun; yönetici izni gerekmez:<pre><code>sh liquid-glass-launcher-1.3.0/install.sh</code></pre></li>
-        <li>Giriş ekranına <b>Liquid Glass</b> oturumlarını (X11 ve Wayland) eklemek isterseniz (yönetici parolası sorar):<pre><code>sh liquid-glass-launcher-1.3.0/install.sh --session</code></pre></li>
+        <li>Arşivi indirin ve açın:<pre><code>tar xzf liquid-glass-launcher-1.4.0-linux-x64.tar.gz</code></pre></li>
+        <li>Yalnızca kendi kullanıcınız için kurun; yönetici izni gerekmez:<pre><code>sh liquid-glass-launcher-1.4.0/install.sh</code></pre></li>
+        <li>Giriş ekranına <b>Liquid Glass</b> oturumlarını (X11 ve Wayland) eklemek isterseniz (yönetici parolası sorar):<pre><code>sh liquid-glass-launcher-1.4.0/install.sh --session</code></pre></li>
         <li>Kaldırmak için aynı klasördeki <code>uninstall.sh</code> dosyasını çalıştırın.</li>
       </ol>
     </div>

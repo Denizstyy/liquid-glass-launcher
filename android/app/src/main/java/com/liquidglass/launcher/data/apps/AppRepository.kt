@@ -28,7 +28,7 @@ data class AppsSnapshot(
     val loaded: Boolean = false,
     val apps: List<AppInfo> = emptyList(),
     val byKey: Map<String, AppInfo> = emptyMap(),
-    /** Default dialer / messages / browser / camera packages, used for the first dock. */
+    /** Default dialer / messages / browser / camera / settings packages, for a fresh home screen. */
     val defaultDockPackages: List<String> = emptyList(),
 )
 
@@ -170,6 +170,7 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
             Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MESSAGING),
             Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER),
             Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),
+            Intent(android.provider.Settings.ACTION_SETTINGS),
         )
         return candidates.mapNotNull { intent ->
             try {
