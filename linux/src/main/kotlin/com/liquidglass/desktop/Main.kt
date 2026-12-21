@@ -70,7 +70,7 @@ import com.liquidglass.desktop.x11.X11Events
 /** Set LIQUID_GLASS_DEBUG=1 to log focus and window events to stderr. */
 val DEBUG = System.getenv("LIQUID_GLASS_DEBUG") != null
 
-const val APP_VERSION = "1.4.0"
+const val APP_VERSION = "1.5.0"
 
 fun main(args: Array<String>) {
     if ("--version" in args) {
@@ -422,5 +422,10 @@ private class ViewModelSettingsActions(private val vm: LauncherViewModel) : Sett
         vm.openSettings(false)
         vm.askAssistant(null)
         vm.assistant?.showKeyForm(true)
+    }
+
+    override fun customizeLockWithAssistant() {
+        vm.openSettings(false)
+        vm.askAssistant(null)
     }
 }

@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.liquidglass.desktop.model.normalizeHexColor
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -56,6 +60,8 @@ interface SettingsActions {
     fun rescan()
     fun quit()
     fun openAssistantKey()
+    /** Closes settings and opens the assistant, to describe the lock screen in words. */
+    fun customizeLockWithAssistant() = Unit
 }
 
 @Composable
@@ -141,6 +147,28 @@ fun SettingsPanel(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(8.dp)) {
                             PillButton("Görsel seç…", actions::pickWallpaper)
                             if (settings.wallpaperPath != null) PillButton("Sistemi kullan", actions::resetWallpaper)
+                        }
+                    }
+                    Section("Ekran Kilidi") {
+                        Text(
+                            "Masaüstü oturumundaki Kilitle düğmesi ve uykudan önceki kilit bu görünümü kullanır (swaylock ya da i3lock).",
+                            color = palette.secondary,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                        ColorRow("Arka plan", LockBackgrounds, settings.lockColor) { hex -> actions.update { it.copy(lockColor = hex) } }
+                        ColorRow("Halka rengi", LockAccents, settings.lockAccent) { hex -> actions.update { it.copy(lockAccent = hex) } }
+                        SwitchRow("Duvar kağıdını göster", if (settings.wallpaperPath == null) "Önce bir duvar kağıdı görseli seçin" else "i3lock yalnızca PNG gösterir", settings.lockUseWallpaper) { v ->
+                            actions.update { it.copy(lockUseWallpaper = v) }
+                        }
+                        SwitchRow("Yazarken halka göster", null, settings.lockShowIndicator) { v -> actions.update { it.copy(lockShowIndicator = v) } }
+                        SwitchRow("Hatalı deneme sayısı", null, settings.lockShowFailedAttempts) { v -> actions.update { it.copy(lockShowFailedAttempts = v) } }
+                        SwitchRow("Boş parolayı yok say", "Boş Enter hatalı deneme sayılmaz", settings.lockIgnoreEmptyPassword) { v ->
+                            actions.update { it.copy(lockIgnoreEmptyPassword = v) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(8.dp)) {
+                            if (aiKeySource != null && settings.assistantEnabled) PillButton("Claude ile tarif ederek özelleştir", actions::customizeLockWithAssistant)
+                            PillButton("Varsayılana döndür", { actions.update { it.withDefaultLockLook() } })
                         }
                     }
                     Section("Davranış") {
@@ -241,6 +269,46 @@ private fun SliderRow(label: String, value: Float, range: ClosedFloatingPointRan
             valueRange = range,
             colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = palette.accent, inactiveTrackColor = palette.content.copy(alpha = 0.15f)),
         )
+    }
+}
+
+private val LockBackgrounds = listOf(
+    "Gece" to "#1B1D2A",
+    "Siyah" to "#000000",
+    "Lacivert" to "#0B1A3A",
+    "Mor" to "#2A1446",
+    "Bordo" to "#3A0F1E",
+    "Orman" to "#0F2A1E",
+)
+
+private val LockAccents = listOf(
+    "Mavi" to "#0A84FF",
+    "Mor" to "#BF5AF2",
+    "Pembe" to "#FF375F",
+    "Turuncu" to "#FF9F0A",
+    "Yeşil" to "#30D158",
+    "Beyaz" to "#FFFFFF",
+)
+
+/** Color dots; a custom [selected] color (e.g. one Claude picked) is shown as an extra dot. */
+@Composable
+private fun ColorRow(label: String, swatches: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+    val palette = LocalPalette.current
+    val all = if (swatches.any { it.second.equals(selected, ignoreCase = true) }) swatches else swatches + ("Özel" to selected)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = palette.content, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            all.forEach { (name, hex) ->
+                val isSelected = hex.equals(selected, ignoreCase = true)
+                val rgb = normalizeHexColor(hex)?.substring(1)?.toLong(16) ?: 0L
+                Box(
+                    Modifier.size(26.dp).clip(CircleShape).background(Color(0xFF000000 or rgb))
+                        .border(if (isSelected) 3.dp else 1.dp, if (isSelected) palette.accent else palette.content.copy(alpha = 0.3f), CircleShape)
+                        .clickable { onSelect(hex) }
+                        .semantics { contentDescription = name },
+                )
+            }
+        }
     }
 }
 

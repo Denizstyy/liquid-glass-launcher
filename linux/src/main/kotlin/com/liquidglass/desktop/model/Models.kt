@@ -59,6 +59,17 @@ data class LauncherSettings(
     val defaultView: ViewMode = ViewMode.HOME,
     val motion: MotionLevel = MotionLevel.RICH,
     val assistantEnabled: Boolean = true,
+    /** Background of the screen locker (swaylock, i3lock), "#RRGGBB". */
+    val lockColor: String = DEFAULT_LOCK_COLOR,
+    /** Ring and typing highlight of swaylock's indicator, "#RRGGBB". */
+    val lockAccent: String = DEFAULT_LOCK_ACCENT,
+    /** Show the launcher wallpaper behind the locker instead of a flat color, when it can. */
+    val lockUseWallpaper: Boolean = false,
+    /** The ring that reacts to typing; off shows only the background. */
+    val lockShowIndicator: Boolean = true,
+    val lockShowFailedAttempts: Boolean = true,
+    /** Enter on an empty password does nothing instead of counting as a wrong attempt. */
+    val lockIgnoreEmptyPassword: Boolean = true,
 ) {
     fun sanitized(): LauncherSettings = copy(
         iconSize = iconSize.coerceIn(MIN_ICON, MAX_ICON),
@@ -68,7 +79,22 @@ data class LauncherSettings(
         blurRadius = blurRadius.coerceIn(0, 120),
         favorites = favorites.distinct().take(MAX_FAVORITES),
         homeApps = homeApps?.distinct()?.take(MAX_HOME_APPS),
+        lockColor = normalizeHexColor(lockColor) ?: DEFAULT_LOCK_COLOR,
+        lockAccent = normalizeHexColor(lockAccent) ?: DEFAULT_LOCK_ACCENT,
     )
+
+    /** Every screen locker option back at its default. */
+    fun withDefaultLockLook(): LauncherSettings {
+        val d = LauncherSettings()
+        return copy(
+            lockColor = d.lockColor,
+            lockAccent = d.lockAccent,
+            lockUseWallpaper = d.lockUseWallpaper,
+            lockShowIndicator = d.lockShowIndicator,
+            lockShowFailedAttempts = d.lockShowFailedAttempts,
+            lockIgnoreEmptyPassword = d.lockIgnoreEmptyPassword,
+        )
+    }
 
     companion object {
         const val MIN_ICON = 48
@@ -77,6 +103,8 @@ data class LauncherSettings(
         const val MAX_HOME_APPS = 400
         /** How many apps a fresh home page starts with. */
         const val STARTING_HOME_APPS = 5
+        const val DEFAULT_LOCK_COLOR = "#1B1D2A"
+        const val DEFAULT_LOCK_ACCENT = "#0A84FF"
     }
 }
 
@@ -108,5 +136,16 @@ enum class AppCategory(val title: String, val keys: Set<String>) {
         /** First matching category in declaration order; OTHER when nothing matches. */
         fun of(app: DesktopApp): AppCategory =
             entries.firstOrNull { c -> c != OTHER && app.categories.any { it in c.keys } } ?: OTHER
+    }
+}
+
+/** "#abc", "abc", "#aabbcc" or "aabbcc" as "#AABBCC"; null for anything else. */
+fun normalizeHexColor(raw: String?): String? {
+    val hex = raw?.trim()?.removePrefix("#") ?: return null
+    if (hex.isEmpty() || hex.any { it !in '0'..'9' && it.lowercaseChar() !in 'a'..'f' }) return null
+    return when (hex.length) {
+        3 -> "#" + hex.map { "$it$it" }.joinToString("").uppercase()
+        6 -> "#" + hex.uppercase()
+        else -> null
     }
 }

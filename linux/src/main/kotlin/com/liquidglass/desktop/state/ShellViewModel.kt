@@ -7,9 +7,11 @@ import com.liquidglass.desktop.desktop.AppScanner
 import com.liquidglass.desktop.desktop.DesktopEntryParser
 import com.liquidglass.desktop.model.DesktopApp
 import com.liquidglass.desktop.system.BrightnessControl
+import com.liquidglass.desktop.system.DirWatcher
 import com.liquidglass.desktop.system.FileOpener
 import com.liquidglass.desktop.system.NetworkMonitor
 import com.liquidglass.desktop.system.NetworkStatus
+import com.liquidglass.desktop.system.LockLook
 import com.liquidglass.desktop.system.PowerActions
 import com.liquidglass.desktop.system.VolumeControl
 import com.liquidglass.desktop.system.VolumeStatus
@@ -21,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -114,6 +117,9 @@ class ShellViewModel(
     val events: Flow<ShellEvent> = _events.receiveAsFlow()
 
     private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
+    private val volumeDirty = Channel<Unit>(Channel.CONFLATED)
+    private val networkDirty = Channel<Unit>(Channel.CONFLATED)
+    private val desktopDirty = Channel<Unit>(Channel.CONFLATED)
     private val iconCache = HashMap<Long, ImageBitmap?>()
     private var windows: List<ClientWindow> = emptyList()
     private var active = 0L
@@ -137,22 +143,47 @@ class ShellViewModel(
             // Pinned apps and app names change with the launcher state.
             launcher.state.collect { rebuildEntries() }
         }
+        // Volume and network used to be polled by starting wpctl/nmcli every few seconds. Monitor
+        // commands now report changes; polling stays as a fallback and while Quick Settings is open.
         scope.launch {
-            var tick = 0
+            val watcher = volumeControl.watcher()
+            val watching = watcher != null && withContext(io) { watcher.start { if (volumeControl.isVolumeEvent(it)) volumeDirty.trySend(Unit) } }
             while (isActive) {
                 val volume = withContext(io) { volumeControl.read() }
-                _state.update { it.copy(volume = volume) }
-                if (tick % 3 == 0) {
-                    val net = withContext(io) { networkMonitor.read() }
-                    val bright = withContext(io) { brightnessControl.read() }
+                if (volume != _state.value.volume) _state.update { it.copy(volume = volume) }
+                val wait = when {
+                    _state.value.popup == ShellPopup.QuickSettings -> 1_000L
+                    watching && watcher.isAlive -> 60_000L
+                    else -> 2_500L
+                }
+                withTimeoutOrNull(wait) { volumeDirty.receive() }
+                delay(120) // one read for a burst of events (dragging a volume slider)
+                while (volumeDirty.tryReceive().isSuccess) { /* drain */ }
+            }
+        }
+        scope.launch {
+            val watcher = networkMonitor.watcher()
+            val watching = watcher != null && withContext(io) { watcher.start { networkDirty.trySend(Unit) } }
+            while (isActive) {
+                val net = withContext(io) { networkMonitor.read() }
+                val bright = withContext(io) { brightnessControl.read() }
+                if (net != _state.value.network || bright != _state.value.brightness) {
                     _state.update { it.copy(network = net, brightness = bright) }
                 }
-                tick++
-                delay(if (_state.value.popup == ShellPopup.QuickSettings) 1_000 else 2_500)
+                val wait = when {
+                    _state.value.popup == ShellPopup.QuickSettings -> 1_000L
+                    watching && watcher.isAlive -> 60_000L
+                    else -> 7_500L
+                }
+                withTimeoutOrNull(wait) { networkDirty.receive() }
+                delay(500) // NetworkManager prints several lines per change
+                while (networkDirty.tryReceive().isSuccess) { /* drain */ }
             }
         }
         scope.launch {
             var last = ""
+            val watcher = DirWatcher(listOf(desktopDir))
+            val watching = withContext(io) { watcher.start { desktopDirty.trySend(Unit) } }
             while (isActive) {
                 val fingerprint = withContext(io) { desktopDir.listFiles()?.joinToString { it.name + it.lastModified() }.orEmpty() }
                 if (fingerprint != last || _state.value.desktopItems.isEmpty() && fingerprint.isNotEmpty()) {
@@ -160,7 +191,9 @@ class ShellViewModel(
                     val items = withContext(io) { scanDesktop() }
                     _state.update { it.copy(desktopItems = items) }
                 }
-                delay(3_000)
+                withTimeoutOrNull(if (watching) 30_000L else 3_000L) { desktopDirty.receive() }
+                delay(200)
+                while (desktopDirty.tryReceive().isSuccess) { /* drain */ }
             }
         }
     }
@@ -378,8 +411,8 @@ class ShellViewModel(
         closePopup()
         scope.launch {
             val error = when (action) {
-                PowerAction.LOCK -> withContext(io) { power.lock() }
-                PowerAction.SUSPEND -> withContext(io) { power.lock(); power.suspend() }
+                PowerAction.LOCK -> withContext(io) { power.lock(LockLook.from(launcher.state.value.settings)) }
+                PowerAction.SUSPEND -> withContext(io) { power.lock(LockLook.from(launcher.state.value.settings)); power.suspend() }
                 PowerAction.REBOOT -> withContext(io) { power.reboot() }
                 PowerAction.POWER_OFF -> withContext(io) { power.powerOff() }
                 PowerAction.LOGOUT -> {

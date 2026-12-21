@@ -16,7 +16,9 @@ import com.liquidglass.desktop.model.ThemeMode
 import com.liquidglass.desktop.model.ViewMode
 import com.liquidglass.desktop.system.Autostart
 import com.liquidglass.desktop.system.BatteryReader
+import com.liquidglass.desktop.system.DirWatcher
 import com.liquidglass.desktop.system.MediaSource
+import com.liquidglass.desktop.system.PowerActions
 import com.liquidglass.desktop.system.WallpaperImages
 import com.liquidglass.desktop.system.WallpaperLocator
 import com.liquidglass.desktop.system.WallpaperProcessor
@@ -26,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -108,6 +111,11 @@ class LauncherViewModel(
             keyStore = keys,
             apps = { _state.value.apps.map { AiApp(it.id, it.name, it.comment ?: it.genericName) } },
             openApp = ::launchForAssistant,
+            lockScreen = LockerCustomizer(
+                read = { _state.value.settings },
+                update = { transform -> updateSettings(transform) },
+                locker = { PowerActions().lockerName() },
+            ),
             io = io,
         )
     }
@@ -123,8 +131,15 @@ class LauncherViewModel(
         }
         scope.launch {
             var last = withContext(io) { scanner.fingerprint() }
+            // Installs and removals are reported by the kernel; the slow poll catches directories
+            // that did not exist yet (a first Flatpak) and file systems without notifications.
+            val changes = Channel<Unit>(Channel.CONFLATED)
+            val watcher = DirWatcher(withContext(io) { scanner.watchDirs() })
+            val watching = withContext(io) { watcher.start { changes.trySend(Unit) } }
             while (isActive) {
-                delay(5_000)
+                withTimeoutOrNull(if (watching) 60_000L else 5_000L) { changes.receive() }
+                delay(400) // let a package manager finish writing a burst of files
+                while (changes.tryReceive().isSuccess) { /* drain */ }
                 val now = withContext(io) { scanner.fingerprint() }
                 if (now != last) {
                     last = now
@@ -135,7 +150,7 @@ class LauncherViewModel(
         scope.launch {
             while (isActive) {
                 val b = withContext(io) { battery.read() }
-                _state.update { it.copy(battery = b) }
+                if (b != _state.value.battery) _state.update { it.copy(battery = b) }
                 delay(30_000)
             }
         }
@@ -143,7 +158,8 @@ class LauncherViewModel(
             while (isActive) {
                 if (_state.value.visible && _state.value.settings.showWidgets) {
                     val m = withContext(io) { mediaSource.read() }
-                    _state.update { it.copy(media = m) }
+                    // Unchanged values would still recompose the widgets every two seconds.
+                    if (m != _state.value.media) _state.update { it.copy(media = m) }
                 }
                 delay(2_000)
             }

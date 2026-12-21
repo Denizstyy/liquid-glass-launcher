@@ -7,6 +7,8 @@ import com.liquidglass.desktop.ai.AiEngine
 import com.liquidglass.desktop.ai.AiKeySource
 import com.liquidglass.desktop.ai.AiKeyStore
 import com.liquidglass.desktop.ai.AiReply
+import com.liquidglass.desktop.model.LauncherSettings
+import com.liquidglass.desktop.state.LockerCustomizer
 import com.sun.net.httpserver.HttpServer
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -164,6 +166,50 @@ class AiTest {
         val second = requests[1]
         assertTrue(second.contains("Bir."))
         assertTrue(second.indexOf("\"bir\"") < second.indexOf("\"iki\""))
+    }
+
+    private fun lockCall(json: String) = sse(
+        start("msg_lock"),
+        """{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_lock","name":"customize_lock_screen","input":{}}}""",
+        """{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"${json.replace("\"", "\\\"")}"}}""",
+        """{"type":"content_block_stop","index":0}""",
+        *end("tool_use"),
+    )
+
+    @Test fun customizesLockScreenThroughTool() {
+        var settings = LauncherSettings()
+        val lock = LockerCustomizer(read = { settings }, update = { settings = it(settings) }, locker = { "swaylock" })
+        responses += 200 to lockCall("""{"background_color":"#2a1446","show_indicator":false}""")
+        responses += 200 to textMessage("msg_2", "end_turn", "Kilit ekranını mor yaptım.")
+        val reply = engine.send("sk-test-key", "kilit ekranımı mor yap", apps, {}, { null }, { true }, lockScreen = lock)
+        reply as AiReply.Answer
+        assertEquals("#2A1446", settings.lockColor)
+        assertFalse(settings.lockShowIndicator)
+        assertEquals(listOf("Ekran kilidi: arka plan rengi, halka"), reply.changes)
+        val first = requests[0]
+        assertTrue(first.contains("\"name\":\"customize_lock_screen\""))
+        assertTrue(first.contains("background_color=#1B1D2A"))
+        assertTrue(first.contains("kilitleyici=swaylock"))
+        assertTrue(requests[1].contains("Kaydedildi: arka plan rengi, halka"))
+    }
+
+    @Test fun badLockValueIsToolError() {
+        var settings = LauncherSettings()
+        val lock = LockerCustomizer(read = { settings }, update = { settings = it(settings) }, locker = { null })
+        responses += 200 to lockCall("""{"accent_color":"mor"}""")
+        responses += 200 to textMessage("msg_2", "end_turn", "Renk geçersizdi.")
+        val reply = engine.send("sk-test-key", "halkayı mor yap", apps, {}, { null }, { true }, lockScreen = lock)
+        reply as AiReply.Answer
+        assertTrue(reply.changes.isEmpty())
+        assertEquals(LauncherSettings.DEFAULT_LOCK_ACCENT, settings.lockAccent)
+        assertTrue(requests[1].contains("\"is_error\":true"))
+    }
+
+    @Test fun noLockToolWithoutLockScreen() {
+        responses += 200 to textMessage("msg_1", "end_turn", "Tamam.")
+        send("selam")
+        assertFalse(requests.single().contains("customize_lock_screen"))
+        assertTrue(requests.single().contains("Uygulama açmak dışında"))
     }
 
     @Test fun readsAppIdDefensively() {

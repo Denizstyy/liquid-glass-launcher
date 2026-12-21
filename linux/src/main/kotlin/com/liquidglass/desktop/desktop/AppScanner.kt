@@ -74,6 +74,10 @@ class AppScanner(
     }
 
     /** Cheap change detector: directory modification times change when entries come or go. */
+    /** Directories whose changes mean apps were installed or removed. */
+    fun watchDirs(): List<java.io.File> =
+        applicationDirs().filter { it.isDirectory }.flatMap { dir -> listOf(dir) + (dir.listFiles()?.filter { it.isDirectory }.orEmpty()) }
+
     fun fingerprint(): Long {
         var hash = 17L
         for (dir in applicationDirs()) {

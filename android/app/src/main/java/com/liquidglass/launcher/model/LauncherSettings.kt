@@ -30,6 +30,22 @@ data class LauncherSettings(
     val lockShowNotifications: Boolean = true,
     val lockShowMedia: Boolean = true,
     val lockClockStyle: LockClockStyle = LockClockStyle.THIN,
+    val lockClockFont: LockClockFont = LockClockFont.SYSTEM,
+    val lockClockSize: LockClockSize = LockClockSize.MEDIUM,
+    val lockClockLayout: LockClockLayout = LockClockLayout.INLINE,
+    /** "#RRGGBB" of the clock and the date. */
+    val lockClockColor: String = DEFAULT_LOCK_CLOCK_COLOR,
+    /** "#RRGGBB" washed over the wallpaper behind the lock screen, or null for none. */
+    val lockTint: String? = null,
+    /** 0..1, how much the wallpaper is darkened so the text stays legible. */
+    val lockDim: Float = DEFAULT_LOCK_DIM,
+    val lockShowDate: Boolean = true,
+    /** Charging and next-alarm chips under the clock. */
+    val lockShowInfoChips: Boolean = true,
+    /** Torch and camera buttons at the bottom. */
+    val lockShowShortcuts: Boolean = true,
+    /** A short line under the clock (owner contact, a motto); blank for none. */
+    val lockMessage: String = "",
     /** How much the interface animates. */
     val motionLevel: MotionLevel = MotionLevel.RICH,
     /** Claude assistant entry points (Spotlight row, sparkle button). */
@@ -43,11 +59,39 @@ data class LauncherSettings(
         rimIntensity = rimIntensity.finiteOr(0.7f).coerceIn(0f, 1f),
         iconScale = iconScale.finiteOr(1f).coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE),
         iconPackPackage = iconPackPackage?.takeIf { it.isNotBlank() },
+        lockClockColor = normalizeHexColor(lockClockColor) ?: DEFAULT_LOCK_CLOCK_COLOR,
+        lockTint = normalizeHexColor(lockTint),
+        lockDim = lockDim.finiteOr(DEFAULT_LOCK_DIM).coerceIn(0f, MAX_LOCK_DIM),
+        lockMessage = lockMessage.replace(Regex("\\s+"), " ").trim().take(MAX_LOCK_MESSAGE),
     )
+
+    /** Every lock screen look option back at its default; enabling and permissions are kept. */
+    fun withDefaultLockLook(): LauncherSettings {
+        val d = LauncherSettings()
+        return copy(
+            lockShowNotifications = d.lockShowNotifications,
+            lockShowMedia = d.lockShowMedia,
+            lockClockStyle = d.lockClockStyle,
+            lockClockFont = d.lockClockFont,
+            lockClockSize = d.lockClockSize,
+            lockClockLayout = d.lockClockLayout,
+            lockClockColor = d.lockClockColor,
+            lockTint = d.lockTint,
+            lockDim = d.lockDim,
+            lockShowDate = d.lockShowDate,
+            lockShowInfoChips = d.lockShowInfoChips,
+            lockShowShortcuts = d.lockShowShortcuts,
+            lockMessage = d.lockMessage,
+        )
+    }
 
     companion object {
         const val MIN_ICON_SCALE = 0.8f
         const val MAX_ICON_SCALE = 1.15f
+        const val DEFAULT_LOCK_CLOCK_COLOR = "#FFFFFF"
+        const val DEFAULT_LOCK_DIM = 0.3f
+        const val MAX_LOCK_DIM = 0.85f
+        const val MAX_LOCK_MESSAGE = 80
     }
 }
 
@@ -66,5 +110,43 @@ enum class LockClockStyle(val displayName: String) {
     REGULAR("Normal"),
     BOLD("Kalın"),
 }
+
+/** Typeface of the lock screen clock. */
+@Serializable
+enum class LockClockFont(val displayName: String) {
+    SYSTEM("Sistem"),
+    SERIF("Klasik"),
+    MONO("Dijital"),
+    CURSIVE("El yazısı"),
+}
+
+@Serializable
+enum class LockClockSize(val displayName: String, val sp: Int) {
+    SMALL("Küçük", 80),
+    MEDIUM("Orta", 104),
+    LARGE("Büyük", 128),
+}
+
+/** INLINE shows 09:41 on one line; STACKED puts the hours above the minutes. */
+@Serializable
+enum class LockClockLayout(val displayName: String) {
+    INLINE("Yan yana"),
+    STACKED("Alt alta"),
+}
+
+/** "#abc", "abc", "#aabbcc" or "aabbcc" as "#AABBCC"; null for anything else. */
+fun normalizeHexColor(raw: String?): String? {
+    val hex = raw?.trim()?.removePrefix("#") ?: return null
+    if (hex.isEmpty() || hex.any { it !in '0'..'9' && it.lowercaseChar() !in 'a'..'f' }) return null
+    return when (hex.length) {
+        3 -> "#" + hex.map { "$it$it" }.joinToString("").uppercase()
+        6 -> "#" + hex.uppercase()
+        else -> null
+    }
+}
+
+/** ARGB int of a "#RRGGBB" string (opaque); [fallback] when it is not one. */
+fun hexColorArgb(raw: String?, fallback: Int): Int =
+    normalizeHexColor(raw)?.let { (0xFF000000 or it.substring(1).toLong(16)).toInt() } ?: fallback
 
 private fun Float.finiteOr(fallback: Float): Float = if (isNaN() || isInfinite()) fallback else this

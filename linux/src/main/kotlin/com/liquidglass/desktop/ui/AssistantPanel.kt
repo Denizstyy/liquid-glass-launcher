@@ -73,6 +73,7 @@ private val Suggestions = listOf(
     "Bir metin düzenleyici aç",
     "Bu akşam için 3 maddelik bir çalışma planı yap",
     "Fotoğraf düzenlemek için hangi uygulamam var?",
+    "Kilit ekranımı mor ve sade yap",
     "Linux'ta ekran görüntüsü nasıl alırım?",
 )
 
@@ -247,6 +248,17 @@ private fun Bubble(m: ChatMessage, modifier: Modifier) {
                     Text("↗", color = Color(0xFF34C759), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(6.dp))
                     Text("$name açıldı", color = palette.content, fontSize = 13.sp)
+                }
+            }
+            m.changes.forEach { change ->
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x33AF52DE)).padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("✓", color = Color(0xFFBF5AF2), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(6.dp))
+                    Text(change, color = palette.content, fontSize = 13.sp)
                 }
             }
             m.note?.let {

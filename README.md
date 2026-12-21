@@ -1,6 +1,6 @@
 # Liquid Glass Launcher
 
-Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. 1.3.0 ile iki platformda da Claude tabanlı bir yapay zeka asistanı ve daha zengin animasyonlar geldi. 1.4.0'dan itibaren ana ekran sade başlar: yalnızca beş sistem uygulaması; diğerlerini istediğiniz zaman eklersiniz.
+Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. 1.3.0 ile iki platformda da Claude tabanlı bir yapay zeka asistanı ve daha zengin animasyonlar geldi. 1.4.0'dan itibaren ana ekran sade başlar: yalnızca beş sistem uygulaması; diğerlerini istediğiniz zaman eklersiniz. 1.5.0 ile kilit ekranı özelleştirilebilir oldu; görünümünü ayarlardan ya da Claude'a tarif ederek değiştirirsiniz. Bu sürüm ayrıca daha hızlı açılır ve Linux'ta boşta çok daha az iş yapar.
 
 ## İndir
 
@@ -9,8 +9,8 @@ Hazır dosyalar [`downloads/`](downloads) klasöründe (SHA-256 özetleri `downl
 | Platform | Dosya |
 | --- | --- |
 | Android 8.0+ | [LiquidGlassLauncher.apk](downloads/LiquidGlassLauncher.apk) |
-| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.4.0_amd64.deb](downloads/liquid-glass-launcher_1.4.0_amd64.deb) |
-| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.4.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.4.0-linux-x64.tar.gz) |
+| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.5.0_amd64.deb](downloads/liquid-glass-launcher_1.5.0_amd64.deb) |
+| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.5.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.5.0-linux-x64.tar.gz) |
 
 ## Sade ana ekran
 
@@ -21,6 +21,20 @@ Ana ekran yalnızca **beş sistem uygulamasıyla** başlar; diğer her şey Küt
 
 Önceki sürümden güncelleyenlerde ana ekran bir kez bu sade düzene geçer; Android'de eklediğiniz widget'lar korunur. Android'de Ayarlar › Düzeni Sıfırla da aynı düzene döndürür. Uygulamalar silinmez.
 
+## Özelleştirilebilir kilit ekranı
+
+Kilit ekranını ayarlardan tek tek ya da asistana tarif ederek değiştirebilirsiniz: "kilit ekranımı gün batımı renklerine boya", "saati büyük ve alt alta yap, tarihi gizle", "altına 'Bulursanız lütfen arayın' yaz", "eski haline döndür". Asistan ayarları sizin yerinize değiştirir ve yanıtın altında neyin değiştiğini gösterir.
+
+- **Android** (Ayarlar › Kilit Ekranı): saatin kalınlığı, yazı tipi (Sistem, Klasik, Dijital, El yazısı), boyutu ve düzeni (yan yana ya da alt alta), saat rengi, duvar kağıdına sürülen renk tonu, karartma, saatin altındaki yazı; tarih, şarj ve alarm bilgisi, bildirimler, çalan müzik, fener ve kamera düğmeleri tek tek açılıp kapanır.
+- **Linux** (Ayarlar › Ekran Kilidi): masaüstü oturumundaki Kilitle düğmesi swaylock ya da i3lock'u sizin seçtiğiniz arka plan rengiyle veya duvar kağıdınızla açar; yazarken parlayan halkanın rengi, halkanın kendisi, hatalı deneme sayısı ve boş parolayı yok sayma ayarlanır. light-locker ve xscreensaver kendi görünümlerini kullanır.
+
+Asistan kilit ekranında yalnızca görünümü değiştirebilir; kilidi kapatamaz, parolaya ya da izinlere dokunamaz.
+
+## Hız ve pil
+
+- Asistanın altyapısı ancak ilk kullanıldığında yüklenir: başlatıcının açılışında yarım saniyelik bir yük kalktı (ölçüm: 512 ms yerine 6 ms).
+- Linux masaüstü oturumu ses, ağ ve uygulama klasörlerini sürekli yoklamak yerine değişiklikleri dinler (`pactl subscribe`, `nmcli monitor`, dosya sistemi bildirimleri). Boşta 75 saniyede çalıştırılan komut sayısı 59'dan 10'a indi. Bu araçlar yoksa eski yoklama yöntemi kullanılır.
+
 ## Yapay zeka asistanı
 
 İki platformda da Anthropic'in Claude modeliyle çalışan bir asistan var. Soru sorun ya da "hesap makinesini aç" deyin: yanıt yazılırken akarak gelir ve asistan telefonda veya bilgisayarda kurulu uygulamaları sizin yerinize açabilir.
@@ -30,7 +44,7 @@ Ana ekran yalnızca **beş sistem uygulamasıyla** başlar; diğer her şey Küt
 
 Asistan kendi Anthropic API anahtarınızla çalışır: [console.anthropic.com](https://console.anthropic.com) › API Keys'ten bir anahtar oluşturup asistan ekranına yapıştırın. Linux'ta anahtar yerine `ant auth login` ile giriş yapabilir ya da `ANTHROPIC_API_KEY` ortam değişkenini ayarlayabilirsiniz.
 
-Gizlilik ve ücret: sorularınız ve kurulu uygulamalarınızın adları yanıt üretmek için Anthropic'e gönderilir; kullanım API hesabınızdan ücretlendirilir. Anahtar Android'de Android Keystore ile şifrelenir, Linux'ta yalnızca sizin okuyabildiğiniz `~/.config/liquid-glass-launcher/anthropic-api-key` dosyasında durur. Asistanı Ayarlar › Yapay Zeka Asistanı'ndan kapatabilirsiniz.
+Gizlilik ve ücret: sorularınız, kurulu uygulamalarınızın adları ve kilit ekranı ayarlarınız yanıt üretmek için Anthropic'e gönderilir; kullanım API hesabınızdan ücretlendirilir. Anahtar Android'de Android Keystore ile şifrelenir, Linux'ta yalnızca sizin okuyabildiğiniz `~/.config/liquid-glass-launcher/anthropic-api-key` dosyasında durur. Asistanı Ayarlar › Yapay Zeka Asistanı'ndan kapatabilirsiniz.
 
 Animasyonların miktarını Ayarlar › Hareket'ten seçin (**Az**, **Normal**, **Bol**): dalga gibi beliren simgeler, yaylı basma, derinlikli sayfa geçişi, Linux'ta dock büyütmesi. Sistemde animasyonlar kapalıysa Android her zaman **Az**'ı kullanır.
 
@@ -51,11 +65,11 @@ Kurulumdan sonra ana ekran tuşuna basıp **Liquid Glass**'ı varsayılan başla
 
 ```sh
 # Ubuntu / Debian
-sudo apt install ./liquid-glass-launcher_1.4.0_amd64.deb
+sudo apt install ./liquid-glass-launcher_1.5.0_amd64.deb
 
 # Diğer dağıtımlar (yalnızca kendi kullanıcınız için, sudo gerekmez)
-tar xzf liquid-glass-launcher-1.4.0-linux-x64.tar.gz
-sh liquid-glass-launcher-1.4.0/install.sh
+tar xzf liquid-glass-launcher-1.5.0-linux-x64.tar.gz
+sh liquid-glass-launcher-1.5.0/install.sh
 ```
 
 ### Masaüstü oturumu

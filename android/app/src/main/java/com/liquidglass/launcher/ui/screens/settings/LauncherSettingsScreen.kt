@@ -1,7 +1,6 @@
 package com.liquidglass.launcher.ui.screens.settings
 
 import android.os.Build
-import com.liquidglass.launcher.model.LockClockStyle
 import com.liquidglass.launcher.lock.LockLaunchResult
 import com.liquidglass.launcher.lock.LockScreenPermissions
 import com.liquidglass.launcher.lock.LockScreenStatus
@@ -228,17 +227,10 @@ fun LauncherSettingsScreen(
                             checked = settings.lockShowMedia,
                             onCheckedChange = { v -> onUpdate { it.copy(lockShowMedia = v) } },
                         )
-                        Text(
-                            "Saat stili",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = style.content,
-                            modifier = Modifier.padding(start = 18.dp, top = 6.dp),
-                        )
-                        val clockStyles = LockClockStyle.entries
-                        GlassSegmentedControl(
-                            options = clockStyles.map { it.displayName },
-                            selectedIndex = clockStyles.indexOf(settings.lockClockStyle),
-                            onSelect = { i -> onUpdate { it.copy(lockClockStyle = clockStyles[i]) } },
+                        LockLookControls(
+                            settings = settings,
+                            onUpdate = onUpdate,
+                            onAskAssistant = if (settings.assistantEnabled) onOpenAssistant else null,
                         )
                         GlassActionRow("Kilit ekranını önizle", onPreviewLockScreen, glyph = Glyph.LockOpen)
                     }

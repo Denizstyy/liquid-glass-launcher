@@ -51,10 +51,10 @@
       <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/LiquidGlassLauncher.apk">
         <strong>Android</strong><span>APK, Android 8.0 ve üstü, 3,2 MB</span>
       </a>
-      <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/liquid-glass-launcher_1.4.0_amd64.deb">
+      <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/liquid-glass-launcher_1.5.0_amd64.deb">
         <strong>Ubuntu, Debian, Mint</strong><span>.deb paketi, x86-64, 70 MB</span>
       </a>
-      <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/liquid-glass-launcher-1.4.0-linux-x64.tar.gz">
+      <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/liquid-glass-launcher-1.5.0-linux-x64.tar.gz">
         <strong>Diğer Linux dağıtımları</strong><span>Taşınabilir arşiv, x86-64, 88 MB</span>
       </a>
     </div>
@@ -83,12 +83,13 @@
         <ul>
           <li><b>Sade ana ekran.</b> Yalnızca beş sistem uygulamasıyla başlar: Telefon, Mesajlar, Tarayıcı, Kamera, Ayarlar. Diğerlerini Kütüphane'de veya aramada uzun basıp "Ana Ekrana Ekle" ile siz seçersiniz.</li>
           <li><b>Ana ekran düzeni.</b> Sayfalar, dock, klasörler, sürükle-bırak düzenleme ve simgeler sallanırken taşıma.</li>
-          <li><b>Kilit ekranı.</b> İnce cam saat, bildirimler, çalan müzik, fener ve kamera. Yukarı kaydırınca sistemin kendi PIN veya parmak izi ekranına geçer.</li>
+          <li><b>Kilit ekranı.</b> Cam saat, bildirimler, çalan müzik, fener ve kamera. Yukarı kaydırınca sistemin kendi PIN veya parmak izi ekranına geçer.</li>
+          <li><b>Kilit ekranını siz tasarlayın.</b> Saatin yazı tipi, boyutu, rengi ve düzeni, renk tonu, karartma, saatin altındaki yazı ve görünen öğeler. Ayarlardan seçin ya da Claude'a "kilit ekranımı gün batımı renklerine boya" deyin.</li>
           <li><b>Bildirim rozetleri.</b> Okunmamış bildirim sayısı simgelerin köşesinde görünür.</li>
           <li><b>Widget'lar.</b> Saat, pil, Şimdi Çalıyor ve telefondaki tüm Android widget'ları.</li>
           <li><b>Arama ve Kütüphane.</b> Aşağı kaydırınca arama, son sayfada kategorilere ayrılmış uygulamalar.</li>
           <li><b>Simge paketleri.</b> Play Store'daki popüler simge paketleriyle uyumlu.</li>
-          <li><b>Claude asistanı.</b> Aramada ✦ düğmesine veya "Asistana sor"a dokunun; soru sorun ya da "müzik aç" deyin, uygulamayı o açar.</li>
+          <li><b>Claude asistanı.</b> Aramada ✦ düğmesine veya "Asistana sor"a dokunun; soru sorun ya da "müzik aç" deyin, uygulamayı o açar, kilit ekranını o düzenler.</li>
           <li><b>Hareket ayarı.</b> Simgeler dalga gibi belirir, basınca yaylanır, sayfalar derinlikle döner. Ayarlar › Hareket'ten Az, Normal veya Bol seçin.</li>
         </ul>
       </div>
@@ -102,6 +103,7 @@
           <li><b>Dock ve sık kullanılanlar.</b> Sağ tıkla sabitleyin; en çok açtıklarınız üstte belirir.</li>
           <li><b>Klavye kısayolu.</b> <code>liquid-glass-launcher --toggle</code> komutunu Super+Boşluk gibi bir tuşa atayın.</li>
           <li><b>Kendi masaüstü oturumu, X11 veya Wayland.</b> Giriş ekranında <b>Liquid Glass (X11)</b> ya da <b>Liquid Glass (Wayland)</b>'i seçin: alt panel, uygulama gruplayan görev çubuğu, sanal masaüstleri, ses, ağ ve parlaklık menüsü, takvim, masaüstü simgeleri. Super tuşu başlatıcıyı açar.</li>
+          <li><b>Ekran kilidi.</b> Kilitle düğmesi swaylock ya da i3lock'u seçtiğiniz renkle veya duvar kağıdınızla açar. Ayarlar › Ekran Kilidi'nden ya da Claude'a tarif ederek değiştirin.</li>
           <li><b>Claude asistanı.</b> Aramada Tab tuşu, ✦ düğmesi veya <code>liquid-glass-launcher --assistant</code>; Wayland oturumunda Super+A. Cevaplar yazılırken akar, istediğiniz uygulamayı açar.</li>
         </ul>
       </div>
@@ -118,7 +120,7 @@
     <div class="panel glass" role="tabpanel" id="t-deb" aria-labelledby="b-deb">
       <ol>
         <li>.deb dosyasını indirin.</li>
-        <li>İndirilenler klasöründe terminal açıp kurun:<pre><code>sudo apt install ./liquid-glass-launcher_1.4.0_amd64.deb</code></pre></li>
+        <li>İndirilenler klasöründe terminal açıp kurun:<pre><code>sudo apt install ./liquid-glass-launcher_1.5.0_amd64.deb</code></pre></li>
         <li>Uygulama menüsünden <b>Liquid Glass Launcher</b>'ı açın. Ayarlar'dan "Oturum açılınca başlat"ı açarsanız kısayolla anında gelir.</li>
         <li>Tam masaüstü olarak kullanmak için bir pencere yöneticisi kurun:<pre><code>sudo apt install openbox</code></pre>Oturumu kapatın, giriş ekranındaki oturum menüsünden <b>Liquid Glass (X11)</b>'i seçip giriş yapın.</li>
         <li>Wayland tercih ederseniz labwc kurun (paket bunu zaten önerir):<pre><code>sudo apt install labwc xwayland swaylock</code></pre>Giriş ekranında <b>Liquid Glass (Wayland)</b>'i seçin.</li>
@@ -126,9 +128,9 @@
     </div>
     <div class="panel glass" role="tabpanel" id="t-tar" aria-labelledby="b-tar" hidden>
       <ol>
-        <li>Arşivi indirin ve açın:<pre><code>tar xzf liquid-glass-launcher-1.4.0-linux-x64.tar.gz</code></pre></li>
-        <li>Yalnızca kendi kullanıcınız için kurun; yönetici izni gerekmez:<pre><code>sh liquid-glass-launcher-1.4.0/install.sh</code></pre></li>
-        <li>Giriş ekranına <b>Liquid Glass</b> oturumlarını (X11 ve Wayland) eklemek isterseniz (yönetici parolası sorar):<pre><code>sh liquid-glass-launcher-1.4.0/install.sh --session</code></pre></li>
+        <li>Arşivi indirin ve açın:<pre><code>tar xzf liquid-glass-launcher-1.5.0-linux-x64.tar.gz</code></pre></li>
+        <li>Yalnızca kendi kullanıcınız için kurun; yönetici izni gerekmez:<pre><code>sh liquid-glass-launcher-1.5.0/install.sh</code></pre></li>
+        <li>Giriş ekranına <b>Liquid Glass</b> oturumlarını (X11 ve Wayland) eklemek isterseniz (yönetici parolası sorar):<pre><code>sh liquid-glass-launcher-1.5.0/install.sh --session</code></pre></li>
         <li>Kaldırmak için aynı klasördeki <code>uninstall.sh</code> dosyasını çalıştırın.</li>
       </ol>
     </div>

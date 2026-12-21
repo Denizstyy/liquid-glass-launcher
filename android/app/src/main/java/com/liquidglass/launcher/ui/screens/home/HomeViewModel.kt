@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.liquidglass.launcher.AppContainer
 import com.liquidglass.launcher.ai.AiApp
 import com.liquidglass.launcher.ui.screens.assistant.AssistantViewModel
+import com.liquidglass.launcher.lock.LockScreenCustomizer
 import com.liquidglass.launcher.data.apps.AppLibraryBuilder
 import com.liquidglass.launcher.data.apps.AppSearchEngine
 import com.liquidglass.launcher.data.apps.AppsSnapshot
@@ -157,6 +158,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             _events.trySend(LauncherEvent.HideKeyboard)
         },
         onOpenKeyPage = { _events.trySend(LauncherEvent.OpenUrl(ANTHROPIC_KEYS_URL)) },
+        // Settings state is a StateFlow updated atomically, so the engine thread may change it.
+        lockScreen = LockScreenCustomizer(read = { _uiState.value.settings }, update = { transform -> updateSettings(transform) }),
     )
 
     init {

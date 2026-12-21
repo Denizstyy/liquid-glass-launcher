@@ -31,8 +31,16 @@ data class AiApp(val id: String, val name: String, val description: String?)
 
 /** What one user turn produced. */
 sealed interface AiReply {
-    /** [text] is everything the assistant said this turn; [opened] the names of apps it launched. */
-    data class Answer(val text: String, val opened: List<String>, val truncated: Boolean) : AiReply
+    /**
+     * [text] is everything the assistant said this turn; [opened] the names of apps it launched;
+     * [changes] short summaries of the settings it changed.
+     */
+    data class Answer(
+        val text: String,
+        val opened: List<String>,
+        val truncated: Boolean,
+        val changes: List<String> = emptyList(),
+    ) : AiReply
     data class Failure(val message: String, val keyProblem: Boolean = false) : AiReply
     data object Cancelled : AiReply
 }
@@ -71,8 +79,9 @@ class AiEngine(
     /**
      * Runs one user turn. [onText] receives the full assistant text of this turn so far, each time
      * it grows. [openApp] launches an app by id and returns its display name, or null when the
-     * id is unknown or the launch failed. [isActive] is polled while streaming; returning false
-     * stops the turn and leaves the conversation as it was before it.
+     * id is unknown or the launch failed. [lockScreen], when given, lets the assistant change the
+     * lock screen look. [isActive] is polled while streaming; returning false stops the turn and
+     * leaves the conversation as it was before it.
      */
     @Synchronized
     fun send(
@@ -82,6 +91,7 @@ class AiEngine(
         onText: (String) -> Unit,
         openApp: (String) -> String?,
         isActive: () -> Boolean,
+        lockScreen: AiLockScreen? = null,
     ): AiReply {
         val text = userText.trim().take(MAX_USER_CHARS)
         if (text.isEmpty()) return AiReply.Cancelled
@@ -95,9 +105,11 @@ class AiEngine(
             return AiReply.Failure(NO_KEY_MESSAGE, keyProblem = true)
         }
 
-        val system = systemBlocks(apps)
+        val system = systemBlocks(apps, lockScreen)
+        val lockTool = lockScreen?.let(::lockToolFor)
         val shown = StringBuilder()
         val opened = ArrayList<String>()
+        val changes = ArrayList<String>()
         try {
             repeat(MAX_ROUNDS) {
                 if (!isActive()) {
@@ -110,6 +122,7 @@ class AiEngine(
                     .outputConfig(BetaOutputConfig.builder().effort(BetaOutputConfig.Effort.LOW).build())
                     .systemOfBetaTextBlockParams(system)
                     .addTool(OPEN_APP_TOOL)
+                    .apply { if (lockTool != null) addTool(lockTool) }
                     .messages(history.toList())
                     // Refusals are retried server-side on the model Anthropic recommends for them.
                     .fallbacksDefault()
@@ -153,15 +166,15 @@ class AiEngine(
 
                 when (stop) {
                     BetaStopReason.TOOL_USE -> {
-                        val results = runTools(message, apps, openApp, opened)
+                        val results = runTools(message, apps, openApp, opened, lockScreen, changes)
                         history += BetaMessageParam.ofUserOfContentBlockParams(results)
                     }
                     BetaStopReason.PAUSE_TURN -> Unit // Server paused a long turn; sending it back resumes it.
-                    BetaStopReason.MAX_TOKENS -> return AiReply.Answer(shown.toString(), opened, truncated = true)
-                    else -> return AiReply.Answer(shown.toString(), opened, truncated = false)
+                    BetaStopReason.MAX_TOKENS -> return AiReply.Answer(shown.toString(), opened, truncated = true, changes = changes)
+                    else -> return AiReply.Answer(shown.toString(), opened, truncated = false, changes = changes)
                 }
             }
-            return AiReply.Answer(shown.toString(), opened, truncated = true)
+            return AiReply.Answer(shown.toString(), opened, truncated = true, changes = changes)
         } catch (e: UnauthorizedException) {
             rollback(checkpoint)
             return AiReply.Failure("API anahtarı geçersiz. Ayarlardan yeni bir anahtar girin.", keyProblem = true)
@@ -207,27 +220,51 @@ class AiEngine(
         }
     }
 
-    private fun systemBlocks(apps: List<AiApp>): List<BetaTextBlockParam> {
+    /** The tool for one platform's options; rebuilt only if a different [AiLockScreen] is passed. */
+    private fun lockToolFor(lock: AiLockScreen): BetaTool {
+        val cached = lockTool
+        if (cached != null && cached.first === lock) return cached.second
+        return buildLockTool(lock.options).also { lockTool = lock to it }
+    }
+
+    private var lockTool: Pair<AiLockScreen, BetaTool>? = null
+
+    private fun systemBlocks(apps: List<AiApp>, lockScreen: AiLockScreen?): List<BetaTextBlockParam> {
         val catalog = apps.asSequence()
             .take(MAX_APPS)
             .joinToString("\n") { app ->
                 val desc = app.description?.replace('\n', ' ')?.take(80)
                 if (desc.isNullOrBlank()) "${app.id} | ${app.name}" else "${app.id} | ${app.name} | $desc"
             }
-        val stable = """
+        // Joined after trimIndent: an interpolated multi-line catalog would stop it trimming anything.
+        val rules = """
             Sen Liquid Glass Launcher'ın içindeki yardımcı asistansın; kullanıcı seni $platform üzerindeki başlatıcının arama alanından açar.
             Kullanıcıyla onun dilinde, çoğunlukla Türkçe konuş. Yanıtların kısa ve doğrudan olsun: birkaç cümle, gerekirse kısa bir liste. Başlık ve tablo kullanma.
             Kullanıcı bir uygulamayı açmak, bir iş için uygulama bulmak ya da "şunu aç" gibi bir şey istediğinde open_app aracıyla aşağıdaki listeden en uygun uygulamayı aç ve ne açtığını tek cümleyle söyle.
             Listede uygun uygulama yoksa bunu söyle ve kurulabilecek bir uygulama öner; liste dışında bir kimlik uydurma.
-            Uygulama açmak dışında cihazda işlem yapamazsın (dosya, ayar, mesaj, alarm). Bunlar istendiğinde kullanıcıya nasıl yapacağını kısaca anlat.
-            Güncel bilgiye (hava durumu, haberler, kurlar) erişimin yok; böyle bir soruda bunu açıkça söyle.
-
-            Kurulu uygulamalar (kimlik | ad | açıklama):
-            $catalog
         """.trimIndent()
+        val limits = if (lockScreen != null) {
+            LOCK_PROMPT + "\nUygulama açmak ve kilit ekranını düzenlemek dışında cihazda işlem yapamazsın (dosya, diğer ayarlar, mesaj, alarm)."
+        } else {
+            "Uygulama açmak dışında cihazda işlem yapamazsın (dosya, ayar, mesaj, alarm)."
+        }
+        val stable = rules + "\n" + limits +
+            " Bunlar istendiğinde kullanıcıya nasıl yapacağını kısaca anlat.\n" +
+            "Güncel bilgiye (hava durumu, haberler, kurlar) erişimin yok; böyle bir soruda bunu açıkça söyle.\n\n" +
+            "Kurulu uygulamalar (kimlik | ad | açıklama):\n" + catalog
         val now = java.time.ZonedDateTime.now()
-        val volatile = "Şu anki tarih ve saat: " +
-            now.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy EEEE, HH:mm", java.util.Locale.forLanguageTag("tr")))
+        val volatile = buildString {
+            append("Şu anki tarih ve saat: ")
+            append(now.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy EEEE, HH:mm", java.util.Locale.forLanguageTag("tr"))))
+            if (lockScreen != null) {
+                val current = try {
+                    lockScreen.current()
+                } catch (e: RuntimeException) {
+                    "okunamadı"
+                }
+                append("\nKilit ekranının şu anki ayarları: ").append(current)
+            }
+        }
         return listOf(
             BetaTextBlockParam.builder().text(stable).cacheControl(BetaCacheControlEphemeral.builder().build()).build(),
             BetaTextBlockParam.builder().text(volatile).build(),
@@ -239,10 +276,25 @@ class AiEngine(
         apps: List<AiApp>,
         openApp: (String) -> String?,
         opened: MutableList<String>,
+        lockScreen: AiLockScreen?,
+        changes: MutableList<String>,
     ): List<BetaContentBlockParam> {
         val known = apps.associateBy { it.id }
         return afterLastFallback(message.content()).mapNotNull { block -> block.toolUse().orElse(null) }.map { call ->
-            val result = if (call.name() != OPEN_APP) {
+            val result = if (call.name() == CUSTOMIZE_LOCK && lockScreen != null) {
+                val input = readInput(call._input())
+                val outcome = when {
+                    input == null -> AiToolOutcome(false, "Girdi okunamadı; değiştirmek istediğin alanları bir nesne olarak gönder.")
+                    input.isEmpty() -> AiToolOutcome(false, "Hiçbir alan gönderilmedi. Değiştirmek istediğin en az bir alanı gönder.")
+                    else -> try {
+                        lockScreen.apply(input)
+                    } catch (e: RuntimeException) {
+                        AiToolOutcome(false, "Kilit ekranı ayarları kaydedilemedi.")
+                    }
+                }
+                if (outcome.ok) outcome.summary?.let { changes += it }
+                BetaToolResultBlockParam.builder().toolUseId(call.id()).content(outcome.text).isError(!outcome.ok).build()
+            } else if (call.name() != OPEN_APP) {
                 BetaToolResultBlockParam.builder().toolUseId(call.id()).content("Bilinmeyen araç: ${call.name()}").isError(true).build()
             } else {
                 val id = readAppId(call._input())
@@ -270,6 +322,12 @@ class AiEngine(
     companion object {
         const val MODEL = "claude-opus-5-5"
         const val OPEN_APP = "open_app"
+        const val CUSTOMIZE_LOCK = "customize_lock_screen"
+
+        private const val LOCK_PROMPT =
+            "Kullanıcı kilit ekranının görünümünü değiştirmek istediğinde (saat, renk, yazı, gösterilen öğeler, bir tema ya da ruh hali) " +
+                "customize_lock_screen aracını kullan. Yalnızca değişecek alanları gönder. Bir tema tarif edilirse (ör. gün batımı, sade, neon) " +
+                "uygun değerleri sen seç. Sonra neyi değiştirdiğini tek cümleyle söyle."
         const val NO_KEY_MESSAGE = "Yapay zeka için bir Anthropic API anahtarı gerekiyor. Anahtarınızı asistan panelinden ya da ayarlardan girin."
         private const val MAX_TOKENS = 16_000L
         private const val MAX_ROUNDS = 6
@@ -284,7 +342,10 @@ class AiEngine(
                 AnthropicOkHttpClient.fromEnv()
             }
 
-        private val OPEN_APP_TOOL: BetaTool = BetaTool.builder()
+        // Built on first use: creating it loads the SDK and Jackson, which takes about half a
+        // second on a cold JVM and must not happen while the launcher starts.
+        private val OPEN_APP_TOOL: BetaTool by lazy {
+            BetaTool.builder()
             .name(OPEN_APP)
             .description(
                 "Kullanıcının cihazında kurulu bir uygulamayı açar. app_id, sistem isteminde verilen listedeki kimliklerden biri olmalı. " +
@@ -306,16 +367,40 @@ class AiEngine(
             )
             .strict(true)
             .build()
+        }
 
         /** Reads app_id from a tool input; null when the input is cut off, malformed or not a string. */
-        internal fun readAppId(input: JsonValue): String? {
+        internal fun readAppId(input: JsonValue): String? =
+            (readInput(input)?.get("app_id") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+
+        /** A tool input as a map; null when it is cut off or not an object. */
+        internal fun readInput(input: JsonValue): Map<String, Any?>? {
             @Suppress("UNCHECKED_CAST")
-            val map = try {
+            return try {
                 input.convert(Map::class.java) as? Map<String, Any?>
             } catch (e: RuntimeException) {
                 null
             }
-            return (map?.get("app_id") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        }
+
+        /** customize_lock_screen with the platform's options; none of them is required. */
+        internal fun buildLockTool(options: Map<String, Map<String, Any>>): BetaTool {
+            val properties = BetaTool.InputSchema.Properties.builder()
+            options.forEach { (name, schema) -> properties.putAdditionalProperty(name, JsonValue.from(schema)) }
+            return BetaTool.builder()
+                .name(CUSTOMIZE_LOCK)
+                .description(
+                    "Kilit ekranının görünümünü değiştirir ve kaydeder. Yalnızca değiştirmek istediğin alanları gönder; " +
+                        "gönderilmeyen alanlar olduğu gibi kalır. Şu anki değerler sistem isteminde yazar.",
+                )
+                .inputSchema(
+                    BetaTool.InputSchema.builder()
+                        .properties(properties.build())
+                        .putAdditionalProperty("additionalProperties", JsonValue.from(false))
+                        .build(),
+                )
+                .strict(true)
+                .build()
         }
 
         /** Blocks the model still stands behind: everything after the last fallback boundary. */

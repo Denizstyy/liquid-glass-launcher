@@ -5,6 +5,7 @@ import com.liquidglass.desktop.ai.AiApp
 import com.liquidglass.desktop.ai.AiEngine
 import com.liquidglass.desktop.ai.AiKeySource
 import com.liquidglass.desktop.ai.AiKeyStore
+import com.liquidglass.desktop.ai.AiLockScreen
 import com.liquidglass.desktop.ai.AiReply
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +25,8 @@ data class ChatMessage(
     val fromUser: Boolean,
     val text: String,
     val opened: List<String> = emptyList(),
+    /** Settings the assistant changed this turn, e.g. "Kilit ekranı: saat rengi". */
+    val changes: List<String> = emptyList(),
     val error: Boolean = false,
     val streaming: Boolean = false,
     val note: String? = null,
@@ -66,6 +69,8 @@ class AssistantViewModel(
     private val openApp: (String) -> String?,
     private val engine: AiEngine = AiEngine(platform = "Linux masaüstü"),
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Lock screen options the assistant may change; null where there are none. */
+    private val lockScreen: AiLockScreen? = null,
 ) : AssistantActions {
     private val _state = MutableStateFlow(AssistantUiState())
     val state: StateFlow<AssistantUiState> = _state.asStateFlow()
@@ -119,6 +124,7 @@ class AssistantViewModel(
                     onText = { partial -> if (activeTurn.get() == replyId) updateMessage(replyId) { m -> m.copy(text = partial) } },
                     openApp = openApp,
                     isActive = { activeTurn.get() == replyId },
+                    lockScreen = lockScreen,
                 )
             }
             if (activeTurn.get() != replyId) return@launch
@@ -126,8 +132,15 @@ class AssistantViewModel(
             when (reply) {
                 is AiReply.Answer -> updateMessage(replyId) {
                     it.copy(
-                        text = reply.text.ifBlank { if (reply.opened.isNotEmpty()) "Açıldı." else "(Boş yanıt)" },
+                        text = reply.text.ifBlank {
+                            when {
+                                reply.opened.isNotEmpty() -> "Açıldı."
+                                reply.changes.isNotEmpty() -> "Değiştirildi."
+                                else -> "(Boş yanıt)"
+                            }
+                        },
                         opened = reply.opened,
+                        changes = reply.changes,
                         streaming = false,
                         note = if (reply.truncated) "Yanıt uzunluk sınırında kesildi." else null,
                     )

@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,7 +80,10 @@ import com.liquidglass.launcher.data.registerSystemReceiver
 import com.liquidglass.launcher.data.unregisterSystemReceiver
 import com.liquidglass.launcher.model.AppInfo
 import com.liquidglass.launcher.model.LauncherSettings
+import com.liquidglass.launcher.model.LockClockFont
+import com.liquidglass.launcher.model.LockClockLayout
 import com.liquidglass.launcher.model.LockClockStyle
+import com.liquidglass.launcher.model.hexColorArgb
 import com.liquidglass.launcher.ui.components.AppIconImage
 import com.liquidglass.launcher.ui.components.GlassGlyph
 import com.liquidglass.launcher.ui.components.Glyph
@@ -198,19 +202,7 @@ fun LockScreen(
             .draggable(dragState, Orientation.Vertical, onDragStopped = { velocity -> settle(velocity) }),
     ) {
         heightHolder[0] = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
-        // Darken the top and bottom slightly so white text stays legible on any wallpaper.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.28f),
-                        0.35f to Color.Transparent,
-                        0.7f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.35f),
-                    ),
-                ),
-        )
+        LockBackdrop(model.settings)
         Column(
             Modifier
                 .fillMaxSize()
@@ -233,8 +225,19 @@ fun LockScreen(
                 size = 20.dp,
                 modifier = Modifier.semantics { contentDescription = if (model.isUnlocked) "Kilit açık" else "Kilitli" },
             )
-            ClockBlock(model.settings.lockClockStyle)
-            InfoChips()
+            ClockBlock(model.settings)
+            if (model.settings.lockMessage.isNotBlank()) {
+                Text(
+                    model.settings.lockMessage,
+                    color = lockClockColor(model.settings).copy(alpha = 0.9f),
+                    style = MaterialTheme.typography.bodyMedium.copy(shadow = Shadow(Color(0x55000000), Offset(0f, 2f), 8f)),
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 2.dp),
+                )
+            }
+            if (model.settings.lockShowInfoChips) InfoChips()
             Spacer(Modifier.height(18.dp))
             val showMedia = model.settings.lockShowMedia && model.media != null
             val showList = model.settings.lockShowNotifications
@@ -271,7 +274,7 @@ fun LockScreen(
                     }
                 }
             }
-            BottomBar(model, onToggleTorch, onCamera)
+            BottomBar(model, model.settings.lockShowShortcuts, onToggleTorch, onCamera)
         }
         AnimatedVisibility(
             visible = model.preview,
@@ -286,36 +289,95 @@ fun LockScreen(
     }
 }
 
+/** Darkens (and optionally tints) the wallpaper so the text stays legible on any image. */
 @Composable
-private fun ClockBlock(style: LockClockStyle) {
+private fun LockBackdrop(settings: LauncherSettings) {
+    val dim = settings.lockDim
+    // At the default 0.3 only the top and bottom are darkened; above it the whole screen dims too.
+    val edge = (dim / LauncherSettings.DEFAULT_LOCK_DIM).coerceIn(0f, 1f)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = ((dim - LauncherSettings.DEFAULT_LOCK_DIM) * 0.9f).coerceIn(0f, 0.6f)))
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.28f * edge),
+                    0.35f to Color.Transparent,
+                    0.7f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = 0.35f * edge),
+                ),
+            ),
+    )
+    val tint = settings.lockTint?.let { Color(hexColorArgb(it, 0)) }
+    if (tint != null) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to tint.copy(alpha = 0.5f),
+                        0.55f to tint.copy(alpha = 0.12f),
+                        1f to tint.copy(alpha = 0.38f),
+                    ),
+                ),
+        )
+    }
+}
+
+private fun lockClockColor(settings: LauncherSettings): Color =
+    Color(hexColorArgb(settings.lockClockColor, 0xFFFFFFFF.toInt()))
+
+@Composable
+private fun ClockBlock(settings: LauncherSettings) {
     val context = LocalContext.current
     val now = rememberWallClock()
     val is24h = remember(now) { DateFormat.is24HourFormat(context) }
-    val time = remember(now, is24h) { SimpleDateFormat(if (is24h) "HH:mm" else "h:mm", TurkishLocale).format(Date(now)) }
+    val stacked = settings.lockClockLayout == LockClockLayout.STACKED
+    val time = remember(now, is24h, stacked) {
+        val pattern = when {
+            stacked && is24h -> "HH\nmm"
+            stacked -> "h\nmm"
+            is24h -> "HH:mm"
+            else -> "h:mm"
+        }
+        SimpleDateFormat(pattern, TurkishLocale).format(Date(now))
+    }
     val date = remember(now) {
         SimpleDateFormat("EEEE, d MMMM", TurkishLocale).format(Date(now)).replaceFirstChar { it.titlecase(TurkishLocale) }
     }
-    val weight = when (style) {
+    val color = lockClockColor(settings)
+    val weight = when (settings.lockClockStyle) {
         LockClockStyle.THIN -> FontWeight.Thin
         LockClockStyle.REGULAR -> FontWeight.Normal
         LockClockStyle.BOLD -> FontWeight.Bold
     }
+    val family = when (settings.lockClockFont) {
+        LockClockFont.SYSTEM -> FontFamily.Default
+        LockClockFont.SERIF -> FontFamily.Serif
+        LockClockFont.MONO -> FontFamily.Monospace
+        LockClockFont.CURSIVE -> FontFamily.Cursive
+    }
+    val size = settings.lockClockSize.sp.sp
     Spacer(Modifier.height(14.dp))
-    Text(
-        date,
-        color = Color.White.copy(alpha = 0.92f),
-        style = MaterialTheme.typography.titleMedium.copy(shadow = Shadow(Color(0x55000000), Offset(0f, 2f), 8f)),
-    )
+    if (settings.lockShowDate) {
+        Text(
+            date,
+            color = color.copy(alpha = 0.92f),
+            style = MaterialTheme.typography.titleMedium.copy(shadow = Shadow(Color(0x55000000), Offset(0f, 2f), 8f)),
+        )
+    }
     // Glassy clock: a vertical white gradient with a soft shadow reads as frosted, light-catching glyphs.
     Text(
         time,
         textAlign = TextAlign.Center,
-        maxLines = 1,
+        maxLines = if (stacked) 2 else 1,
         style = TextStyle(
-            fontSize = 104.sp,
+            fontSize = size,
+            lineHeight = if (stacked) size * 0.92f else size * 1.15f,
+            fontFamily = family,
             fontWeight = weight,
-            letterSpacing = (-2).sp,
-            brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.98f), Color.White.copy(alpha = 0.72f))),
+            letterSpacing = if (settings.lockClockFont == LockClockFont.MONO) 0.sp else (-2).sp,
+            brush = Brush.verticalGradient(listOf(color.copy(alpha = 0.98f), color.copy(alpha = 0.72f))),
             shadow = Shadow(Color(0x40000000), Offset(0f, 4f), 18f),
         ),
     )
@@ -442,14 +504,14 @@ private fun NotificationCard(notification: LockNotification, app: AppInfo?, onOp
 }
 
 @Composable
-private fun BottomBar(model: LockScreenModel, onToggleTorch: () -> Unit, onCamera: () -> Unit) {
+private fun BottomBar(model: LockScreenModel, shortcuts: Boolean, onToggleTorch: () -> Unit, onCamera: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 40.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (model.torchAvailable) {
+        if (shortcuts && model.torchAvailable) {
             RoundGlassButton(Glyph.Flashlight, if (model.torchOn) "Feneri kapat" else "Feneri aç", active = model.torchOn, onClick = onToggleTorch)
         } else {
             Spacer(Modifier.size(54.dp))
@@ -464,7 +526,7 @@ private fun BottomBar(model: LockScreenModel, onToggleTorch: () -> Unit, onCamer
             Spacer(Modifier.height(10.dp))
             Box(Modifier.size(width = 134.dp, height = 5.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.9f)))
         }
-        RoundGlassButton(Glyph.Camera, "Kamera", active = false, onClick = onCamera)
+        if (shortcuts) RoundGlassButton(Glyph.Camera, "Kamera", active = false, onClick = onCamera) else Spacer(Modifier.size(54.dp))
     }
 }
 

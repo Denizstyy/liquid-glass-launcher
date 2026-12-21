@@ -2,6 +2,8 @@ package com.liquidglass.desktop.system
 
 import androidx.compose.runtime.Immutable
 import com.liquidglass.desktop.desktop.runCommand
+import com.liquidglass.desktop.model.LauncherSettings
+import com.liquidglass.desktop.model.normalizeHexColor
 import java.io.File
 import java.util.Locale
 
@@ -42,6 +44,16 @@ class VolumeControl {
             pactl -> runCommand(listOf("pactl", "set-sink-volume", "@DEFAULT_SINK@", "$p%"))
         }
     }
+
+    /**
+     * Sound server events (PulseAudio, or PipeWire through pipewire-pulse): a new line for every
+     * change. Only output devices and the server (default device) matter; playback streams are
+     * ignored because they change constantly while audio plays.
+     */
+    fun watcher(): LineWatcher? = if (pactl) LineWatcher(listOf("pactl", "subscribe")) else null
+
+    fun isVolumeEvent(line: String): Boolean =
+        (line.contains(" sink ") || line.contains(" sink #") || line.contains("server")) && !line.contains("sink-input")
 
     fun toggleMute() {
         when {
@@ -115,6 +127,9 @@ class NetworkMonitor(private val netRoot: File = File("/sys/class/net")) {
 
     fun canToggleWifi(): Boolean = nmcli
 
+    /** NetworkManager prints a line for every connection or device change. */
+    fun watcher(): LineWatcher? = if (nmcli) LineWatcher(listOf("nmcli", "monitor")) else null
+
     fun setWifi(enabled: Boolean) {
         if (nmcli) runCommand(listOf("nmcli", "radio", "wifi", if (enabled) "on" else "off"), timeoutMs = 5_000)
     }
@@ -139,14 +154,26 @@ class NetworkMonitor(private val netRoot: File = File("/sys/class/net")) {
 
 /** Session actions; each returns an error message, or null on success. */
 class PowerActions(private val wayland: Boolean = System.getenv("WAYLAND_DISPLAY") != null) {
-    fun lock(): String? = when {
+    /** The locker [lock] would start, or null when none is installed. */
+    fun lockerName(): String? = when {
+        wayland && available("swaylock") -> "swaylock"
+        wayland && available("gtklock") -> "gtklock"
+        available("light-locker-command") -> "light-locker"
+        available("xscreensaver-command") -> "xscreensaver"
+        available("xdg-screensaver") -> "xdg-screensaver"
+        available("i3lock") -> "i3lock"
+        else -> null
+    }
+
+    /** Locks with the first locker found; swaylock and i3lock follow [look], the others keep their own style. */
+    fun lock(look: LockLook = LockLook()): String? = when {
         // Under Wayland only a Wayland locker (ext-session-lock) can cover the screen.
-        wayland && available("swaylock") && detach(listOf("swaylock", "-f", "-c", "1b1d2a")) -> null
+        wayland && available("swaylock") && detach(swaylockCommand(look)) -> null
         wayland && available("gtklock") && detach(listOf("gtklock", "-d")) -> null
         available("light-locker-command") && runCommand(listOf("light-locker-command", "-l"), 3_000) != null -> null
         available("xscreensaver-command") && runCommand(listOf("xscreensaver-command", "-lock"), 3_000) != null -> null
         available("xdg-screensaver") && runCommand(listOf("xdg-screensaver", "lock"), 5_000) != null -> null
-        available("i3lock") && detach(listOf("i3lock", "-c", "1b1d2a")) -> null
+        available("i3lock") && detach(i3lockCommand(look)) -> null
         else -> if (wayland) "Ekran kilitleyici bulunamadı (swaylock kurun)" else "Ekran kilitleyici bulunamadı (light-locker, xscreensaver veya i3lock kurun)"
     }
 
@@ -196,4 +223,61 @@ private fun File.readSafe(): String? = try {
     if (isFile) readText() else null
 } catch (e: java.io.IOException) {
     null
+}
+
+/** What the screen locker looks like; built from the launcher settings. */
+data class LockLook(
+    val color: String = LauncherSettings.DEFAULT_LOCK_COLOR,
+    val accent: String = LauncherSettings.DEFAULT_LOCK_ACCENT,
+    /** An existing image file to show instead of [color], or null. */
+    val wallpaper: String? = null,
+    val indicator: Boolean = true,
+    val failedAttempts: Boolean = true,
+    val ignoreEmpty: Boolean = true,
+) {
+    companion object {
+        fun from(settings: LauncherSettings): LockLook = LockLook(
+            color = settings.lockColor,
+            accent = settings.lockAccent,
+            wallpaper = settings.wallpaperPath?.takeIf { settings.lockUseWallpaper && File(it).isFile },
+            indicator = settings.lockShowIndicator,
+            failedAttempts = settings.lockShowFailedAttempts,
+            ignoreEmpty = settings.lockIgnoreEmptyPassword,
+        )
+    }
+}
+
+/** "#1B1D2A" as the "1b1d2a" both lockers take; a safe default for anything malformed. */
+private fun lockerHex(color: String, fallback: String): String =
+    (normalizeHexColor(color) ?: fallback).removePrefix("#").lowercase()
+
+/** swaylock arguments for [look]; colors in RRGGBB[AA]. */
+fun swaylockCommand(look: LockLook): List<String> = buildList {
+    add("swaylock")
+    add("-f")
+    add("-c"); add(lockerHex(look.color, LauncherSettings.DEFAULT_LOCK_COLOR))
+    look.wallpaper?.let { add("-i"); add(it); add("-s"); add("fill") }
+    if (look.ignoreEmpty) add("-e")
+    if (look.failedAttempts) add("-F")
+    if (!look.indicator) {
+        add("--no-unlock-indicator")
+    } else {
+        val accent = lockerHex(look.accent, LauncherSettings.DEFAULT_LOCK_ACCENT)
+        add("--ring-color"); add(accent)
+        add("--key-hl-color"); add("ffffff")
+        add("--inside-color"); add("00000066")
+        add("--line-color"); add("00000000")
+        add("--separator-color"); add("00000000")
+        add("--text-color"); add("ffffff")
+    }
+}
+
+/** i3lock arguments for [look]; i3lock reads only PNG images, so other wallpapers fall back to the color. */
+fun i3lockCommand(look: LockLook): List<String> = buildList {
+    add("i3lock")
+    add("-c"); add(lockerHex(look.color, LauncherSettings.DEFAULT_LOCK_COLOR))
+    look.wallpaper?.takeIf { it.endsWith(".png", ignoreCase = true) }?.let { add("-i"); add(it) }
+    if (look.ignoreEmpty) add("-e")
+    if (look.failedAttempts) add("-f")
+    if (!look.indicator) add("-u")
 }

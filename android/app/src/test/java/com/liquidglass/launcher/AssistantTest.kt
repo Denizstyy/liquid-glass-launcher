@@ -7,6 +7,9 @@ import com.liquidglass.launcher.ai.AiKeySource
 import com.liquidglass.launcher.ai.AiKeyStore
 import com.liquidglass.launcher.ai.AiReply
 import com.liquidglass.launcher.ai.SecretCipher
+import com.liquidglass.launcher.lock.LockScreenCustomizer
+import com.liquidglass.launcher.model.LauncherSettings
+import com.liquidglass.launcher.model.LockClockLayout
 import com.liquidglass.launcher.ui.screens.assistant.AssistantViewModel
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.sun.net.httpserver.HttpServer
@@ -157,6 +160,44 @@ class AssistantTest {
         vm.close()
         assertTrue(closed)
         assertFalse(vm.state.value.open)
+    }
+
+    @Test fun viewModelCustomizesLockScreen() {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val store = AiKeyStore(context, SoftCipher()).apply { assertTrue(save(key)) }
+        val input = "{\\\"clock_color\\\":\\\"#ffd3b0\\\",\\\"clock_layout\\\":\\\"stacked\\\",\\\"tint_color\\\":\\\"#ff7a1a\\\"}"
+        responses += sse(
+            start("m1"),
+            """{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_l","name":"customize_lock_screen","input":{}}}""",
+            """{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"$input"}}""",
+            """{"type":"content_block_stop","index":0}""",
+            *end("tool_use"),
+        )
+        responses += text("m2", "Gün batımı teması hazır.")
+        var settings = LauncherSettings(lockScreenEnabled = true)
+        val vm = AssistantViewModel(
+            scope = scope,
+            keyStore = store,
+            apps = { emptyList() },
+            openApp = { null },
+            onClose = {},
+            onOpenKeyPage = {},
+            engine = engine(),
+            lockScreen = LockScreenCustomizer(read = { settings }, update = { settings = it(settings) }),
+        )
+        vm.start()
+        waitFor { vm.state.value.ready }
+        vm.open("kilit ekranımı gün batımı yap")
+        waitFor { !vm.state.value.busy && vm.state.value.messages.size == 2 }
+        val answer = vm.state.value.messages.last()
+        assertEquals("Gün batımı teması hazır.", answer.text)
+        assertEquals(listOf("Kilit ekranı: saat düzeni, saat rengi, renk tonu"), answer.changes)
+        assertEquals("#FFD3B0", settings.lockClockColor)
+        assertEquals(LockClockLayout.STACKED, settings.lockClockLayout)
+        assertEquals("#FF7A1A", settings.lockTint)
+        assertTrue(requests[0].contains("clock_color=#FFFFFF"))
+        assertTrue(requests[0].contains("\"name\":\"customize_lock_screen\""))
+        assertTrue(requests[1].contains("Kaydedildi"))
     }
 
     @Test fun viewModelAsksForKeyFirst() {
