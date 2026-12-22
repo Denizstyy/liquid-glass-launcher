@@ -212,6 +212,54 @@ class AiTest {
         assertTrue(requests.single().contains("Uygulama açmak dışında"))
     }
 
+    private fun apiError(type: String, message: String) =
+        """{"type":"error","error":{"type":"$type","message":"$message"}}"""
+
+    @Test fun retriesWithoutFallbacksWhenAccountLacksThem() {
+        responses += 400 to apiError("invalid_request_error", "fallbacks: this beta is not enabled for your organization")
+        responses += 200 to textMessage("msg_1", "end_turn", "Merhaba!")
+        val reply = send("selam")
+        assertEquals("Merhaba!", (reply as AiReply.Answer).text)
+        assertEquals(2, requests.size)
+        assertTrue(requests[0].contains("\"fallbacks\""))
+        assertFalse(requests[1].contains("\"fallbacks\""))
+        // Remembered for the rest of the conversation.
+        responses += 200 to textMessage("msg_2", "end_turn", "Tamam.")
+        send("devam")
+        assertFalse(requests[2].contains("\"fallbacks\""))
+    }
+
+    @Test fun noCreditSaysSo() {
+        responses += 400 to apiError("invalid_request_error", "Your credit balance is too low to access the Anthropic API.")
+        val reply = send("selam")
+        assertEquals(AiEngine.NO_CREDIT_MESSAGE, (reply as AiReply.Failure).message)
+        assertTrue(engine.isEmpty)
+    }
+
+    @Test fun movesToNextModelWhenKeyLacksOne() {
+        responses += 404 to apiError("not_found_error", "model: claude-opus-5-5")
+        responses += 200 to textMessage("msg_1", "end_turn", "Buradayım.")
+        val reply = send("selam")
+        assertEquals("Buradayım.", (reply as AiReply.Answer).text)
+        assertTrue(requests[1].contains("\"model\":\"claude-sonnet-5-5\""))
+    }
+
+    @Test fun overloadTriesAnotherModelForThisTurn() {
+        responses += 529 to apiError("overloaded_error", "Overloaded")
+        responses += 200 to textMessage("msg_1", "end_turn", "Geldim.")
+        responses += 200 to textMessage("msg_2", "end_turn", "Yine Opus.")
+        assertEquals("Geldim.", (send("selam") as AiReply.Answer).text)
+        assertTrue(requests.last().contains("\"model\":\"claude-sonnet-5-5\""))
+        send("tekrar")
+        assertTrue(requests.last().contains("\"model\":\"claude-opus-5-5\""))
+    }
+
+    @Test fun otherErrorsShowTheApiText() {
+        responses += 400 to apiError("invalid_request_error", "messages: something odd")
+        val reply = send("selam") as AiReply.Failure
+        assertTrue(reply.message, reply.message.contains("messages: something odd"))
+    }
+
     @Test fun readsAppIdDefensively() {
         assertEquals("gimp", AiEngine.readAppId(JsonValue.from(mapOf("app_id" to " gimp "))))
         assertNull(AiEngine.readAppId(JsonValue.from(mapOf("app_id" to 5))))

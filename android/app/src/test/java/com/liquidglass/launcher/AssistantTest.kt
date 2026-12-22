@@ -19,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -59,9 +60,11 @@ class AssistantTest {
         createContext("/") { ex ->
             requests += ex.requestBody.readBytes().decodeToString()
             val body = synchronized(responses) { responses.removeFirstOrNull() } ?: ""
-            ex.responseHeaders.add("Content-Type", "text/event-stream")
-            val bytes = body.toByteArray()
-            ex.sendResponseHeaders(200, bytes.size.toLong())
+            // An "ERR <status> <json>" entry answers with that API error.
+            val error = Regex("^ERR (\\d{3}) ").find(body)
+            ex.responseHeaders.add("Content-Type", if (error != null) "application/json" else "text/event-stream")
+            val bytes = (if (error != null) body.substring(error.range.last + 1) else body).toByteArray()
+            ex.sendResponseHeaders(error?.groupValues?.get(1)?.toInt() ?: 200, bytes.size.toLong())
             ex.responseBody.use { it.write(bytes) }
         }
         start()
@@ -198,6 +201,28 @@ class AssistantTest {
         assertTrue(requests[0].contains("clock_color=#FFFFFF"))
         assertTrue(requests[0].contains("\"name\":\"customize_lock_screen\""))
         assertTrue(requests[1].contains("Kaydedildi"))
+    }
+
+    @Test fun engineRecoversFromAccountErrors() = runBlocking {
+        val engine = engine()
+        val apps = listOf(AiApp("com.example.notes/.Main", "Notlar", null))
+        // The account lacks the fallback beta: the same request goes out without it.
+        responses += """ERR 400 {"type":"error","error":{"type":"invalid_request_error","message":"fallbacks: not enabled"}}"""
+        responses += text("m1", "Merhaba!")
+        val first = engine.send(key, "selam", apps, {}, { null }, { true })
+        assertEquals("Merhaba!", (first as AiReply.Answer).text)
+        assertTrue(requests[0].contains("\"fallbacks\""))
+        assertFalse(requests[1].contains("\"fallbacks\""))
+        // No credit: said plainly, and the question is not kept.
+        responses += """ERR 400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}"""
+        val second = engine.send(key, "tekrar", apps, {}, { null }, { true })
+        assertEquals(AiEngine.NO_CREDIT_MESSAGE, (second as AiReply.Failure).message)
+        // A model the key cannot use: the next one answers.
+        responses += """ERR 404 {"type":"error","error":{"type":"not_found_error","message":"model: claude-opus-5-5"}}"""
+        responses += text("m2", "Buradayım.")
+        val third = engine.send(key, "orada mısın", apps, {}, { null }, { true })
+        assertEquals("Buradayım.", (third as AiReply.Answer).text)
+        assertTrue(requests.last().contains("\"model\":\"claude-sonnet-5-5\""))
     }
 
     @Test fun viewModelAsksForKeyFirst() {

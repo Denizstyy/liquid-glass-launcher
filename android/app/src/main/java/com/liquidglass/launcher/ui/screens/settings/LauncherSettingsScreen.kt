@@ -227,13 +227,14 @@ fun LauncherSettingsScreen(
                             checked = settings.lockShowMedia,
                             onCheckedChange = { v -> onUpdate { it.copy(lockShowMedia = v) } },
                         )
-                        LockLookControls(
-                            settings = settings,
-                            onUpdate = onUpdate,
-                            onAskAssistant = if (settings.assistantEnabled) onOpenAssistant else null,
-                        )
-                        GlassActionRow("Kilit ekranını önizle", onPreviewLockScreen, glyph = Glyph.LockOpen)
                     }
+                    // The look can be set up (by hand or with Claude) and previewed before turning it on.
+                    GlassActionRow("Kilit ekranını önizle", onPreviewLockScreen, glyph = Glyph.LockOpen)
+                    LockLookControls(
+                        settings = settings,
+                        onUpdate = onUpdate,
+                        onAskAssistant = if (settings.assistantEnabled) onOpenAssistant else null,
+                    )
                 }
 
                 GlassSection(title = "İkon Paketi") {

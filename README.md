@@ -1,6 +1,6 @@
 # Liquid Glass Launcher
 
-Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. 1.3.0 ile iki platformda da Claude tabanlı bir yapay zeka asistanı ve daha zengin animasyonlar geldi. 1.4.0'dan itibaren ana ekran sade başlar: yalnızca beş sistem uygulaması; diğerlerini istediğiniz zaman eklersiniz. 1.5.0 ile kilit ekranı özelleştirilebilir oldu; görünümünü ayarlardan ya da Claude'a tarif ederek değiştirirsiniz. Bu sürüm ayrıca daha hızlı açılır ve Linux'ta boşta çok daha az iş yapar.
+Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. 1.3.0 ile iki platformda da Claude tabanlı bir yapay zeka asistanı ve daha zengin animasyonlar geldi. 1.4.0'dan itibaren ana ekran sade başlar: yalnızca beş sistem uygulaması; diğerlerini istediğiniz zaman eklersiniz. 1.5.0 ile kilit ekranı özelleştirilebilir oldu; görünümünü ayarlardan ya da Claude'a tarif ederek değiştirirsiniz. 1.5.1 asistanı sağlamlaştırır: bazı hesaplarda yanıt vermeme sorunu giderildi ve hatalar artık sebebiyle gösteriliyor.
 
 ## İndir
 
@@ -9,8 +9,8 @@ Hazır dosyalar [`downloads/`](downloads) klasöründe (SHA-256 özetleri `downl
 | Platform | Dosya |
 | --- | --- |
 | Android 8.0+ | [LiquidGlassLauncher.apk](downloads/LiquidGlassLauncher.apk) |
-| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.5.0_amd64.deb](downloads/liquid-glass-launcher_1.5.0_amd64.deb) |
-| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.5.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.5.0-linux-x64.tar.gz) |
+| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.5.1_amd64.deb](downloads/liquid-glass-launcher_1.5.1_amd64.deb) |
+| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.5.1-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.5.1-linux-x64.tar.gz) |
 
 ## Sade ana ekran
 
@@ -44,6 +44,14 @@ Asistan kilit ekranında yalnızca görünümü değiştirebilir; kilidi kapatam
 
 Asistan kendi Anthropic API anahtarınızla çalışır: [console.anthropic.com](https://console.anthropic.com) › API Keys'ten bir anahtar oluşturup asistan ekranına yapıştırın. Linux'ta anahtar yerine `ant auth login` ile giriş yapabilir ya da `ANTHROPIC_API_KEY` ortam değişkenini ayarlayabilirsiniz.
 
+Asistan yanıt vermiyorsa ekrandaki hata mesajına bakın; 1.5.1'den itibaren sebebi açıkça yazar:
+
+- **"API anahtarı gerekiyor" / "API anahtarı geçersiz":** anahtarı yeniden oluşturup yapıştırın. Claude.ai aboneliği API anahtarı yerine geçmez.
+- **"Anthropic hesabınızda kredi yok":** console.anthropic.com › Plans & Billing'den kredi yükleyin.
+- **"Claude'a bağlanılamadı":** internet bağlantısını kontrol edin.
+
+Hesabınız bir özelliği ya da modeli desteklemiyorsa asistan bunu kendisi fark eder ve isteği uygun biçimde yeniden gönderir.
+
 Gizlilik ve ücret: sorularınız, kurulu uygulamalarınızın adları ve kilit ekranı ayarlarınız yanıt üretmek için Anthropic'e gönderilir; kullanım API hesabınızdan ücretlendirilir. Anahtar Android'de Android Keystore ile şifrelenir, Linux'ta yalnızca sizin okuyabildiğiniz `~/.config/liquid-glass-launcher/anthropic-api-key` dosyasında durur. Asistanı Ayarlar › Yapay Zeka Asistanı'ndan kapatabilirsiniz.
 
 Animasyonların miktarını Ayarlar › Hareket'ten seçin (**Az**, **Normal**, **Bol**): dalga gibi beliren simgeler, yaylı basma, derinlikli sayfa geçişi, Linux'ta dock büyütmesi. Sistemde animasyonlar kapalıysa Android her zaman **Az**'ı kullanır.
@@ -65,11 +73,11 @@ Kurulumdan sonra ana ekran tuşuna basıp **Liquid Glass**'ı varsayılan başla
 
 ```sh
 # Ubuntu / Debian
-sudo apt install ./liquid-glass-launcher_1.5.0_amd64.deb
+sudo apt install ./liquid-glass-launcher_1.5.1_amd64.deb
 
 # Diğer dağıtımlar (yalnızca kendi kullanıcınız için, sudo gerekmez)
-tar xzf liquid-glass-launcher-1.5.0-linux-x64.tar.gz
-sh liquid-glass-launcher-1.5.0/install.sh
+tar xzf liquid-glass-launcher-1.5.1-linux-x64.tar.gz
+sh liquid-glass-launcher-1.5.1/install.sh
 ```
 
 ### Masaüstü oturumu

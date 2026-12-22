@@ -7,8 +7,10 @@ import com.anthropic.errors.AnthropicIoException
 import com.anthropic.errors.AnthropicServiceException
 import com.anthropic.errors.BadRequestException
 import com.anthropic.errors.InternalServerException
+import com.anthropic.errors.NotFoundException
 import com.anthropic.errors.NoCredentialsException
 import com.anthropic.errors.OverloadedException
+import com.anthropic.errors.PaymentRequiredException
 import com.anthropic.errors.PermissionDeniedException
 import com.anthropic.errors.RateLimitException
 import com.anthropic.errors.UnauthorizedException
@@ -57,6 +59,10 @@ class AiEngine(
     private val clientFactory: (apiKey: String?) -> AnthropicClient = ::defaultClient,
 ) {
     private val history = ArrayList<BetaMessageParam>()
+    /** Index into [MODELS]; moves on when the key has no access to a model. */
+    private var modelIndex = 0
+    /** Off once the account turns out not to accept server-side fallbacks. */
+    private var useFallbacks = true
     private var client: AnthropicClient? = null
     private var clientKey: String? = null
 
@@ -112,42 +118,76 @@ class AiEngine(
         val opened = ArrayList<String>()
         val changes = ArrayList<String>()
         try {
-            repeat(MAX_ROUNDS) {
+            var rounds = 0
+            // Moves this turn to the next model while the current one is overloaded.
+            var overloadShift = 0
+            while (rounds < MAX_ROUNDS) {
                 if (!isActive()) {
                     rollback(checkpoint)
                     return AiReply.Cancelled
                 }
+                val model = MODELS[(modelIndex + overloadShift).coerceAtMost(MODELS.lastIndex)]
+                val fallbacks = useFallbacks && model in FALLBACK_MODELS
                 val params = MessageCreateParams.builder()
-                    .model(MODEL)
+                    .model(model)
                     .maxTokens(MAX_TOKENS)
                     .outputConfig(BetaOutputConfig.builder().effort(BetaOutputConfig.Effort.LOW).build())
                     .systemOfBetaTextBlockParams(system)
                     .addTool(OPEN_APP_TOOL)
                     .apply { if (lockTool != null) addTool(lockTool) }
                     .messages(history.toList())
-                    // Refusals are retried server-side on the model Anthropic recommends for them.
-                    .fallbacksDefault()
-                    .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
+                    .apply {
+                        // Refusals are retried server-side on the model Anthropic recommends for them.
+                        if (fallbacks) {
+                            fallbacksDefault()
+                            addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
+                        }
+                    }
                     .build()
 
                 val prefix = shown.toString()
                 val streamed = StringBuilder()
                 val accumulator = BetaMessageAccumulator.create()
-                c.beta().messages().createStreaming(params).use { stream ->
-                    val events = stream.stream().iterator()
-                    while (events.hasNext()) {
-                        if (!isActive()) {
-                            rollback(checkpoint)
-                            return AiReply.Cancelled
-                        }
-                        val event = events.next()
-                        accumulator.accumulate(event)
-                        event.contentBlockDelta().flatMap { it.delta().text() }.ifPresent { delta ->
-                            streamed.append(delta.text())
-                            onText(joinParagraphs(prefix, streamed.toString()))
+                try {
+                    c.beta().messages().createStreaming(params).use { stream ->
+                        val events = stream.stream().iterator()
+                        while (events.hasNext()) {
+                            if (!isActive()) {
+                                rollback(checkpoint)
+                                return AiReply.Cancelled
+                            }
+                            val event = events.next()
+                            accumulator.accumulate(event)
+                            event.contentBlockDelta().flatMap { it.delta().text() }.ifPresent { delta ->
+                                streamed.append(delta.text())
+                                onText(joinParagraphs(prefix, streamed.toString()))
+                            }
                         }
                     }
+                } catch (e: BadRequestException) {
+                    // Not every account has the fallback beta; the same request without it is valid.
+                    if (fallbacks && mentionsAny(e, "fallback", "beta")) {
+                        useFallbacks = false
+                        onText(prefix)
+                        continue
+                    }
+                    throw e
+                } catch (e: NotFoundException) {
+                    if (modelIndex < MODELS.lastIndex) {
+                        modelIndex++
+                        onText(prefix)
+                        continue
+                    }
+                    throw e
+                } catch (e: OverloadedException) {
+                    if (modelIndex + overloadShift < MODELS.lastIndex) {
+                        overloadShift++
+                        onText(prefix)
+                        continue
+                    }
+                    throw e
                 }
+                rounds++
                 val message = accumulator.message()
                 val stop = message.stopReason().orElse(null)
 
@@ -181,7 +221,10 @@ class AiEngine(
             return AiReply.Failure("API anahtarı geçersiz. Ayarlardan yeni bir anahtar girin.", keyProblem = true)
         } catch (e: PermissionDeniedException) {
             rollback(checkpoint)
-            return AiReply.Failure("Bu API anahtarının Claude'u kullanma izni yok.", keyProblem = true)
+            return AiReply.Failure("Bu API anahtarının Claude'u kullanma izni yok." + detail(e), keyProblem = true)
+        } catch (e: PaymentRequiredException) {
+            rollback(checkpoint)
+            return AiReply.Failure(NO_CREDIT_MESSAGE)
         } catch (e: RateLimitException) {
             rollback(checkpoint)
             return AiReply.Failure("Çok fazla istek gönderildi. Biraz bekleyip tekrar deneyin.")
@@ -192,18 +235,29 @@ class AiEngine(
             rollback(checkpoint)
             return AiReply.Failure("Claude sunucusunda bir hata oluştu. Tekrar deneyin.")
         } catch (e: BadRequestException) {
+            if (mentionsAny(e, "credit balance", "billing", "purchase credits")) {
+                rollback(checkpoint)
+                return AiReply.Failure(NO_CREDIT_MESSAGE)
+            }
             // Most likely a conversation the API no longer accepts; start over rather than loop.
             history.clear()
-            return AiReply.Failure("İstek reddedildi, sohbet sıfırlandı. Lütfen tekrar sorun.")
+            return AiReply.Failure("İstek reddedildi, sohbet sıfırlandı. Lütfen tekrar sorun." + detail(e))
+        } catch (e: NotFoundException) {
+            rollback(checkpoint)
+            return AiReply.Failure("Bu API anahtarıyla Claude modellerine erişilemiyor." + detail(e), keyProblem = true)
         } catch (e: AnthropicServiceException) {
             rollback(checkpoint)
-            return AiReply.Failure("Claude hata döndürdü (${e.statusCode()}). Tekrar deneyin.")
+            return AiReply.Failure("Claude hata döndürdü (${e.statusCode()})." + detail(e) + " Tekrar deneyin.")
         } catch (e: NoCredentialsException) {
             rollback(checkpoint)
             return AiReply.Failure(NO_KEY_MESSAGE, keyProblem = true)
         } catch (e: AnthropicIoException) {
             rollback(checkpoint)
             return if (isActive()) AiReply.Failure("Claude'a bağlanılamadı. İnternet bağlantınızı kontrol edin.") else AiReply.Cancelled
+        } catch (e: RuntimeException) {
+            // A response the SDK could not read, or any other surprise: report it instead of crashing the launcher.
+            rollback(checkpoint)
+            return AiReply.Failure("Claude'un yanıtı işlenemedi (${e.javaClass.simpleName}). Tekrar deneyin.")
         }
     }
 
@@ -321,7 +375,13 @@ class AiEngine(
     }
 
     companion object {
-        const val MODEL = "claude-opus-5-5"
+        /** Tried in order; a key without access to one moves on to the next. */
+        val MODELS = listOf("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5")
+        val MODEL = MODELS.first()
+        /** Models that take the server-side refusal fallback. */
+        private val FALLBACK_MODELS = setOf("claude-opus-5-5", "claude-sonnet-5-5")
+        const val NO_CREDIT_MESSAGE =
+            "Anthropic hesabınızda kredi yok. console.anthropic.com › Plans & Billing bölümünden kredi yükleyin, sonra tekrar deneyin."
         const val OPEN_APP = "open_app"
         const val CUSTOMIZE_LOCK = "customize_lock_screen"
 
@@ -365,6 +425,26 @@ class AiEngine(
             .strict(true)
             .build()
         }
+
+        /** The API's own error text, e.g. "model: not found". */
+        internal fun apiMessage(e: AnthropicServiceException): String? {
+            val fromBody = try {
+                @Suppress("UNCHECKED_CAST")
+                val body = e.body().convert(Map::class.java) as? Map<String, Any?>
+                (body?.get("error") as? Map<*, *>)?.get("message") as? String
+            } catch (x: RuntimeException) {
+                null
+            }
+            return (fromBody ?: e.message)?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() }
+        }
+
+        private fun mentionsAny(e: AnthropicServiceException, vararg words: String): Boolean {
+            val text = (apiMessage(e).orEmpty() + " " + e.message.orEmpty()).lowercase()
+            return words.any { it in text }
+        }
+
+        private fun detail(e: AnthropicServiceException): String =
+            apiMessage(e)?.let { " (Ayrıntı: ${it.take(160)})" }.orEmpty()
 
         /** Reads app_id from a tool input; null when the input is cut off, malformed or not a string. */
         internal fun readAppId(input: JsonValue): String? =

@@ -70,7 +70,7 @@ import com.liquidglass.desktop.x11.X11Events
 /** Set LIQUID_GLASS_DEBUG=1 to log focus and window events to stderr. */
 val DEBUG = System.getenv("LIQUID_GLASS_DEBUG") != null
 
-const val APP_VERSION = "1.5.0"
+const val APP_VERSION = "1.5.1"
 
 fun main(args: Array<String>) {
     if ("--version" in args) {

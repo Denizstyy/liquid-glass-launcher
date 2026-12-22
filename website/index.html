@@ -51,10 +51,10 @@
       <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/LiquidGlassLauncher.apk">
         <strong>Android</strong><span>APK, Android 8.0 ve üstü, 3,2 MB</span>
       </a>
-      <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/liquid-glass-launcher_1.5.0_amd64.deb">
+      <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/liquid-glass-launcher_1.5.1_amd64.deb">
         <strong>Ubuntu, Debian, Mint</strong><span>.deb paketi, x86-64, 70 MB</span>
       </a>
-      <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/liquid-glass-launcher-1.5.0-linux-x64.tar.gz">
+      <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/liquid-glass-launcher-1.5.1-linux-x64.tar.gz">
         <strong>Diğer Linux dağıtımları</strong><span>Taşınabilir arşiv, x86-64, 88 MB</span>
       </a>
     </div>
@@ -120,7 +120,7 @@
     <div class="panel glass" role="tabpanel" id="t-deb" aria-labelledby="b-deb">
       <ol>
         <li>.deb dosyasını indirin.</li>
-        <li>İndirilenler klasöründe terminal açıp kurun:<pre><code>sudo apt install ./liquid-glass-launcher_1.5.0_amd64.deb</code></pre></li>
+        <li>İndirilenler klasöründe terminal açıp kurun:<pre><code>sudo apt install ./liquid-glass-launcher_1.5.1_amd64.deb</code></pre></li>
         <li>Uygulama menüsünden <b>Liquid Glass Launcher</b>'ı açın. Ayarlar'dan "Oturum açılınca başlat"ı açarsanız kısayolla anında gelir.</li>
         <li>Tam masaüstü olarak kullanmak için bir pencere yöneticisi kurun:<pre><code>sudo apt install openbox</code></pre>Oturumu kapatın, giriş ekranındaki oturum menüsünden <b>Liquid Glass (X11)</b>'i seçip giriş yapın.</li>
         <li>Wayland tercih ederseniz labwc kurun (paket bunu zaten önerir):<pre><code>sudo apt install labwc xwayland swaylock</code></pre>Giriş ekranında <b>Liquid Glass (Wayland)</b>'i seçin.</li>
@@ -128,9 +128,9 @@
     </div>
     <div class="panel glass" role="tabpanel" id="t-tar" aria-labelledby="b-tar" hidden>
       <ol>
-        <li>Arşivi indirin ve açın:<pre><code>tar xzf liquid-glass-launcher-1.5.0-linux-x64.tar.gz</code></pre></li>
-        <li>Yalnızca kendi kullanıcınız için kurun; yönetici izni gerekmez:<pre><code>sh liquid-glass-launcher-1.5.0/install.sh</code></pre></li>
-        <li>Giriş ekranına <b>Liquid Glass</b> oturumlarını (X11 ve Wayland) eklemek isterseniz (yönetici parolası sorar):<pre><code>sh liquid-glass-launcher-1.5.0/install.sh --session</code></pre></li>
+        <li>Arşivi indirin ve açın:<pre><code>tar xzf liquid-glass-launcher-1.5.1-linux-x64.tar.gz</code></pre></li>
+        <li>Yalnızca kendi kullanıcınız için kurun; yönetici izni gerekmez:<pre><code>sh liquid-glass-launcher-1.5.1/install.sh</code></pre></li>
+        <li>Giriş ekranına <b>Liquid Glass</b> oturumlarını (X11 ve Wayland) eklemek isterseniz (yönetici parolası sorar):<pre><code>sh liquid-glass-launcher-1.5.1/install.sh --session</code></pre></li>
         <li>Kaldırmak için aynı klasördeki <code>uninstall.sh</code> dosyasını çalıştırın.</li>
       </ol>
     </div>
@@ -167,7 +167,7 @@
     </details>
     <details>
       <summary>Yapay zeka asistanı nasıl çalışır, ücretli mi?</summary>
-      <p>Asistan Anthropic'in Claude modelini kullanır ve kendi API anahtarınızla çalışır. Anahtarı console.anthropic.com › API Keys'ten alıp asistanın anahtar ekranına yapıştırın; Linux'ta <code>ant auth login</code> ile giriş yapmak veya <code>ANTHROPIC_API_KEY</code> ortam değişkeni de yeterlidir. Kullanım Anthropic hesabınızdan ücretlendirilir. Anahtar Android'de Keystore ile şifrelenir, Linux'ta yalnızca sizin okuyabildiğiniz bir dosyada durur. İstemezseniz Ayarlar'dan asistanı kapatın.</p>
+      <p>Asistan Anthropic'in Claude modelini kullanır ve kendi API anahtarınızla çalışır. Anahtarı console.anthropic.com › API Keys'ten alıp asistanın anahtar ekranına yapıştırın; Linux'ta <code>ant auth login</code> ile giriş yapmak veya <code>ANTHROPIC_API_KEY</code> ortam değişkeni de yeterlidir. Kullanım Anthropic hesabınızdan ücretlendirilir. Yanıt gelmezse asistan sebebi yazar: anahtar geçersizse yenisini girin, "kredi yok" diyorsa console.anthropic.com › Plans &amp; Billing'den kredi yükleyin. Claude.ai aboneliği API anahtarı yerine geçmez. Anahtar Android'de Keystore ile şifrelenir, Linux'ta yalnızca sizin okuyabildiğiniz bir dosyada durur. İstemezseniz Ayarlar'dan asistanı kapatın.</p>
     </details>
     <details>
       <summary>Hangi verileri topluyor?</summary>
