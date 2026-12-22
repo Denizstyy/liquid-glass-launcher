@@ -92,6 +92,7 @@ sealed interface LauncherEvent {
     data class WebSearch(val query: String) : LauncherEvent
     data class StoreSearch(val query: String) : LauncherEvent
     data class Message(val text: String) : LauncherEvent
+    data class StartIntent(val intent: android.content.Intent, val failure: String) : LauncherEvent
     data object OpenDefaultLauncherSettings : LauncherEvent
     data object OpenWallpaperPicker : LauncherEvent
     data object RequestWallpaperAccess : LauncherEvent
@@ -129,6 +130,19 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     /** Lock screen permission status for the settings screen. */
     val lockPermissions = container.lockScreenController.permissions
     val lockStatus = container.lockScreenController.status
+
+    /** Self-update state, for the home banner and the settings section. */
+    val update: StateFlow<com.liquidglass.launcher.update.UpdateState> = container.updateManager.state
+    val dismissedUpdate: StateFlow<Int> = container.updateManager.dismissedVersion
+
+    fun checkForUpdate() = container.updateManager.checkNow()
+    fun downloadUpdate() = container.updateManager.download()
+    fun dismissUpdateBanner() = container.updateManager.dismissBanner()
+    fun installUpdate() {
+        val permission = container.updateManager.install() ?: return
+        _events.trySend(LauncherEvent.StartIntent(permission, "Ayar ekranı açılamadı"))
+        _events.trySend(LauncherEvent.Message("Liquid Glass'ın güncelleme yüklemesine izin verin, sonra geri dönün."))
+    }
 
     private val _events = Channel<LauncherEvent>(Channel.BUFFERED)
     val events: Flow<LauncherEvent> = _events.receiveAsFlow()

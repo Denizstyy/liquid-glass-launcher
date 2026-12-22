@@ -125,6 +125,7 @@ class MainActivity : ComponentActivity() {
         container.wallpaperRepository.refreshIfUnreadable()
         // Foreground is where Android allows (re)starting the lock screen service.
         container.lockScreenController.refreshPermissions()
+        container.updateManager.onReturnFromPermission()
         container.lockScreenController.ensureRunning()
     }
 
@@ -162,6 +163,7 @@ class MainActivity : ComponentActivity() {
             is LauncherEvent.OpenUrl -> safeStart(Intent(Intent.ACTION_VIEW, event.url.toUri()), "Tarayıcı bulunamadı")
             is LauncherEvent.StoreSearch -> storeSearch(event.query)
             is LauncherEvent.Message -> toast(event.text)
+            is LauncherEvent.StartIntent -> safeStart(event.intent, event.failure)
             LauncherEvent.OpenDefaultLauncherSettings -> openDefaultLauncherSettings()
             LauncherEvent.OpenWallpaperPicker -> safeStart(
                 Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Duvar kağıdı seç"),

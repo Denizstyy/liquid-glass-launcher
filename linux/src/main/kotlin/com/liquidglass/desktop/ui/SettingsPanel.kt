@@ -49,6 +49,7 @@ import com.liquidglass.desktop.model.LauncherSettings
 import com.liquidglass.desktop.model.MotionLevel
 import com.liquidglass.desktop.model.ThemeMode
 import com.liquidglass.desktop.model.ViewMode
+import com.liquidglass.desktop.system.UpdateState
 import kotlin.math.roundToInt
 
 interface SettingsActions {
@@ -62,6 +63,22 @@ interface SettingsActions {
     fun openAssistantKey()
     /** Closes settings and opens the assistant, to describe the lock screen in words. */
     fun customizeLockWithAssistant() = Unit
+    fun checkUpdate() = Unit
+    fun installUpdate() = Unit
+    fun restartForUpdate() = Unit
+}
+
+/** One line on where the updater stands. */
+fun UpdateState.describe(): String = when (this) {
+    UpdateState.Idle -> "Henüz denetlenmedi"
+    UpdateState.Checking -> "Denetleniyor…"
+    is UpdateState.UpToDate -> "Güncel"
+    is UpdateState.Available -> "${release.linuxVersion} çıktı"
+    is UpdateState.Downloading -> if (progress < 0f) "${release.linuxVersion} indiriliyor…" else "${release.linuxVersion} indiriliyor · %${(progress * 100).toInt()}"
+    is UpdateState.Installing -> "${release.linuxVersion} kuruluyor…"
+    is UpdateState.Installed -> "${release.linuxVersion} kuruldu; yeniden başlatınca açılır"
+    is UpdateState.Manual -> "${release.linuxVersion} çıktı. $hint"
+    is UpdateState.Failed -> message
 }
 
 @Composable
@@ -73,6 +90,8 @@ fun SettingsPanel(
     toggleCommand: String,
     shellMode: Boolean = false,
     aiKeySource: AiKeySource? = null,
+    update: UpdateState? = null,
+    appVersion: String = "",
 ) {
     val palette = LocalPalette.current
     Box(
@@ -213,6 +232,28 @@ fun SettingsPanel(
                             fontSize = 12.sp,
                             modifier = Modifier.padding(8.dp),
                         )
+                    }
+                    if (update != null) {
+                        Section("Güncellemeler") {
+                            SwitchRow("Otomatik güncelle", "Yeni sürümü kendisi bulur ve kurar. Paketle kurulduysa parolanız sorulur.", settings.autoUpdate) { v ->
+                                actions.update { it.copy(autoUpdate = v) }
+                            }
+                            Text(
+                                "Yüklü sürüm $appVersion · ${update.describe()}",
+                                color = if (update is UpdateState.Failed) Color(0xFFFF6B60) else palette.secondary,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(8.dp)) {
+                                when (update) {
+                                    is UpdateState.Available -> PillButton("${update.release.linuxVersion} sürümünü kur", actions::installUpdate)
+                                    is UpdateState.Installed -> PillButton("Yeniden başlat", actions::restartForUpdate)
+                                    is UpdateState.Failed -> PillButton("Tekrar dene", if (update.release != null) actions::installUpdate else actions::checkUpdate)
+                                    UpdateState.Checking, is UpdateState.Downloading, is UpdateState.Installing -> Unit
+                                    else -> PillButton("Şimdi denetle", actions::checkUpdate)
+                                }
+                            }
+                        }
                     }
                     Section("Diğer") {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(8.dp)) {

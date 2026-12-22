@@ -50,6 +50,8 @@ data class LauncherSettings(
     val motionLevel: MotionLevel = MotionLevel.RICH,
     /** Claude assistant entry points (Spotlight row, sparkle button). */
     val assistantEnabled: Boolean = true,
+    /** Checks GitHub for new releases and downloads them on Wi-Fi; installing always asks. */
+    val autoUpdate: Boolean = true,
 ) {
     /** Clamps values that may come from an older or corrupted store. */
     fun sanitized(): LauncherSettings = copy(

@@ -29,6 +29,10 @@ class LaunchSmokeTest {
                     v.layout(0, 0, 1080, 2340)
                     val bmp = android.graphics.Bitmap.createBitmap(1080, 2340, android.graphics.Bitmap.Config.ARGB_8888)
                     v.draw(android.graphics.Canvas(bmp))
+                    val out = java.io.File("build/screenshots").apply { mkdirs() }
+                    java.io.File(out, "android-home-api${android.os.Build.VERSION.SDK_INT}.png").outputStream().use {
+                        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
                 }
             }
             repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50)) }

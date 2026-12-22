@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.ComponentCallbacks2
 import android.util.Log
 import com.liquidglass.launcher.ai.AiKeyStore
+import com.liquidglass.launcher.update.UpdateManager
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import com.liquidglass.launcher.data.apps.AppRepository
 import com.liquidglass.launcher.data.apps.IconCache
 import com.liquidglass.launcher.data.apps.IconPackManager
@@ -74,6 +77,7 @@ class AppContainer(application: Application) {
     val notificationHub = NotificationHub(application.packageName)
     val lockScreenController = LockScreenController(application)
     val aiKeyStore = AiKeyStore(application)
+    val updateManager = UpdateManager(application, appScope, json)
 
     private val appContext = application.applicationContext
 
@@ -107,9 +111,25 @@ class AppContainer(application: Application) {
                 .distinctUntilChanged()
                 .collect { enabled -> lockScreenController.setEnabled(enabled) }
         }
+        appScope.launch {
+            preferences.settings
+                .map { it.autoUpdate }
+                .distinctUntilChanged()
+                .collectLatest { auto ->
+                    if (!auto) return@collectLatest
+                    // Wait out startup, then look every few hours; the manager skips checks that are not due.
+                    delay(STARTUP_DELAY_MS)
+                    while (true) {
+                        updateManager.checkIfDue(autoDownload = true)
+                        delay(RECHECK_MS)
+                    }
+                }
+        }
     }
 
     private companion object {
         const val TAG = "LauncherApp"
+        const val STARTUP_DELAY_MS = 20_000L
+        const val RECHECK_MS = 3L * 60 * 60 * 1000
     }
 }

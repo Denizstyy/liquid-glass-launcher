@@ -1,6 +1,6 @@
 # Liquid Glass Launcher
 
-Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. 1.3.0 ile iki platformda da Claude tabanlı bir yapay zeka asistanı ve daha zengin animasyonlar geldi. 1.4.0'dan itibaren ana ekran sade başlar: yalnızca beş sistem uygulaması; diğerlerini istediğiniz zaman eklersiniz. 1.5.0 ile kilit ekranı özelleştirilebilir oldu; görünümünü ayarlardan ya da Claude'a tarif ederek değiştirirsiniz. 1.5.1 asistanı sağlamlaştırır: bazı hesaplarda yanıt vermeme sorunu giderildi ve hatalar artık sebebiyle gösteriliyor.
+Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. 1.3.0 ile iki platformda da Claude tabanlı bir yapay zeka asistanı ve daha zengin animasyonlar geldi. 1.4.0'dan itibaren ana ekran sade başlar: yalnızca beş sistem uygulaması; diğerlerini istediğiniz zaman eklersiniz. 1.5.0 ile kilit ekranı özelleştirilebilir oldu; görünümünü ayarlardan ya da Claude'a tarif ederek değiştirirsiniz. 1.5.1 asistanı sağlamlaştırır: bazı hesaplarda yanıt vermeme sorunu giderildi ve hatalar artık sebebiyle gösteriliyor. 1.6.0 ile uygulama kendini güncelliyor; Android'de asistanın adı artık Tını AI ve ana ekranda bir dokunuş uzağınızda.
 
 ## İndir
 
@@ -9,8 +9,8 @@ Hazır dosyalar [`downloads/`](downloads) klasöründe (SHA-256 özetleri `downl
 | Platform | Dosya |
 | --- | --- |
 | Android 8.0+ | [LiquidGlassLauncher.apk](downloads/LiquidGlassLauncher.apk) |
-| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.5.1_amd64.deb](downloads/liquid-glass-launcher_1.5.1_amd64.deb) |
-| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.5.1-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.5.1-linux-x64.tar.gz) |
+| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.6.0_amd64.deb](downloads/liquid-glass-launcher_1.6.0_amd64.deb) |
+| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.6.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.6.0-linux-x64.tar.gz) |
 
 ## Sade ana ekran
 
@@ -39,7 +39,7 @@ Asistan kilit ekranında yalnızca görünümü değiştirebilir; kilidi kapatam
 
 İki platformda da Anthropic'in Claude modeliyle çalışan bir asistan var. Soru sorun ya da "hesap makinesini aç" deyin: yanıt yazılırken akarak gelir ve asistan telefonda veya bilgisayarda kurulu uygulamaları sizin yerinize açabilir.
 
-- **Android:** ana ekranda aşağı kaydırıp aramayı açın, sağ üstteki ✦ düğmesine dokunun ya da yazdığınız metnin altındaki **Asistana sor** kartına basın.
+- **Android:** asistanın adı **Tını AI**. Ana ekranda sayfa noktalarının yanındaki **Tını AI** düğmesine dokunun. Aramada ✦ düğmesi ve **Tını AI'a sor** kartı da onu açar.
 - **Linux:** Ctrl+Boşluk, aramada Tab, sağ üstteki ✦ düğmesi, paneldeki ✦ düğmesi, `liquid-glass-launcher --assistant` ya da Wayland oturumunda Super+A.
 
 Asistan kendi Anthropic API anahtarınızla çalışır: [console.anthropic.com](https://console.anthropic.com) › API Keys'ten bir anahtar oluşturup asistan ekranına yapıştırın. Linux'ta anahtar yerine `ant auth login` ile giriş yapabilir ya da `ANTHROPIC_API_KEY` ortam değişkenini ayarlayabilirsiniz.
@@ -55,6 +55,15 @@ Hesabınız bir özelliği ya da modeli desteklemiyorsa asistan bunu kendisi far
 Gizlilik ve ücret: sorularınız, kurulu uygulamalarınızın adları ve kilit ekranı ayarlarınız yanıt üretmek için Anthropic'e gönderilir; kullanım API hesabınızdan ücretlendirilir. Anahtar Android'de Android Keystore ile şifrelenir, Linux'ta yalnızca sizin okuyabildiğiniz `~/.config/liquid-glass-launcher/anthropic-api-key` dosyasında durur. Asistanı Ayarlar › Yapay Zeka Asistanı'ndan kapatabilirsiniz.
 
 Animasyonların miktarını Ayarlar › Hareket'ten seçin (**Az**, **Normal**, **Bol**): dalga gibi beliren simgeler, yaylı basma, derinlikli sayfa geçişi, Linux'ta dock büyütmesi. Sistemde animasyonlar kapalıysa Android her zaman **Az**'ı kullanır.
+
+## Otomatik güncelleme
+
+1.6.0'dan itibaren iki platformda da uygulama yeni sürümü GitHub'dan kendisi bulur. İndirilen dosya, depodaki `downloads/latest.json` içinde yazan SHA-256 özetiyle karşılaştırılır; tutmazsa kurulmaz. Ayarlar › Güncellemeler'den otomatik güncellemeyi kapatabilir ya da elle denetleyebilirsiniz.
+
+- **Android:** yeni sürüm Wi-Fi'da kendiliğinden indirilir, ana ekranda "Yükle" kartı çıkar. İlk seferde Android "bu kaynaktan uygulama yükleme" izni ister; her kurulumda da onayınızı alır. Güncelleme yalnızca aynı imzayla imzalanmışsa kurulur.
+- **Linux:** `.deb` ile kurduysanız güncelleme paket yöneticisiyle kurulur ve sistem parolanızı sorar. `install.sh` ile kurduysanız parola gerekmez. Kurulumdan sonra Ayarlar › Güncellemeler › **Yeniden başlat**. Masaüstü oturumunda kabuk kendini yeniden açar.
+
+Otomatik güncelleme 1.6.0 ile geldi; daha eski bir sürümdeyseniz 1.6.0'ı bir kez elle kurun.
 
 ## Android
 
@@ -73,11 +82,11 @@ Kurulumdan sonra ana ekran tuşuna basıp **Liquid Glass**'ı varsayılan başla
 
 ```sh
 # Ubuntu / Debian
-sudo apt install ./liquid-glass-launcher_1.5.1_amd64.deb
+sudo apt install ./liquid-glass-launcher_1.6.0_amd64.deb
 
 # Diğer dağıtımlar (yalnızca kendi kullanıcınız için, sudo gerekmez)
-tar xzf liquid-glass-launcher-1.5.1-linux-x64.tar.gz
-sh liquid-glass-launcher-1.5.1/install.sh
+tar xzf liquid-glass-launcher-1.6.0-linux-x64.tar.gz
+sh liquid-glass-launcher-1.6.0/install.sh
 ```
 
 ### Masaüstü oturumu

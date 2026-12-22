@@ -1,0 +1,12 @@
+{
+  "versionCode": 7,
+  "versionName": "1.6.0",
+  "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
+  "apkSha256": "a36453634f318a460c1573c0f311fdeb10e0becbd2f702bcbcb929e57d1d8814",
+  "linuxVersion": "1.6.0",
+  "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.6.0_amd64.deb",
+  "debSha256": "02f18d519b8bb8ac8fe008c01975a3ea2f4eaee8f646f8d13d9cb737c2b4c036",
+  "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.6.0-linux-x64.tar.gz",
+  "tarSha256": "d50b6b14e05aee0591da5e6c51fc3910aa262790a08b624f53f0c1472f5821e3",
+  "notes": "Otomatik güncelleme geldi. Android'de Tını AI ana ekranda."
+}

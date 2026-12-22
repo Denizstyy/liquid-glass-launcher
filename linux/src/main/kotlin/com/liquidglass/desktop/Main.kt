@@ -1,5 +1,8 @@
 package com.liquidglass.desktop
 
+import com.liquidglass.desktop.system.UpdateState
+import com.liquidglass.desktop.system.Updater
+import com.liquidglass.desktop.system.updateCacheDir
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -70,7 +73,7 @@ import com.liquidglass.desktop.x11.X11Events
 /** Set LIQUID_GLASS_DEBUG=1 to log focus and window events to stderr. */
 val DEBUG = System.getenv("LIQUID_GLASS_DEBUG") != null
 
-const val APP_VERSION = "1.5.1"
+const val APP_VERSION = "1.6.0"
 
 fun main(args: Array<String>) {
     if ("--version" in args) {
@@ -194,6 +197,22 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
     var modalOpen by remember { mutableStateOf(false) }
     var shownAt by remember { mutableStateOf(System.currentTimeMillis()) }
     val toggleCommand = remember { selfCommand() }
+    val updateScope = rememberCoroutineScope()
+    val updater = remember { Updater(updateScope, APP_VERSION, updateCacheDir()) }
+    val update by updater.state.collectAsState()
+    LaunchedEffect(state.settings.autoUpdate) {
+        if (!state.settings.autoUpdate) return@LaunchedEffect
+        // Wait out startup, then look every few hours; the updater skips checks that are not due.
+        delay(20_000)
+        while (true) {
+            updater.checkIfDue(autoDownload = true)
+            delay(3L * 60 * 60 * 1000)
+        }
+    }
+    LaunchedEffect(update) {
+        val u = update
+        if (u is UpdateState.Installed) message = "Liquid Glass ${u.release.linuxVersion} kuruldu. Ayarlar › Güncellemeler'den yeniden başlatın."
+    }
 
     LaunchedEffect(Unit) {
         commands.collect { cmd ->
@@ -301,7 +320,15 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
         }
 
         val actions = remember(vm) { ViewModelActions(vm) }
-        val settingsActions = remember(vm) { ViewModelSettingsActions(vm) }
+        val settingsActions = remember(vm) {
+            ViewModelSettingsActions(vm, updater) {
+                if (shellMode) {
+                    // The session script starts the shell again after a non-zero exit.
+                    exitProcess(RESTART_EXIT_CODE)
+                }
+                if (relaunchSelf()) exitApplication() else message = "Yeniden başlatılamadı; başlatıcıyı kapatıp yeniden açın."
+            }
+        }
         val dark = state.settings.theme == ThemeMode.DARK
         MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
             CompositionLocalProvider(LocalIconResolver provides resolver) {
@@ -322,6 +349,8 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
                             toggleCommand = toggleCommand,
                             shellMode = shellMode,
                             aiKeySource = assistantState?.keySource,
+                            update = update,
+                            appVersion = APP_VERSION,
                         )
                     },
                 )
@@ -410,7 +439,31 @@ private class ViewModelActions(private val vm: LauncherViewModel) : LauncherActi
     override fun askAssistant(question: String?) = vm.askAssistant(question)
 }
 
-private class ViewModelSettingsActions(private val vm: LauncherViewModel) : SettingsActions {
+/** Exit status that makes liquid-glass-session start the shell again. */
+private const val RESTART_EXIT_CODE = 75
+
+/** Starts this program again once the current copy has exited; false when it cannot. */
+private fun relaunchSelf(): Boolean {
+    val bin = System.getProperty("jpackage.app-path")?.takeIf { File(it).canExecute() } ?: return false
+    return try {
+        ProcessBuilder(listOf("sh", "-c", "sleep 2; exec \"$0\"", bin))
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+            .redirectError(ProcessBuilder.Redirect.DISCARD)
+            .start()
+        true
+    } catch (e: java.io.IOException) {
+        false
+    }
+}
+
+private class ViewModelSettingsActions(
+    private val vm: LauncherViewModel,
+    private val updater: Updater? = null,
+    private val restart: () -> Unit = {},
+) : SettingsActions {
+    override fun checkUpdate() { updater?.checkNow() }
+    override fun installUpdate() { updater?.install() }
+    override fun restartForUpdate() = restart()
     override fun close() = vm.openSettings(false)
     override fun update(transform: (LauncherSettings) -> LauncherSettings) = vm.updateSettings(transform)
     override fun pickWallpaper() = vm.pickWallpaper()

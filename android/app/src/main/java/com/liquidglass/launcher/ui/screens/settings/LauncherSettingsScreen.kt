@@ -70,6 +70,8 @@ fun LauncherSettingsScreen(
     assistantReady: Boolean = false,
     onOpenAssistant: () -> Unit = {},
     onAssistantKey: () -> Unit = {},
+    update: com.liquidglass.launcher.update.UpdateState = com.liquidglass.launcher.update.UpdateState.Idle,
+    updateActions: UpdateActions? = null,
 ) {
     val style = LocalGlassStyle.current
     val mode = resolveGlassMode(LocalGlassBackdrop.current)
@@ -276,10 +278,10 @@ fun LauncherSettingsScreen(
                     )
                 }
 
-                GlassSection(title = "Yapay Zeka Asistanı") {
+                GlassSection(title = "Tını AI") {
                     GlassSwitchRow(
-                        label = "Asistan",
-                        subtitle = "Spotlight'ta \"Asistana sor\" ve ✦ düğmesi",
+                        label = "Tını AI",
+                        subtitle = "Ana ekranda sayfa noktalarının yanında ve Spotlight'ta",
                         checked = settings.assistantEnabled,
                         onCheckedChange = { v -> onUpdate { it.copy(assistantEnabled = v) } },
                     )
@@ -290,16 +292,20 @@ fun LauncherSettingsScreen(
                             glyph = Glyph.Key,
                             trailing = if (assistantReady) "Kayıtlı" else "Yok",
                         )
-                        if (assistantReady) GlassActionRow("Asistanı aç", onOpenAssistant, glyph = Glyph.Sparkle)
+                        if (assistantReady) GlassActionRow("Tını AI'ı aç", onOpenAssistant, glyph = Glyph.Sparkle)
                     }
                     Text(
-                        text = "Asistan, Anthropic'in Claude modelini kendi API anahtarınızla kullanır. Sorularınız ve kurulu " +
+                        text = "Tını AI, Anthropic'in Claude modelini kendi API anahtarınızla kullanır. Sorularınız ve kurulu " +
                             "uygulamalarınızın adları yanıt için Anthropic'e gönderilir; ücret API hesabınıza yansır. Anahtar " +
                             "telefonda Android Keystore ile şifrelenir.",
                         style = MaterialTheme.typography.bodySmall,
                         color = style.secondaryContent,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
                     )
+                }
+
+                if (updateActions != null) {
+                    UpdateSection(update, settings.autoUpdate, { v -> onUpdate { it.copy(autoUpdate = v) } }, updateActions)
                 }
 
                 GlassSection(title = "Sistem") {

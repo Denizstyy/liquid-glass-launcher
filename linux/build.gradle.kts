@@ -22,7 +22,7 @@ listOf("runtimeClasspath", "testRuntimeClasspath").forEach { name ->
 }
 
 group = "com.liquidglass"
-version = "1.5.1"
+version = "1.6.0"
 
 kotlin {
     jvmToolchain(21)

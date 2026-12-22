@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.assistant
 
+import androidx.compose.ui.platform.LocalContext
+import com.liquidglass.launcher.ui.components.ASSISTANT_NAME
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -161,9 +163,9 @@ private fun Header(state: AssistantUiState, actions: AssistantActions) {
         ) { GlassGlyph(Glyph.Sparkle, Color.White, size = 19.dp) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("Asistan", style = MaterialTheme.typography.titleLarge, color = style.content, fontWeight = FontWeight.SemiBold)
+            Text(ASSISTANT_NAME, style = MaterialTheme.typography.titleLarge, color = style.content, fontWeight = FontWeight.SemiBold)
             Text(
-                if (state.busy) "Yanıt yazılıyor…" else "Claude ile sohbet edin, uygulama açtırın",
+                if (state.busy) "Yanıt yazılıyor…" else "Claude tabanlı · sohbet edin, uygulama açtırın",
                 style = MaterialTheme.typography.bodySmall,
                 color = style.secondaryContent,
                 maxLines = 1,
@@ -418,6 +420,7 @@ private fun InputBar(state: AssistantUiState, actions: AssistantActions) {
 @Composable
 private fun KeyForm(state: AssistantUiState, actions: AssistantActions) {
     val style = LocalGlassStyle.current
+    val context = LocalContext.current
     val field = rememberTextFieldState()
     Column(
         Modifier
@@ -425,10 +428,16 @@ private fun KeyForm(state: AssistantUiState, actions: AssistantActions) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 6.dp),
     ) {
-        Paragraph("Asistan, Anthropic'in Claude modelini kullanır. Kullanmak için bir Anthropic API anahtarı gerekir:")
+        Paragraph("$ASSISTANT_NAME, Anthropic'in Claude modeliyle çalışır. Kullanmak için bir Anthropic API anahtarı gerekir:")
         Paragraph("1. console.anthropic.com adresinde oturum açın ve API Keys bölümünden yeni bir anahtar oluşturun.\n2. Anahtarı kopyalayıp aşağıya yapıştırın, Kaydet'e dokunun.")
         Row(Modifier.padding(vertical = 6.dp)) {
             ActionPill("Anahtar sayfasını aç") { actions.openKeyPage() }
+            Spacer(Modifier.width(10.dp))
+            // Saves a copied key in one tap, without the keyboard.
+            ActionPill("Panodan yapıştır") {
+                val copied = clipboardText(context)
+                if (copied.isNullOrBlank()) actions.saveKey("") else actions.saveKey(copied)
+            }
         }
         Spacer(Modifier.height(6.dp))
         Box(
@@ -496,4 +505,12 @@ private fun ActionPill(text: String, primary: Boolean = false, destructive: Bool
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 11.dp),
     )
+}
+
+/** Text on the clipboard, or null when there is none or it cannot be read. */
+private fun clipboardText(context: android.content.Context): String? = try {
+    val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+    cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+} catch (e: RuntimeException) {
+    null
 }

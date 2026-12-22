@@ -59,6 +59,8 @@ data class LauncherSettings(
     val defaultView: ViewMode = ViewMode.HOME,
     val motion: MotionLevel = MotionLevel.RICH,
     val assistantEnabled: Boolean = true,
+    /** Looks for new releases on GitHub and installs them; a .deb install asks for the password. */
+    val autoUpdate: Boolean = true,
     /** Background of the screen locker (swaylock, i3lock), "#RRGGBB". */
     val lockColor: String = DEFAULT_LOCK_COLOR,
     /** Ring and typing highlight of swaylock's indicator, "#RRGGBB". */

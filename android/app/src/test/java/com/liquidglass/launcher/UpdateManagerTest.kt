@@ -1,0 +1,133 @@
+package com.liquidglass.launcher
+
+import androidx.test.core.app.ApplicationProvider
+import com.liquidglass.launcher.update.ReleaseManifest
+import com.liquidglass.launcher.update.ReleaseRules
+import com.liquidglass.launcher.update.UpdateManager
+import com.liquidglass.launcher.update.UpdateState
+import com.liquidglass.launcher.update.UpdateTransport
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.IOException
+import java.security.MessageDigest
+
+/** Self-update: manifest checks, download with hash check, and the states the screens show. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class UpdateManagerTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val json = Json { ignoreUnknownKeys = true }
+    private val apk = ByteArray(300_000) { (it % 251).toByte() }
+    private val apkSha = MessageDigest.getInstance("SHA-256").digest(apk).joinToString("") { "%02x".format(it) }
+    private val apkUrl = "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk"
+    private var manifest = """{"versionCode":7,"versionName":"1.6.0","apkUrl":"$apkUrl","apkSha256":"$apkSha","notes":"Yenilikler"}"""
+    private var served = apk
+    private var fetches = 0
+
+    private val transport = UpdateTransport { url ->
+        fetches++
+        when (url) {
+            ReleaseRules.MANIFEST_URL -> manifest.byteInputStream() to manifest.length.toLong()
+            apkUrl -> served.inputStream() to served.size.toLong()
+            else -> throw IOException("unknown $url")
+        }
+    }
+
+    private fun manager(verify: (java.io.File) -> String? = { null }) = UpdateManager(
+        ApplicationProvider.getApplicationContext(), scope, json, installedCode = 6, transport = transport, verifyApk = verify,
+    )
+
+    private fun UpdateManager.await(predicate: (UpdateState) -> Boolean): UpdateState =
+        runBlocking { withTimeout(10_000) { state.first(predicate) } }
+
+    @After fun tearDown() = scope.cancel()
+
+    @Test fun rulesRejectBadManifests() {
+        val ok = ReleaseManifest(7, "1.6.0", apkUrl, apkSha)
+        assertTrue(ReleaseRules.offersUpdate(ok, 6))
+        assertFalse(ReleaseRules.offersUpdate(ok, 7))
+        assertFalse(ReleaseRules.offersUpdate(ok.copy(apkUrl = "http://raw.githubusercontent.com/x.apk"), 6))
+        assertFalse(ReleaseRules.offersUpdate(ok.copy(apkUrl = "https://evil.example.com/x.apk"), 6))
+        assertFalse(ReleaseRules.offersUpdate(ok.copy(apkSha256 = "abc"), 6))
+        assertFalse(ReleaseRules.offersUpdate(ok.copy(versionName = ""), 6))
+    }
+
+    @Test fun findsDownloadsAndReadiesUpdate() {
+        val m = manager()
+        m.checkNow()
+        val available = m.await { it is UpdateState.Available } as UpdateState.Available
+        assertEquals("1.6.0", available.release.versionName)
+        m.download()
+        m.await { it is UpdateState.ReadyToInstall }
+        // A later check finds the file already downloaded.
+        val again = manager()
+        again.checkNow()
+        again.await { it is UpdateState.ReadyToInstall }
+    }
+
+    @Test fun hashMismatchIsRejected() {
+        served = apk.copyOf().also { it[0] = 99 }
+        val m = manager()
+        m.checkNow()
+        m.await { it is UpdateState.Available }
+        m.download()
+        val failed = m.await { it is UpdateState.Failed } as UpdateState.Failed
+        assertTrue(failed.message, failed.message.contains("doğrulanamadı"))
+    }
+
+    @Test fun foreignApkIsRejected() {
+        val m = manager { "İndirilen paket bu uygulamaya ait değil." }
+        m.checkNow()
+        m.await { it is UpdateState.Available }
+        m.download()
+        val failed = m.await { it is UpdateState.Failed } as UpdateState.Failed
+        assertEquals("İndirilen paket bu uygulamaya ait değil.", failed.message)
+    }
+
+    @Test fun sameVersionIsUpToDate() {
+        manifest = manifest.replace("\"versionCode\":7", "\"versionCode\":6")
+        val m = manager()
+        m.checkNow()
+        assertTrue(m.await { it is UpdateState.UpToDate || it is UpdateState.Failed } is UpdateState.UpToDate)
+    }
+
+    @Test fun offlineSaysSo() {
+        manifest = "{bozuk"
+        val m = manager()
+        m.checkNow()
+        assertTrue(m.await { it is UpdateState.Failed } is UpdateState.Failed)
+    }
+
+    @Test fun automaticCheckIsThrottled() {
+        val m = manager()
+        m.checkIfDue(autoDownload = true)
+        m.await { it is UpdateState.ReadyToInstall || it is UpdateState.Available || it is UpdateState.Failed }
+        val before = fetches
+        manager().checkIfDue(autoDownload = true)
+        Thread.sleep(300)
+        assertEquals(before, fetches)
+    }
+
+    @Test fun dismissedBannerStaysHidden() {
+        val m = manager()
+        m.checkNow()
+        m.await { it is UpdateState.Available }
+        m.dismissBanner()
+        assertEquals(7, m.dismissedVersion.value)
+        assertEquals(7, manager().dismissedVersion.value)
+    }
+}

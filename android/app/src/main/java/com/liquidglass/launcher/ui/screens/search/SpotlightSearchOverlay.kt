@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.search
 
+import com.liquidglass.launcher.ui.components.ASSISTANT_NAME
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
@@ -184,7 +185,7 @@ fun SpotlightSearchOverlay(
                             .pressBounce(0.84f)
                             .clip(CircleShape)
                             .background(Brush.linearGradient(AURORA))
-                            .clickable(onClickLabel = "Asistan", onClick = onOpenAssistant),
+                            .clickable(onClickLabel = ASSISTANT_NAME, onClick = onOpenAssistant),
                         contentAlignment = Alignment.Center,
                     ) {
                         GlassGlyph(Glyph.Sparkle, Color.White, size = 20.dp)
@@ -329,7 +330,7 @@ private fun AskAssistantCard(query: String, onAsk: () -> Unit, modifier: Modifie
             ) { GlassGlyph(Glyph.Sparkle, Color.White, size = 18.dp) }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("Asistana sor", style = MaterialTheme.typography.titleMedium, color = style.content)
+                Text("$ASSISTANT_NAME'a sor", style = MaterialTheme.typography.titleMedium, color = style.content)
                 Text(
                     "“${query.trim()}”",
                     style = MaterialTheme.typography.bodySmall,

@@ -104,6 +104,10 @@ import com.liquidglass.launcher.ui.components.GlassPillButton
 import com.liquidglass.launcher.ui.components.Glyph
 import com.liquidglass.launcher.ui.components.LocalIconCache
 import com.liquidglass.launcher.ui.components.PageIndicatorBar
+import com.liquidglass.launcher.ui.components.TiniAiButton
+import com.liquidglass.launcher.ui.screens.settings.UpdateActions
+import com.liquidglass.launcher.ui.screens.settings.UpdateBanner
+import com.liquidglass.launcher.update.UpdateState
 import com.liquidglass.launcher.ui.components.PressOutcome
 import com.liquidglass.launcher.ui.components.RemoveBadge
 import com.liquidglass.launcher.ui.components.awaitPressOutcome
@@ -147,6 +151,16 @@ fun HomeScreen(
     val wallpaper by viewModel.wallpaper.collectAsStateWithLifecycle()
     val notifications by viewModel.notificationHub.state.collectAsStateWithLifecycle()
     val lockPermissions by viewModel.lockPermissions.collectAsStateWithLifecycle()
+    val update by viewModel.update.collectAsStateWithLifecycle()
+    val dismissedUpdate by viewModel.dismissedUpdate.collectAsStateWithLifecycle()
+    val updateActions = remember(viewModel) {
+        object : UpdateActions {
+            override fun check() = viewModel.checkForUpdate()
+            override fun download() = viewModel.downloadUpdate()
+            override fun install() = viewModel.installUpdate()
+            override fun dismiss() = viewModel.dismissUpdateBanner()
+        }
+    }
     val lockStatus by viewModel.lockStatus.collectAsStateWithLifecycle()
     val assistantState by viewModel.assistant.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -329,6 +343,9 @@ fun HomeScreen(
                         viewModel = viewModel,
                         onGridCellSize = onGridCellSize,
                         entranceTick = entranceTick,
+                        update = update,
+                        dismissedUpdate = dismissedUpdate,
+                        updateActions = updateActions,
                         onSearchDrag = { dy ->
                             scope.launch {
                                 val distance = with(density) { 220.dp.toPx() }
@@ -546,6 +563,8 @@ fun HomeScreen(
                         assistantReady = assistantState.ready,
                         onOpenAssistant = { viewModel.openAssistant() },
                         onAssistantKey = viewModel::openAssistantKeyForm,
+                        update = update,
+                        updateActions = updateActions,
                     )
                 }
 
@@ -571,6 +590,9 @@ private fun HomeContent(
     entranceTick: Int,
     onSearchDrag: (Float) -> Unit,
     onSearchDragEnd: (Float) -> Unit,
+    update: UpdateState = UpdateState.Idle,
+    dismissedUpdate: Int = 0,
+    updateActions: UpdateActions? = null,
 ) {
     val motion = LocalMotion.current
     val pages = state.layout.pages
@@ -650,14 +672,26 @@ private fun HomeContent(
                 }
             }
         }
-        PageIndicatorBar(
-            pagerState = pagerState,
-            homePageCount = homePageCount,
-            onSearchClick = viewModel::openSearch,
+        if (updateActions != null && !state.isJiggleMode) {
+            UpdateBanner(update, dismissedUpdate, updateActions, Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp))
+        }
+        Row(
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
                 .padding(vertical = 10.dp),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PageIndicatorBar(
+                pagerState = pagerState,
+                homePageCount = homePageCount,
+                onSearchClick = viewModel::openSearch,
+            )
+            // Tını AI rides beside the page dots so it is one tap away on every page.
+            if (state.settings.assistantEnabled && !state.isJiggleMode) {
+                TiniAiButton(onClick = viewModel::openAssistant)
+            }
+        }
         GlassDockView(
             height = iconSize + 28.dp,
             onSlotsBoundsChanged = { dragState.dockRect = it },
