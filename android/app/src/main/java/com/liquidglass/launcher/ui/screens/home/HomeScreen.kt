@@ -562,7 +562,8 @@ fun HomeScreen(
                         onOpenBatteryOptimization = viewModel::openBatteryOptimization,
                         assistantReady = assistantState.ready,
                         onOpenAssistant = { viewModel.openAssistant() },
-                        onAssistantKey = viewModel::openAssistantKeyForm,
+                        onAssistantModel = { viewModel.openAssistant() },
+                        onDeleteAssistantModel = viewModel::deleteAssistantModel,
                         update = update,
                         updateActions = updateActions,
                     )
@@ -687,7 +688,7 @@ private fun HomeContent(
                 homePageCount = homePageCount,
                 onSearchClick = viewModel::openSearch,
             )
-            // Tını AI rides beside the page dots so it is one tap away on every page.
+            // Tini AI rides beside the page dots so it is one tap away on every page.
             if (state.settings.assistantEnabled && !state.isJiggleMode) {
                 TiniAiButton(onClick = viewModel::openAssistant)
             }

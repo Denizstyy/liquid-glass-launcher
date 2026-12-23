@@ -77,7 +77,7 @@ internal fun LockLookControls(
     onAskAssistant: (() -> Unit)?,
 ) {
     if (onAskAssistant != null) {
-        GlassActionRow("Tını AI ile tarif ederek özelleştir", onAskAssistant, glyph = Glyph.Sparkle)
+        GlassActionRow("Tini AI ile tarif ederek özelleştir", onAskAssistant, glyph = Glyph.Sparkle)
     }
     GlassSwitchRow(
         label = "Tarihi göster",

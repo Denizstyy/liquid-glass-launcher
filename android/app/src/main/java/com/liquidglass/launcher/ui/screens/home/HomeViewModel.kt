@@ -10,6 +10,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.liquidglass.launcher.AppContainer
 import com.liquidglass.launcher.ai.AiApp
+import com.liquidglass.launcher.ai.AiEngine
+import com.liquidglass.launcher.ai.TiniServerException
 import com.liquidglass.launcher.ui.screens.assistant.AssistantViewModel
 import com.liquidglass.launcher.lock.LockScreenCustomizer
 import com.liquidglass.launcher.data.apps.AppLibraryBuilder
@@ -151,10 +153,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private val settingsWrites = MutableSharedFlow<LauncherSettings>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val query = MutableStateFlow("")
 
-    /** Claude chat; launches it asks for go through the same LaunchApp event as a tap. */
+    /** Tini, on the phone; launches it asks for go through the same LaunchApp event as a tap. */
     val assistant = AssistantViewModel(
         scope = viewModelScope,
-        keyStore = container.aiKeyStore,
+        model = container.tiniModel,
         apps = {
             _uiState.value.allApps.map { AiApp(id = it.key, name = it.label, description = it.category.displayName) }
         },
@@ -171,7 +173,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             if (_uiState.value.overlay == Overlay.Assistant) _uiState.update { it.copy(overlay = Overlay.None) }
             _events.trySend(LauncherEvent.HideKeyboard)
         },
-        onOpenKeyPage = { _events.trySend(LauncherEvent.OpenUrl(ANTHROPIC_KEYS_URL)) },
+        engine = AiEngine(
+            endpoint = { isActive ->
+                val file = container.tiniModel.file ?: throw TiniServerException("Model dosyası bulunamadı. Modeli yeniden indirin.")
+                container.tiniServer.ensureRunning(file, isActive)
+            },
+            onTurnEnd = container.tiniServer::done,
+        ),
         // Settings state is a StateFlow updated atomically, so the engine thread may change it.
         lockScreen = LockScreenCustomizer(read = { _uiState.value.settings }, update = { transform -> updateSettings(transform) }),
     )
@@ -453,9 +461,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun askAssistantFromSearch() = openAssistant(_uiState.value.searchQuery)
 
     /** Settings: opens the sheet on the key form. */
-    fun openAssistantKeyForm() {
-        openAssistant()
-        assistant.showKeyForm(true)
+    /** Removes Tini's model from the phone (over a gigabyte); the assistant then offers to download it again. */
+    fun deleteAssistantModel() {
+        assistant.newChat()
+        viewModelScope.launch(Dispatchers.IO) {
+            container.tiniServer.stop()
+            container.tiniModel.delete()
+        }
     }
 
     // ------------------------------------------------------------------ overlays
@@ -622,7 +634,6 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val state = _uiState.value
         when {
             state.overlay == Overlay.Search -> closeSearch()
-            state.overlay == Overlay.Assistant && assistant.state.value.keyFormOpen && assistant.state.value.ready -> assistant.showKeyForm(false)
             state.openFolderId != null -> closeFolder()
             state.overlay != Overlay.None -> dismissOverlay()
             state.isLibraryVisible -> send(LauncherEvent.ScrollToPage((state.layout.pages.size - 1).coerceAtLeast(0), animate = true))
@@ -636,8 +647,6 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     companion object {
-        const val ANTHROPIC_KEYS_URL = "https://console.anthropic.com/settings/keys"
-
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer { HomeViewModel(container) }
         }

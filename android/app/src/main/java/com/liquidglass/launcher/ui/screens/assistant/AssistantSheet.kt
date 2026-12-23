@@ -1,6 +1,5 @@
 package com.liquidglass.launcher.ui.screens.assistant
 
-import androidx.compose.ui.platform.LocalContext
 import com.liquidglass.launcher.ui.components.ASSISTANT_NAME
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -37,7 +36,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -65,13 +63,13 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.liquidglass.launcher.ai.AiKeySource
+import com.liquidglass.launcher.ai.ModelState
+import com.liquidglass.launcher.ai.TiniModelInfo
+import com.liquidglass.launcher.ai.TiniModelStore
 import com.liquidglass.launcher.model.MotionLevel
 import com.liquidglass.launcher.ui.components.AURORA
 import com.liquidglass.launcher.ui.components.GlassGlyph
@@ -91,13 +89,13 @@ import kotlinx.coroutines.delay
 
 private val Suggestions = listOf(
     "Kamerayı aç",
-    "Not almak için hangi uygulamam var?",
+    "Moralim biraz bozuk",
     "Bu akşam için 3 maddelik bir plan yap",
     "Kilit ekranımı gün batımı renklerine boya",
     "Telefonda ekran görüntüsü nasıl alınır?",
 )
 
-/** Full-screen glass chat with Claude, which can also open installed apps. */
+/** Full-screen glass chat with Tini, which runs on the phone and can open installed apps. */
 @Composable
 fun AssistantSheet(state: AssistantUiState, actions: AssistantActions) {
     Box(
@@ -121,7 +119,7 @@ fun AssistantSheet(state: AssistantUiState, actions: AssistantActions) {
             Column(Modifier.fillMaxSize()) {
                 Header(state, actions)
                 AnimatedContent(
-                    targetState = state.keyFormOpen || !state.ready,
+                    targetState = !state.ready,
                     transitionSpec = {
                         (fadeIn(tween(220)) + scaleIn(initialScale = 0.97f)) togetherWith (fadeOut(tween(160)) + scaleOut(targetScale = 1.02f))
                     },
@@ -129,9 +127,9 @@ fun AssistantSheet(state: AssistantUiState, actions: AssistantActions) {
                         .weight(1f)
                         .fillMaxWidth(),
                     label = "assistantBody",
-                ) { keyForm ->
-                    if (keyForm) {
-                        KeyForm(state, actions)
+                ) { needsModel ->
+                    if (needsModel) {
+                        ModelForm(state, actions)
                     } else {
                         Column(Modifier.fillMaxSize()) {
                             Conversation(state, actions, Modifier.weight(1f))
@@ -165,15 +163,18 @@ private fun Header(state: AssistantUiState, actions: AssistantActions) {
         Column(Modifier.weight(1f)) {
             Text(ASSISTANT_NAME, style = MaterialTheme.typography.titleLarge, color = style.content, fontWeight = FontWeight.SemiBold)
             Text(
-                if (state.busy) "Yanıt yazılıyor…" else "Claude tabanlı · sohbet edin, uygulama açtırın",
+                when {
+                    state.status != null -> state.status
+                    state.busy -> "Yanıt yazılıyor…"
+                    else -> "Telefonunda çalışır · sohbet et, uygulama açtır"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = style.secondaryContent,
                 maxLines = 1,
             )
         }
-        if (state.ready && !state.keyFormOpen) {
+        if (state.ready) {
             HeaderButton(Glyph.Plus, "Yeni sohbet", enabled = state.messages.isNotEmpty()) { actions.newChat() }
-            HeaderButton(Glyph.Key, "API anahtarı") { actions.showKeyForm(true) }
         }
         HeaderButton(Glyph.Close, "Kapat") { actions.close() }
     }
@@ -213,7 +214,7 @@ private fun Conversation(state: AssistantUiState, actions: AssistantActions, mod
         ) {
             Spacer(Modifier.height(24.dp))
             Text(
-                "Ne yapmak istersiniz?",
+                "Merhaba, ben Tini!",
                 color = style.content,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Light,
@@ -375,7 +376,7 @@ private fun InputBar(state: AssistantUiState, actions: AssistantActions) {
                 .background(style.content.copy(alpha = 0.08f))
                 .padding(horizontal = 16.dp, vertical = 13.dp),
         ) {
-            if (field.text.isEmpty()) Text("Bir şey sorun ya da \"… aç\" deyin", color = style.secondaryContent, fontSize = 15.sp, maxLines = 1)
+            if (field.text.isEmpty()) Text("Bir şey sor ya da \"… aç\" de", color = style.secondaryContent, fontSize = 15.sp, maxLines = 1)
             BasicTextField(
                 state = field,
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 5),
@@ -418,60 +419,67 @@ private fun InputBar(state: AssistantUiState, actions: AssistantActions) {
 }
 
 @Composable
-private fun KeyForm(state: AssistantUiState, actions: AssistantActions) {
-    val style = LocalGlassStyle.current
-    val context = LocalContext.current
-    val field = rememberTextFieldState()
+private fun ModelForm(state: AssistantUiState, actions: AssistantActions) {
+    val size = TiniModelStore.gb(TiniModelInfo.SIZE)
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 6.dp),
     ) {
-        Paragraph("$ASSISTANT_NAME, Anthropic'in Claude modeliyle çalışır. Kullanmak için bir Anthropic API anahtarı gerekir:")
-        Paragraph("1. console.anthropic.com adresinde oturum açın ve API Keys bölümünden yeni bir anahtar oluşturun.\n2. Anahtarı kopyalayıp aşağıya yapıştırın, Kaydet'e dokunun.")
-        Row(Modifier.padding(vertical = 6.dp)) {
-            ActionPill("Anahtar sayfasını aç") { actions.openKeyPage() }
-            Spacer(Modifier.width(10.dp))
-            // Saves a copied key in one tap, without the keyboard.
-            ActionPill("Panodan yapıştır") {
-                val copied = clipboardText(context)
-                if (copied.isNullOrBlank()) actions.saveKey("") else actions.saveKey(copied)
+        Paragraph("$ASSISTANT_NAME tamamen bu telefonda çalışır: söylediklerin hiçbir yere gönderilmez, internet ya da hesap gerekmez.")
+        Paragraph("Başlamak için Tini'nin dil modelini (${TiniModelInfo.NAME}, $size) bir kez indirmesi gerekiyor. Wi-Fi'da indirmen iyi olur.")
+        Spacer(Modifier.height(8.dp))
+        when (val m = state.model) {
+            ModelState.Missing, ModelState.Ready -> Row(Modifier.padding(vertical = 6.dp)) {
+                ActionPill("Modeli indir ($size)", primary = true) { actions.downloadModel() }
+            }
+            is ModelState.Failed -> {
+                Text(m.message, color = Color(0xFFFF6B60), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 6.dp))
+                Row(Modifier.padding(vertical = 6.dp)) { ActionPill("Yeniden dene", primary = true) { actions.downloadModel() } }
+            }
+            is ModelState.Downloading -> {
+                ProgressBar(m.fraction)
+                val label = buildString {
+                    append(TiniModelStore.gb(m.done)).append(" / ").append(TiniModelStore.gb(m.total))
+                    m.fraction?.let { append("  ·  %").append((it * 100).toInt()) }
+                    if (m.paused) append("  ·  bağlantı bekleniyor")
+                }
+                Note(label)
+                Note("İndirme arka planda sürer; bu ekranı kapatabilirsin.")
+                Row(Modifier.padding(vertical = 6.dp)) { ActionPill("İndirmeyi iptal et", destructive = true) { actions.cancelDownload() } }
+            }
+            ModelState.Verifying -> {
+                ProgressBar(null)
+                Note("İndirilen dosya kontrol ediliyor…")
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(16.dp))
+        if (state.lowMemory) {
+            Note("Bu telefonun belleği az: Tini çalışır ama yavaş olabilir. Sohbetten önce diğer uygulamaları kapatmak hızlandırır.")
+        }
+        Note("Tini küçük bir model kullandığı için bazen yanılabilir ve güncel bilgilere (haber, hava durumu) ulaşamaz. Modeli Ayarlar › Tini AI bölümünden silebilirsin.")
+    }
+}
+
+@Composable
+private fun ProgressBar(fraction: Float?) {
+    val style = LocalGlassStyle.current
+    Box(
+        Modifier
+            .padding(vertical = 8.dp)
+            .fillMaxWidth()
+            .height(8.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(style.content.copy(alpha = 0.1f)),
+    ) {
         Box(
             Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(style.content.copy(alpha = 0.08f))
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            if (field.text.isEmpty()) Text("sk-ant-…", color = style.secondaryContent, fontSize = 15.sp, fontFamily = FontFamily.Monospace)
-            BasicSecureTextField(
-                state = field,
-                textStyle = TextStyle(color = style.content, fontSize = 15.sp, fontFamily = FontFamily.Monospace),
-                cursorBrush = SolidColor(style.accent),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                onKeyboardAction = { actions.saveKey(field.text.toString()) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        state.keyError?.let {
-            Text(it, color = Color(0xFFFF6B60), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
-        }
-        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ActionPill("Kaydet", primary = true) { actions.saveKey(field.text.toString()) }
-            if (state.keySource == AiKeySource.STORED) ActionPill("Anahtarı sil", destructive = true) { actions.removeKey() }
-            if (state.ready) ActionPill("Vazgeç") { actions.showKeyForm(false) }
-        }
-        Spacer(Modifier.height(16.dp))
-        if (state.keySource == AiKeySource.STORED) {
-            Note("Kayıtlı bir anahtar var. Yeni anahtar girerseniz eskisinin yerine geçer.")
-        }
-        Note(
-            "Anahtar yalnızca bu telefonda, Android Keystore ile şifrelenerek saklanır. Sorularınız ve kurulu uygulamalarınızın " +
-                "listesi yanıt üretmek için Anthropic'e gönderilir; kullanım API hesabınızdan ücretlendirilir.",
+                .fillMaxWidth(fraction ?: 1f)
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Brush.linearGradient(AURORA))
+                .shimmer(fraction == null),
         )
     }
 }
@@ -505,12 +513,4 @@ private fun ActionPill(text: String, primary: Boolean = false, destructive: Bool
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 11.dp),
     )
-}
-
-/** Text on the clipboard, or null when there is none or it cannot be read. */
-private fun clipboardText(context: android.content.Context): String? = try {
-    val cm = context.getSystemService(android.content.ClipboardManager::class.java)
-    cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
-} catch (e: RuntimeException) {
-    null
 }

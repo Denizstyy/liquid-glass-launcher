@@ -25,9 +25,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** Name of the built-in assistant, as the launcher shows it. */
-const val ASSISTANT_NAME = "Tını AI"
+const val ASSISTANT_NAME = "Tini AI"
 
-/** The home screen's Tını AI pill, beside the page dots: one tap opens the assistant. */
+/** The home screen's Tini AI pill, beside the page dots: one tap opens the assistant. */
 @Composable
 fun TiniAiButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(

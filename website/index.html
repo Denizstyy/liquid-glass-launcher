@@ -84,12 +84,12 @@
           <li><b>Sade ana ekran.</b> Yalnızca beş sistem uygulamasıyla başlar: Telefon, Mesajlar, Tarayıcı, Kamera, Ayarlar. Diğerlerini Kütüphane'de veya aramada uzun basıp "Ana Ekrana Ekle" ile siz seçersiniz.</li>
           <li><b>Ana ekran düzeni.</b> Sayfalar, dock, klasörler, sürükle-bırak düzenleme ve simgeler sallanırken taşıma.</li>
           <li><b>Kilit ekranı.</b> Cam saat, bildirimler, çalan müzik, fener ve kamera. Yukarı kaydırınca sistemin kendi PIN veya parmak izi ekranına geçer.</li>
-          <li><b>Kilit ekranını siz tasarlayın.</b> Saatin yazı tipi, boyutu, rengi ve düzeni, renk tonu, karartma, saatin altındaki yazı ve görünen öğeler. Ayarlardan seçin ya da Claude'a "kilit ekranımı gün batımı renklerine boya" deyin.</li>
+          <li><b>Kilit ekranını siz tasarlayın.</b> Saatin yazı tipi, boyutu, rengi ve düzeni, renk tonu, karartma, saatin altındaki yazı ve görünen öğeler. Ayarlardan seçin ya da Tini'ye "kilit ekranımı gün batımı renklerine boya" deyin.</li>
           <li><b>Bildirim rozetleri.</b> Okunmamış bildirim sayısı simgelerin köşesinde görünür.</li>
           <li><b>Widget'lar.</b> Saat, pil, Şimdi Çalıyor ve telefondaki tüm Android widget'ları.</li>
           <li><b>Arama ve Kütüphane.</b> Aşağı kaydırınca arama, son sayfada kategorilere ayrılmış uygulamalar.</li>
           <li><b>Simge paketleri.</b> Play Store'daki popüler simge paketleriyle uyumlu.</li>
-          <li><b>Tını AI.</b> Claude tabanlı asistan, ana ekranda sayfa noktalarının hemen yanında. Soru sorun ya da "müzik aç" deyin; uygulamayı o açar, kilit ekranını o düzenler.</li>
+          <li><b>Tini AI.</b> Tamamen telefonunuzda çalışan yapay zeka arkadaşı, ana ekranda sayfa noktalarının hemen yanında. API anahtarı ve ücret yok. Soru sorun ya da "müzik aç" deyin; uygulamayı o açar, kilit ekranını o düzenler.</li>
           <li><b>Kendini günceller.</b> Yeni sürüm Wi-Fi'da iner, ana ekranda "Yükle" kartı çıkar. Android her kurulumda onayınızı ister.</li>
           <li><b>Hareket ayarı.</b> Simgeler dalga gibi belirir, basınca yaylanır, sayfalar derinlikle döner. Ayarlar › Hareket'ten Az, Normal veya Bol seçin.</li>
         </ul>
@@ -168,7 +168,7 @@
     </details>
     <details>
       <summary>Yapay zeka asistanı nasıl çalışır, ücretli mi?</summary>
-      <p>Asistan Anthropic'in Claude modelini kullanır ve kendi API anahtarınızla çalışır. Anahtarı console.anthropic.com › API Keys'ten alıp asistanın anahtar ekranına yapıştırın; Linux'ta <code>ant auth login</code> ile giriş yapmak veya <code>ANTHROPIC_API_KEY</code> ortam değişkeni de yeterlidir. Kullanım Anthropic hesabınızdan ücretlendirilir. Yanıt gelmezse asistan sebebi yazar: anahtar geçersizse yenisini girin, "kredi yok" diyorsa console.anthropic.com › Plans &amp; Billing'den kredi yükleyin. Claude.ai aboneliği API anahtarı yerine geçmez. Anahtar Android'de Keystore ile şifrelenir, Linux'ta yalnızca sizin okuyabildiğiniz bir dosyada durur. İstemezseniz Ayarlar'dan asistanı kapatın.</p>
+      <p>Android'de asistan Tini'dir: ilk açılışta 1,3 GB'lık bir dil modeli indirir, sonra internetsiz, ücretsiz ve tamamen telefonda çalışır. Küçük bir model olduğu için yanılabilir. Linux'ta asistan Anthropic'in Claude modelini kullanır ve kendi API anahtarınızla çalışır. Anahtarı console.anthropic.com › API Keys'ten alıp asistanın anahtar ekranına yapıştırın; <code>ant auth login</code> ile giriş yapmak veya <code>ANTHROPIC_API_KEY</code> ortam değişkeni de yeterlidir. Kullanım Anthropic hesabınızdan ücretlendirilir. Yanıt gelmezse asistan sebebi yazar: anahtar geçersizse yenisini girin, "kredi yok" diyorsa console.anthropic.com › Plans &amp; Billing'den kredi yükleyin. Claude.ai aboneliği API anahtarı yerine geçmez. Anahtar yalnızca sizin okuyabildiğiniz bir dosyada durur. İstemezseniz Ayarlar'dan asistanı kapatın.</p>
     </details>
     <details>
       <summary>Güncellemeler nasıl geliyor?</summary>
@@ -176,7 +176,7 @@
     </details>
     <details>
       <summary>Hangi verileri topluyor?</summary>
-      <p>Hiçbirini. Ayarlar ve en çok açtığınız uygulamaların sayısı yalnızca cihazınızda saklanır. Tek istisna asistandır: ona yazdığınız mesajlar ve uygulama adlarınızın listesi yanıt üretmek için Anthropic'e gönderilir. Bunun dışında uygulama yalnızca yeni sürüm olup olmadığını öğrenmek için GitHub'daki sürüm dosyasını okur; bu istekte sizinle ilgili bir bilgi gönderilmez. Ayarlar › Güncellemeler'den otomatik güncellemeyi kapatırsanız bu da durur.</p>
+      <p>Hiçbirini. Ayarlar ve en çok açtığınız uygulamaların sayısı yalnızca cihazınızda saklanır. Android'de Tini'ye yazdıklarınız telefondan çıkmaz. Tek istisna Linux'taki asistandır: ona yazdığınız mesajlar ve uygulama adlarınızın listesi yanıt üretmek için Anthropic'e gönderilir. Bunun dışında uygulama, Android'de Tini'nin modelini bir kez Hugging Face'ten indirir ve yeni sürüm olup olmadığını öğrenmek için GitHub'daki sürüm dosyasını okur; bu istekte sizinle ilgili bir bilgi gönderilmez. Ayarlar › Güncellemeler'den otomatik güncellemeyi kapatırsanız bu da durur.</p>
     </details>
   </section>
 </main>

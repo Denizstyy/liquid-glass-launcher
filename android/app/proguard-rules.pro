@@ -8,9 +8,6 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# Anthropic SDK: annotation-only and optional dependencies that are never loaded at runtime.
--dontwarn com.google.auto.value.**
-
 # Self-update manifest (read with its generated serializer) and the installer's status receiver.
 -keep,includedescriptorclasses class com.liquidglass.launcher.update.**$$serializer { *; }
 -keepclassmembers class com.liquidglass.launcher.update.** {

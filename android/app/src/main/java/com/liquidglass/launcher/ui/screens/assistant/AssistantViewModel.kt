@@ -3,15 +3,16 @@ package com.liquidglass.launcher.ui.screens.assistant
 import androidx.compose.runtime.Immutable
 import com.liquidglass.launcher.ai.AiApp
 import com.liquidglass.launcher.ai.AiEngine
-import com.liquidglass.launcher.ai.AiKeySource
-import com.liquidglass.launcher.ai.AiKeyStore
 import com.liquidglass.launcher.ai.AiLockScreen
 import com.liquidglass.launcher.ai.AiReply
+import com.liquidglass.launcher.ai.ModelSource
+import com.liquidglass.launcher.ai.ModelState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -37,13 +38,16 @@ data class AssistantUiState(
     val open: Boolean = false,
     val messages: List<ChatMessage> = emptyList(),
     val busy: Boolean = false,
-    val keySource: AiKeySource = AiKeySource.NONE,
-    val keyFormOpen: Boolean = false,
-    val keyError: String? = null,
+    /** Whether Tini's model is on the phone, being downloaded, or missing. */
+    val model: ModelState = ModelState.Missing,
+    /** The phone has less memory than the model is comfortable with. */
+    val lowMemory: Boolean = false,
+    /** A short note while nothing is written yet, e.g. "Tini uyanıyor…". */
+    val status: String? = null,
     /** Bumped whenever the input should take focus. */
     val focusTick: Int = 0,
 ) {
-    val ready: Boolean get() = keySource != AiKeySource.NONE
+    val ready: Boolean get() = model == ModelState.Ready
 }
 
 interface AssistantActions {
@@ -51,25 +55,22 @@ interface AssistantActions {
     fun stop()
     fun newChat()
     fun close()
-    fun showKeyForm(show: Boolean)
-    fun saveKey(key: String)
-    fun removeKey()
-    fun openKeyPage()
+    fun downloadModel()
+    fun cancelDownload()
 }
 
 /**
- * Chat with Claude from the launcher (UDF): the sheet renders [state] and calls the actions; the
- * engine runs on [io] and reports back through state updates only. App launches requested by the
- * model go through [openApp], which must be safe to call from a background thread.
+ * Chat with Tini, which runs on the phone (UDF): the sheet renders [state] and calls the actions;
+ * the engine runs on [io] and reports back through state updates only. App launches requested by
+ * the model go through [openApp], which must be safe to call from a background thread.
  */
 class AssistantViewModel(
     private val scope: CoroutineScope,
-    private val keyStore: AiKeyStore,
+    private val model: ModelSource,
     private val apps: () -> List<AiApp>,
     private val openApp: (String) -> String?,
     private val onClose: () -> Unit,
-    private val onOpenKeyPage: () -> Unit,
-    private val engine: AiEngine = AiEngine(platform = "Android telefon"),
+    private val engine: AiEngine,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** Lock screen options the assistant may change; null where there are none. */
     private val lockScreen: AiLockScreen? = null,
@@ -84,19 +85,20 @@ class AssistantViewModel(
 
     fun start() {
         scope.launch {
-            val source = withContext(io) { keyStore.source() }
-            _state.update { it.copy(keySource = source) }
+            val low = withContext(io) { model.lowMemory }
+            _state.update { it.copy(lowMemory = low) }
         }
+        scope.launch { model.state.collectLatest { m -> _state.update { it.copy(model = m) } } }
     }
 
     fun open(question: String? = null) {
-        _state.update { it.copy(open = true, focusTick = it.focusTick + 1, keyFormOpen = it.keyFormOpen || !it.ready) }
+        _state.update { it.copy(open = true, focusTick = it.focusTick + 1) }
         if (!question.isNullOrBlank()) ask(question)
     }
 
     /** Hides the sheet; the conversation stays for the next time it opens. */
     fun hide() {
-        _state.update { it.copy(open = false, keyFormOpen = false, keyError = null) }
+        _state.update { it.copy(open = false) }
     }
 
     override fun close() {
@@ -108,7 +110,7 @@ class AssistantViewModel(
         val question = text.trim()
         if (question.isEmpty() || _state.value.busy) return
         if (!_state.value.ready) {
-            _state.update { it.copy(open = true, keyFormOpen = true) }
+            _state.update { it.copy(open = true) }
             return
         }
         val userMsg = ChatMessage(ids.incrementAndGet(), fromUser = true, text = question)
@@ -122,17 +124,16 @@ class AssistantViewModel(
             )
         }
         job = scope.launch {
-            val key = withContext(io) { keyStore.load() }
             val catalog = apps()
             val reply = withContext(io) {
                 engine.send(
-                    apiKey = key,
                     userText = question,
                     apps = catalog,
                     onText = { partial -> if (activeTurn.get() == replyId) updateMessage(replyId) { m -> m.copy(text = partial) } },
                     openApp = openApp,
                     isActive = { activeTurn.get() == replyId },
                     lockScreen = lockScreen,
+                    onStatus = { note -> if (activeTurn.get() == replyId) _state.update { it.copy(status = note) } },
                 )
             }
             if (activeTurn.get() != replyId) return@launch
@@ -153,16 +154,10 @@ class AssistantViewModel(
                         note = if (reply.truncated) "Yanıt uzunluk sınırında kesildi." else null,
                     )
                 }
-                is AiReply.Failure -> {
-                    updateMessage(replyId) { it.copy(text = reply.message, error = true, streaming = false) }
-                    if (reply.keyProblem) {
-                        val source = withContext(io) { keyStore.source() }
-                        _state.update { it.copy(keyFormOpen = true, keySource = source) }
-                    }
-                }
+                is AiReply.Failure -> updateMessage(replyId) { it.copy(text = reply.message, error = true, streaming = false) }
                 AiReply.Cancelled -> removeMessage(replyId)
             }
-            _state.update { it.copy(busy = false, focusTick = it.focusTick + 1) }
+            _state.update { it.copy(busy = false, status = null, focusTick = it.focusTick + 1) }
         }
     }
 
@@ -171,7 +166,7 @@ class AssistantViewModel(
         val turn = activeTurn.getAndSet(-1)
         if (turn < 0) return
         updateMessage(turn) { it.copy(streaming = false, note = "Durduruldu", text = it.text.ifBlank { "…" }) }
-        _state.update { it.copy(busy = false) }
+        _state.update { it.copy(busy = false, status = null) }
     }
 
     override fun newChat() {
@@ -180,41 +175,13 @@ class AssistantViewModel(
         _state.update { it.copy(messages = emptyList(), focusTick = it.focusTick + 1) }
     }
 
-    override fun showKeyForm(show: Boolean) {
-        _state.update { it.copy(keyFormOpen = show, keyError = null, open = it.open || show) }
-    }
+    override fun downloadModel() = model.download()
 
-    override fun saveKey(key: String) {
-        scope.launch {
-            val ok = withContext(io) { keyStore.save(key) }
-            if (!ok) {
-                _state.update { it.copy(keyError = "Bu bir Anthropic API anahtarına benzemiyor (sk-ant- ile başlar).") }
-                return@launch
-            }
-            withContext(io) { engine.close() }
-            val source = withContext(io) { keyStore.source() }
-            _state.update { it.copy(keySource = source, keyFormOpen = false, keyError = null, focusTick = it.focusTick + 1) }
-        }
-    }
+    override fun cancelDownload() = model.cancel()
 
-    override fun removeKey() {
-        stop()
-        scope.launch {
-            withContext(io) {
-                keyStore.clear()
-                engine.close()
-            }
-            _state.update { it.copy(keySource = AiKeySource.NONE, keyFormOpen = it.open) }
-        }
-    }
-
-    override fun openKeyPage() = onOpenKeyPage()
-
-    /** Releases the HTTP client; called when the owning ViewModel is cleared. */
+    /** Stops any running turn; called when the owning ViewModel is cleared. */
     fun dispose() {
         activeTurn.set(-1)
-        // close() waits for a running turn to notice it was stopped; never block the caller for it.
-        Thread({ engine.close() }, "assistant-close").start()
     }
 
     private fun updateMessage(id: Long, transform: (ChatMessage) -> ChatMessage) {

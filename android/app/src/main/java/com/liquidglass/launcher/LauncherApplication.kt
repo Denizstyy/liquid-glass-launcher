@@ -3,7 +3,8 @@ package com.liquidglass.launcher
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.util.Log
-import com.liquidglass.launcher.ai.AiKeyStore
+import com.liquidglass.launcher.ai.TiniModelStore
+import com.liquidglass.launcher.ai.TiniServer
 import com.liquidglass.launcher.update.UpdateManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -40,7 +41,11 @@ class LauncherApplication : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (::container.isInitialized) container.iconCache.trimMemory(level)
+        if (!::container.isInitialized) return
+        container.iconCache.trimMemory(level)
+        // The model holds over a gigabyte; give it back when Android runs short, Tini restarts it on demand.
+        @Suppress("DEPRECATION")
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL && level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) container.tiniServer.onMemoryShort()
     }
 
     @Deprecated("Deprecated in Java")
@@ -76,7 +81,9 @@ class AppContainer(application: Application) {
     val widgetHostManager = LauncherWidgetHostManager(application)
     val notificationHub = NotificationHub(application.packageName)
     val lockScreenController = LockScreenController(application)
-    val aiKeyStore = AiKeyStore(application)
+    /** Tini's model file and the llama.cpp server that runs it on the phone. */
+    val tiniModel = TiniModelStore(application, appScope)
+    val tiniServer = TiniServer(application)
     val updateManager = UpdateManager(application, appScope, json)
 
     private val appContext = application.applicationContext
@@ -93,6 +100,7 @@ class AppContainer(application: Application) {
         if (started) return
         started = true
         PackageChangeReceiver.register(appContext, packageReceiver)
+        tiniModel.start()
         appScope.launch { appRepository.refreshAll() }
         wallpaperRepository.start()
         appScope.launch {

@@ -1,32 +1,26 @@
 package com.liquidglass.launcher.ai
 
-import com.anthropic.client.AnthropicClient
-import com.anthropic.client.okhttp.AnthropicOkHttpClient
-import com.anthropic.core.JsonValue
-import com.anthropic.errors.AnthropicIoException
-import com.anthropic.errors.AnthropicServiceException
-import com.anthropic.errors.BadRequestException
-import com.anthropic.errors.InternalServerException
-import com.anthropic.errors.NotFoundException
-import com.anthropic.errors.NoCredentialsException
-import com.anthropic.errors.OverloadedException
-import com.anthropic.errors.PaymentRequiredException
-import com.anthropic.errors.PermissionDeniedException
-import com.anthropic.errors.RateLimitException
-import com.anthropic.errors.UnauthorizedException
-import com.anthropic.helpers.BetaMessageAccumulator
-import com.anthropic.models.beta.AnthropicBeta
-import com.anthropic.models.beta.messages.BetaCacheControlEphemeral
-import com.anthropic.models.beta.messages.BetaContentBlock
-import com.anthropic.models.beta.messages.BetaContentBlockParam
-import com.anthropic.models.beta.messages.BetaMessage
-import com.anthropic.models.beta.messages.BetaMessageParam
-import com.anthropic.models.beta.messages.BetaOutputConfig
-import com.anthropic.models.beta.messages.BetaStopReason
-import com.anthropic.models.beta.messages.BetaTextBlockParam
-import com.anthropic.models.beta.messages.BetaTool
-import com.anthropic.models.beta.messages.BetaToolResultBlockParam
-import com.anthropic.models.beta.messages.MessageCreateParams
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URL
+import java.text.Normalizer
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** An installed application the assistant may open. */
 data class AiApp(val id: String, val name: String, val description: String?)
@@ -43,30 +37,25 @@ sealed interface AiReply {
         val truncated: Boolean,
         val changes: List<String> = emptyList(),
     ) : AiReply
-    data class Failure(val message: String, val keyProblem: Boolean = false) : AiReply
+    data class Failure(val message: String) : AiReply
     data object Cancelled : AiReply
 }
 
 /**
- * Claude-backed assistant; the same engine runs in the Linux launcher.
+ * Tini, running on the phone: talks to the local llama.cpp server that [endpoint] starts.
  *
  * One instance holds one conversation. [send] is blocking (streams over HTTP) and must run off the
- * UI thread; it is not reentrant, callers serialize turns. Messages go back to the API exactly as
- * they came out (thinking and fallback blocks included) so the conversation stays valid.
+ * UI thread; it is not reentrant, callers serialize turns. Nothing leaves the phone.
  */
 class AiEngine(
-    private val platform: String,
-    private val clientFactory: (apiKey: String?) -> AnthropicClient = ::defaultClient,
+    /** Starts the model if needed and says where it listens; may block for a while, throws [TiniServerException]. */
+    private val endpoint: (isActive: () -> Boolean) -> TiniEndpoint,
+    /** Called when a turn is over, however it ended. */
+    private val onTurnEnd: () -> Unit = {},
 ) {
-    private val history = ArrayList<BetaMessageParam>()
-    /** Index into [MODELS]; moves on when the key has no access to a model. */
-    private var modelIndex = 0
-    /** Off once the account turns out not to accept server-side fallbacks. */
-    private var useFallbacks = true
-    private var client: AnthropicClient? = null
-    private var clientKey: String? = null
+    private val history = ArrayList<JsonObject>()
 
-    val isEmpty: Boolean get() = history.isEmpty()
+    val isEmpty: Boolean @Synchronized get() = history.isEmpty()
 
     /** Starts a new conversation. */
     @Synchronized
@@ -74,440 +63,527 @@ class AiEngine(
         history.clear()
     }
 
-    /** Drops the HTTP client, e.g. after the key changed. */
-    @Synchronized
-    fun close() {
-        client?.close()
-        client = null
-        clientKey = null
-    }
-
     /**
      * Runs one user turn. [onText] receives the full assistant text of this turn so far, each time
-     * it grows. [openApp] launches an app by id and returns its display name, or null when the
-     * id is unknown or the launch failed. [lockScreen], when given, lets the assistant change the
-     * lock screen look. [isActive] is polled while streaming; returning false stops the turn and
-     * leaves the conversation as it was before it.
+     * it grows. [onStatus] gets a short note ("Tini uyanıyor…") while the model is being loaded.
+     * [openApp] launches an app by id and returns its display name, or null when the launch failed.
+     * [lockScreen], when given, lets Tini change the lock screen look. [isActive] is polled while
+     * streaming; returning false stops the turn and leaves the conversation as it was before it.
      */
     @Synchronized
     fun send(
-        apiKey: String?,
         userText: String,
         apps: List<AiApp>,
         onText: (String) -> Unit,
         openApp: (String) -> String?,
         isActive: () -> Boolean,
         lockScreen: AiLockScreen? = null,
+        onStatus: (String?) -> Unit = {},
     ): AiReply {
         val text = userText.trim().take(MAX_USER_CHARS)
         if (text.isEmpty()) return AiReply.Cancelled
-        if (apiKey.isNullOrBlank()) return AiReply.Failure(NO_KEY_MESSAGE, keyProblem = true)
-        val checkpoint = history.size
-        history += BetaMessageParam.ofUser(text)
-
-        val c = try {
-            clientFor(apiKey)
-        } catch (e: NoCredentialsException) {
-            rollback(checkpoint)
-            return AiReply.Failure(NO_KEY_MESSAGE, keyProblem = true)
-        }
-
-        val system = systemBlocks(apps, lockScreen)
-        val lockTool = lockScreen?.let(::lockToolFor)
-        val shown = StringBuilder()
+        if (needsHelpNow(text)) return AiReply.Answer(HELP_NOW, emptyList(), truncated = false)
         val opened = ArrayList<String>()
+        // Kept out of the history: a small model repeats such ready answers to unrelated questions.
+        direct(text, apps, openApp, opened)?.let { return AiReply.Answer(it, opened, truncated = false) }
+        trimHistory()
+        val checkpoint = history.size
+        history += message("user", text + hintFor(text))
+
         val changes = ArrayList<String>()
         try {
-            var rounds = 0
-            // Moves this turn to the next model while the current one is overloaded.
-            var overloadShift = 0
-            while (rounds < MAX_ROUNDS) {
-                if (!isActive()) {
-                    rollback(checkpoint)
-                    return AiReply.Cancelled
-                }
-                val model = MODELS[(modelIndex + overloadShift).coerceAtMost(MODELS.lastIndex)]
-                val fallbacks = useFallbacks && model in FALLBACK_MODELS
-                val params = MessageCreateParams.builder()
-                    .model(model)
-                    .maxTokens(MAX_TOKENS)
-                    .outputConfig(BetaOutputConfig.builder().effort(BetaOutputConfig.Effort.LOW).build())
-                    .systemOfBetaTextBlockParams(system)
-                    .addTool(OPEN_APP_TOOL)
-                    .apply { if (lockTool != null) addTool(lockTool) }
-                    .messages(history.toList())
-                    .apply {
-                        // Refusals are retried server-side on the model Anthropic recommends for them.
-                        if (fallbacks) {
-                            fallbacksDefault()
-                            addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
-                        }
-                    }
-                    .build()
-
-                val prefix = shown.toString()
-                val streamed = StringBuilder()
-                val accumulator = BetaMessageAccumulator.create()
-                try {
-                    c.beta().messages().createStreaming(params).use { stream ->
-                        val events = stream.stream().iterator()
-                        while (events.hasNext()) {
-                            if (!isActive()) {
-                                rollback(checkpoint)
-                                return AiReply.Cancelled
-                            }
-                            val event = events.next()
-                            accumulator.accumulate(event)
-                            event.contentBlockDelta().flatMap { it.delta().text() }.ifPresent { delta ->
-                                streamed.append(delta.text())
-                                onText(joinParagraphs(prefix, streamed.toString()))
-                            }
-                        }
-                    }
-                } catch (e: BadRequestException) {
-                    // Not every account has the fallback beta; the same request without it is valid.
-                    if (fallbacks && mentionsAny(e, "fallback", "beta")) {
-                        useFallbacks = false
-                        onText(prefix)
-                        continue
-                    }
-                    throw e
-                } catch (e: NotFoundException) {
-                    if (modelIndex < MODELS.lastIndex) {
-                        modelIndex++
-                        onText(prefix)
-                        continue
-                    }
-                    throw e
-                } catch (e: OverloadedException) {
-                    if (modelIndex + overloadShift < MODELS.lastIndex) {
-                        overloadShift++
-                        onText(prefix)
-                        continue
-                    }
-                    throw e
-                }
-                rounds++
-                val message = accumulator.message()
-                val stop = message.stopReason().orElse(null)
-
-                if (stop == BetaStopReason.REFUSAL) {
-                    // The whole fallback chain declined; partial output is discarded.
-                    rollback(checkpoint)
-                    return AiReply.Failure("Bu isteğe yanıt veremiyorum. Farklı bir şekilde sormayı deneyin.")
-                }
-
-                history += echoable(message)
-                val turnText = finalText(message)
-                if (turnText.isNotBlank()) {
-                    shown.setLength(0)
-                    shown.append(joinParagraphs(prefix, turnText))
-                    onText(shown.toString())
-                }
-
-                when (stop) {
-                    BetaStopReason.TOOL_USE -> {
-                        val results = runTools(message, apps, openApp, opened, lockScreen, changes)
-                        history += BetaMessageParam.ofUserOfContentBlockParams(results)
-                    }
-                    BetaStopReason.PAUSE_TURN -> Unit // Server paused a long turn; sending it back resumes it.
-                    BetaStopReason.MAX_TOKENS -> return AiReply.Answer(shown.toString(), opened, truncated = true, changes = changes)
-                    else -> return AiReply.Answer(shown.toString(), opened, truncated = false, changes = changes)
-                }
-            }
-            return AiReply.Answer(shown.toString(), opened, truncated = true, changes = changes)
-        } catch (e: UnauthorizedException) {
-            rollback(checkpoint)
-            return AiReply.Failure("API anahtarı geçersiz. Ayarlardan yeni bir anahtar girin.", keyProblem = true)
-        } catch (e: PermissionDeniedException) {
-            rollback(checkpoint)
-            return AiReply.Failure("Bu API anahtarının Claude'u kullanma izni yok." + detail(e), keyProblem = true)
-        } catch (e: PaymentRequiredException) {
-            rollback(checkpoint)
-            return AiReply.Failure(NO_CREDIT_MESSAGE)
-        } catch (e: RateLimitException) {
-            rollback(checkpoint)
-            return AiReply.Failure("Çok fazla istek gönderildi. Biraz bekleyip tekrar deneyin.")
-        } catch (e: OverloadedException) {
-            rollback(checkpoint)
-            return AiReply.Failure("Claude şu an çok yoğun. Birkaç saniye sonra tekrar deneyin.")
-        } catch (e: InternalServerException) {
-            rollback(checkpoint)
-            return AiReply.Failure("Claude sunucusunda bir hata oluştu. Tekrar deneyin.")
-        } catch (e: BadRequestException) {
-            if (mentionsAny(e, "credit balance", "billing", "purchase credits")) {
+            onStatus(STATUS_WAKING)
+            val ep = endpoint(isActive)
+            onStatus(null)
+            if (!isActive()) {
                 rollback(checkpoint)
-                return AiReply.Failure(NO_CREDIT_MESSAGE)
+                return AiReply.Cancelled
             }
-            // Most likely a conversation the API no longer accepts; start over rather than loop.
-            history.clear()
-            return AiReply.Failure("İstek reddedildi, sohbet sıfırlandı. Lütfen tekrar sorun." + detail(e))
-        } catch (e: NotFoundException) {
+            val lock = lockScreen?.takeIf { aboutLockScreen(text) }
+            val offered = lock?.let { offeredOptions(text, it.options) }.orEmpty()
+            val body = buildJsonObject {
+                put("model", "tini")
+                put("stream", true)
+                put("temperature", 0.3)
+                put("top_p", 0.9)
+                put("repeat_penalty", 1.1)
+                put("max_tokens", MAX_TOKENS)
+                put("tools", toolsFor(offered))
+                put("messages", JsonArray(listOf(message("system", SYSTEM_PROMPT)) + history))
+            }
+            val round = stream(ep, body, isActive, onText)
+            if (round == null) {
+                rollback(checkpoint)
+                return AiReply.Cancelled
+            }
+            // What a tool did is said by the app, not by the model: a small model may claim things
+            // that did not happen, and a second round would double the wait on a phone.
+            val results = round.calls.distinctBy { it.name to it.arguments }.take(MAX_CALLS).mapNotNull { call ->
+                val input = readInput(call.arguments)
+                when {
+                    call.name == OPEN_APP -> open(input, text, apps, openApp, opened)
+                    call.name == CUSTOMIZE_LOCK && lock != null -> customize(input, text, lock, offered.keys, changes)
+                    else -> null
+                }
+            }
+            val shown = if (results.isEmpty()) round.text else results.joinToString("\n")
+            if (shown.isBlank()) {
+                rollback(checkpoint)
+                return AiReply.Failure("Bunu anlayamadım. Biraz daha açık yazar mısın?")
+            }
+            history += message("assistant", shown)
+            return AiReply.Answer(shown, opened, truncated = results.isEmpty() && round.finish == "length", changes = changes)
+        } catch (e: TiniServerException) {
             rollback(checkpoint)
-            return AiReply.Failure("Bu API anahtarıyla Claude modellerine erişilemiyor." + detail(e), keyProblem = true)
-        } catch (e: AnthropicServiceException) {
+            return if (!isActive()) AiReply.Cancelled else AiReply.Failure(e.message ?: "Tini başlatılamadı.")
+        } catch (e: IOException) {
             rollback(checkpoint)
-            return AiReply.Failure("Claude hata döndürdü (${e.statusCode()})." + detail(e) + " Tekrar deneyin.")
-        } catch (e: NoCredentialsException) {
-            rollback(checkpoint)
-            return AiReply.Failure(NO_KEY_MESSAGE, keyProblem = true)
-        } catch (e: AnthropicIoException) {
-            rollback(checkpoint)
-            return if (isActive()) AiReply.Failure("Claude'a bağlanılamadı. İnternet bağlantınızı kontrol edin.") else AiReply.Cancelled
+            if (!isActive()) return AiReply.Cancelled
+            return AiReply.Failure(
+                if (e is SocketTimeoutException) "Tini çok uzun süre yanıt vermedi. Yeniden deneyin." else "Tini'ye ulaşılamadı. Yeniden deneyin.",
+            )
         } catch (e: RuntimeException) {
-            // A response the SDK could not read, or any other surprise: report it instead of crashing the launcher.
             rollback(checkpoint)
-            return AiReply.Failure("Claude'un yanıtı işlenemedi (${e.javaClass.simpleName}). Tekrar deneyin.")
+            return AiReply.Failure("Tini'nin yanıtı okunamadı. Yeniden deneyin.")
+        } finally {
+            onStatus(null)
+            onTurnEnd()
         }
     }
 
     private fun rollback(size: Int) {
-        while (history.size > size) history.removeAt(history.size - 1)
+        while (history.size > size) history.removeAt(history.lastIndex)
     }
 
-    private fun clientFor(apiKey: String?): AnthropicClient {
-        val key = apiKey?.trim()?.takeIf { it.isNotEmpty() }
-        client?.let { if (clientKey == key) return it }
-        client?.close()
-        return clientFactory(key).also {
-            client = it
-            clientKey = key
-        }
-    }
-
-    /** The tool for one platform's options; rebuilt only if a different [AiLockScreen] is passed. */
-    private fun lockToolFor(lock: AiLockScreen): BetaTool {
-        val cached = lockTool
-        if (cached != null && cached.first === lock) return cached.second
-        return buildLockTool(lock.options).also { lockTool = lock to it }
-    }
-
-    private var lockTool: Pair<AiLockScreen, BetaTool>? = null
-
-    private fun systemBlocks(apps: List<AiApp>, lockScreen: AiLockScreen?): List<BetaTextBlockParam> {
-        val catalog = apps.asSequence()
-            .take(MAX_APPS)
-            .joinToString("\n") { app ->
-                val desc = app.description?.replace('\n', ' ')?.take(80)
-                if (desc.isNullOrBlank()) "${app.id} | ${app.name}" else "${app.id} | ${app.name} | $desc"
+    /** Keeps the context small on a phone: drops the oldest whole turns. */
+    private fun trimHistory() {
+        while (history.sumOf { it.toString().length } > MAX_HISTORY_CHARS) {
+            val next = (1 until history.size).firstOrNull { (history[it]["role"] as? JsonPrimitive)?.contentOrNull == "user" }
+            if (next == null) {
+                history.clear()
+                return
             }
-        // Joined after trimIndent: an interpolated multi-line catalog would stop it trimming anything.
-        val rules = """
-            Sen Liquid Glass Launcher'ın içindeki yardımcı asistan Tını AI'sın; Anthropic'in Claude modeliyle çalışırsın. Kullanıcı seni $platform üzerindeki başlatıcının ana ekranından ya da arama alanından açar.
-            Kullanıcıyla onun dilinde, çoğunlukla Türkçe konuş. Yanıtların kısa ve doğrudan olsun: birkaç cümle, gerekirse kısa bir liste. Başlık ve tablo kullanma.
-            Kullanıcı bir uygulamayı açmak, bir iş için uygulama bulmak ya da "şunu aç" gibi bir şey istediğinde open_app aracıyla aşağıdaki listeden en uygun uygulamayı aç ve ne açtığını tek cümleyle söyle.
-            Listede uygun uygulama yoksa bunu söyle ve kurulabilecek bir uygulama öner; liste dışında bir kimlik uydurma.
-        """.trimIndent()
-        val limits = if (lockScreen != null) {
-            LOCK_PROMPT + "\nUygulama açmak ve kilit ekranını düzenlemek dışında cihazda işlem yapamazsın (dosya, diğer ayarlar, mesaj, alarm)."
-        } else {
-            "Uygulama açmak dışında cihazda işlem yapamazsın (dosya, ayar, mesaj, alarm)."
+            repeat(next) { history.removeAt(0) }
         }
-        val stable = rules + "\n" + limits +
-            " Bunlar istendiğinde kullanıcıya nasıl yapacağını kısaca anlat.\n" +
-            "Güncel bilgiye (hava durumu, haberler, kurlar) erişimin yok; böyle bir soruda bunu açıkça söyle.\n\n" +
-            "Kurulu uygulamalar (kimlik | ad | açıklama):\n" + catalog
-        val now = java.time.ZonedDateTime.now()
-        val volatile = buildString {
-            append("Şu anki tarih ve saat: ")
-            append(now.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy EEEE, HH:mm", java.util.Locale.forLanguageTag("tr"))))
-            if (lockScreen != null) {
-                val current = try {
-                    lockScreen.current()
-                } catch (e: RuntimeException) {
-                    "okunamadı"
+    }
+
+    private class Call(val name: String, val arguments: String)
+    private class Round(val text: String, val calls: List<Call>, val finish: String?)
+
+    private class CallParts {
+        val name = StringBuilder()
+        val arguments = StringBuilder()
+    }
+
+    /** One streamed completion; null when [isActive] turned false. */
+    private fun stream(ep: TiniEndpoint, body: JsonObject, isActive: () -> Boolean, onText: (String) -> Unit): Round? {
+        val c = URL(ep.baseUrl + "/v1/chat/completions").openConnection() as HttpURLConnection
+        c.requestMethod = "POST"
+        c.doOutput = true
+        c.connectTimeout = 5_000
+        c.readTimeout = READ_TIMEOUT_MS
+        c.setRequestProperty("Authorization", "Bearer ${ep.apiKey}")
+        c.setRequestProperty("Content-Type", "application/json")
+        c.setRequestProperty("Accept", "text/event-stream")
+        try {
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = c.responseCode
+            if (code != 200) {
+                val err = c.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IOException("HTTP $code ${err.take(200)}")
+            }
+            val text = StringBuilder()
+            val calls = sortedMapOf<Int, CallParts>()
+            var finish: String? = null
+            c.inputStream.bufferedReader().use { reader ->
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (!isActive()) return null
+                    if (!line.startsWith("data:")) continue
+                    val data = line.substring(5).trim()
+                    if (data == "[DONE]") break
+                    val chunk = JSON.parseToJsonElement(data) as? JsonObject ?: continue
+                    val choice = (chunk["choices"] as? JsonArray)?.firstOrNull() as? JsonObject ?: continue
+                    (choice["finish_reason"] as? JsonPrimitive)?.contentOrNull?.let { finish = it }
+                    val delta = choice["delta"] as? JsonObject ?: continue
+                    (delta["content"] as? JsonPrimitive)?.contentOrNull?.let {
+                        if (it.isNotEmpty()) {
+                            text.append(it)
+                            val visible = cleanText(text.toString())
+                            if (visible.isNotEmpty()) onText(visible)
+                        }
+                    }
+                    (delta["tool_calls"] as? JsonArray)?.forEach { tc ->
+                        val o = tc as? JsonObject ?: return@forEach
+                        val index = (o["index"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+                        val slot = calls.getOrPut(index) { CallParts() }
+                        val fn = o["function"] as? JsonObject
+                        (fn?.get("name") as? JsonPrimitive)?.contentOrNull?.let { slot.name.append(it) }
+                        (fn?.get("arguments") as? JsonPrimitive)?.contentOrNull?.let { slot.arguments.append(it) }
+                    }
                 }
-                append("\nKilit ekranının şu anki ayarları: ").append(current)
             }
+            val parsed = calls.values.mapNotNull { s ->
+                val name = s.name.toString()
+                if (name.isEmpty()) null else Call(name, s.arguments.toString().ifEmpty { "{}" })
+            }
+            return Round(cleanText(text.toString()), parsed, finish)
+        } finally {
+            c.disconnect()
         }
-        return listOf(
-            BetaTextBlockParam.builder().text(stable).cacheControl(BetaCacheControlEphemeral.builder().build()).build(),
-            BetaTextBlockParam.builder().text(volatile).build(),
-        )
     }
 
-    private fun runTools(
-        message: BetaMessage,
+    /**
+     * Requests with one right answer, handled at once without waking the model: a small model gets
+     * them wrong too often. Null when the model should answer.
+     */
+    private fun direct(text: String, apps: List<AiApp>, openApp: (String) -> String?, opened: MutableList<String>): String? {
+        val t = fold(text)
+        if (aboutLockScreen(text)) return null
+        if (IMPOSSIBLE.containsMatchIn("$t ")) return CANNOT_DO
+        if (CURRENT.containsMatchIn("$t ")) return NOT_ONLINE
+        val now = ZonedDateTime.now()
+        if (ASKS_TIME.matches(t)) return "Saat " + now.format(DateTimeFormatter.ofPattern("HH:mm", TR)) + "."
+        if (ASKS_DATE.matches(t)) return "Bugün " + now.format(DateTimeFormatter.ofPattern("d MMMM yyyy, EEEE", TR)) + "."
+        val wanted = askedApp(text) ?: return null
+        val app = wanted.names.firstNotNullOfOrNull { findNamed(it, apps) }
+        if (app != null) {
+            val name = openApp(app.id) ?: return "${app.name} açılamadı."
+            opened += name
+            return "$name açıldı."
+        }
+        return if (wanted.properName) notInstalled(wanted.shown, apps) else null
+    }
+
+    private fun notInstalled(wanted: String, apps: List<AiApp>): String {
+        val close = closeNames(wanted, apps)
+        return "Telefonunda $wanted adında bir uygulama yok." +
+            if (close.isEmpty()) "" else " Şunu mu demek istedin: ${close.joinToString()}?"
+    }
+
+    /** Opens the app the model named; null (nothing happens) when the user did not ask for one. */
+    private fun open(
+        input: Map<String, Any?>?,
+        userText: String,
         apps: List<AiApp>,
         openApp: (String) -> String?,
         opened: MutableList<String>,
-        lockScreen: AiLockScreen?,
+    ): String? {
+        val wanted = (input?.get("app") as? String)?.trim().orEmpty()
+        val app = findApp(wanted, apps)
+        if (!wantsApp(userText, app)) return null
+        if (wanted.isEmpty()) return "Hangi uygulamayı açayım?"
+        if (app == null) return notInstalled(wanted, apps)
+        val name = openApp(app.id) ?: return "${app.name} açılamadı."
+        opened += name
+        return "$name açıldı."
+    }
+
+    private fun customize(
+        input: Map<String, Any?>?,
+        userText: String,
+        lock: AiLockScreen,
+        offered: Set<String>,
         changes: MutableList<String>,
-    ): List<BetaContentBlockParam> {
-        val known = apps.associateBy { it.id }
-        return afterLastFallback(message.content()).mapNotNull { block -> block.toolUse().orElse(null) }.map { call ->
-            val result = if (call.name() == CUSTOMIZE_LOCK && lockScreen != null) {
-                val input = readInput(call._input())
-                val outcome = when {
-                    input == null -> AiToolOutcome(false, "Girdi okunamadı; değiştirmek istediğin alanları bir nesne olarak gönder.")
-                    input.isEmpty() -> AiToolOutcome(false, "Hiçbir alan gönderilmedi. Değiştirmek istediğin en az bir alanı gönder.")
-                    else -> try {
-                        lockScreen.apply(input)
-                    } catch (e: RuntimeException) {
-                        AiToolOutcome(false, "Kilit ekranı ayarları kaydedilemedi.")
-                    }
-                }
-                if (outcome.ok) outcome.summary?.let { changes += it }
-                BetaToolResultBlockParam.builder().toolUseId(call.id()).content(outcome.text).isError(!outcome.ok).build()
-            } else if (call.name() != OPEN_APP) {
-                BetaToolResultBlockParam.builder().toolUseId(call.id()).content("Bilinmeyen araç: ${call.name()}").isError(true).build()
-            } else {
-                val id = readAppId(call._input())
-                when {
-                    id == null -> BetaToolResultBlockParam.builder().toolUseId(call.id())
-                        .content("app_id eksik ya da metin değil").isError(true).build()
-                    id !in known -> BetaToolResultBlockParam.builder().toolUseId(call.id())
-                        .content("'$id' kurulu uygulamalar listesinde yok. Listeden bir kimlik seç ya da kullanıcıya uygun uygulama olmadığını söyle.").isError(true).build()
-                    else -> {
-                        val name = openApp(id)
-                        if (name != null) {
-                            opened += name
-                            BetaToolResultBlockParam.builder().toolUseId(call.id()).content("$name açıldı.").build()
-                        } else {
-                            BetaToolResultBlockParam.builder().toolUseId(call.id())
-                                .content("${known.getValue(id).name} açılamadı.").isError(true).build()
-                        }
-                    }
-                }
+    ): String {
+        val wanted = input.orEmpty().filterKeys { it in offered }.mapValues { (k, v) ->
+            if (k == "clock_color" && v is String && !DARK_WORDS.containsMatchIn(fold(userText))) readable(v) else v
+        }
+        val outcome = if (wanted.isEmpty()) {
+            AiToolOutcome(false, "")
+        } else {
+            try {
+                lock.apply(wanted)
+            } catch (e: RuntimeException) {
+                AiToolOutcome(false, "")
             }
-            BetaContentBlockParam.ofToolResult(result)
+        }
+        val summary = outcome.summary
+        return when {
+            outcome.ok && summary != null -> {
+                changes += summary
+                "Kilit ekranını değiştirdim. Beğenmezsen \"kilit ekranını sıfırla\" de."
+            }
+            outcome.ok -> "Kilit ekranın zaten böyle görünüyor."
+            else -> "Kilit ekranını değiştiremedim. Ne istediğini biraz daha açık yazar mısın?"
         }
     }
 
     companion object {
-        /** Tried in order; a key without access to one moves on to the next. */
-        val MODELS = listOf("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5")
-        val MODEL = MODELS.first()
-        /** Models that take the server-side refusal fallback. */
-        private val FALLBACK_MODELS = setOf("claude-opus-5-5", "claude-sonnet-5-5")
-        const val NO_CREDIT_MESSAGE =
-            "Anthropic hesabınızda kredi yok. console.anthropic.com › Plans & Billing bölümünden kredi yükleyin, sonra tekrar deneyin."
         const val OPEN_APP = "open_app"
         const val CUSTOMIZE_LOCK = "customize_lock_screen"
+        const val STATUS_WAKING = "Tini uyanıyor…"
+        private const val MAX_TOKENS = 350
+        private const val MAX_CALLS = 3
+        private const val MAX_USER_CHARS = 2_000
+        /** Roughly 2 500 tokens of history, leaving room in the 4 096 context for tools and the answer. */
+        private const val MAX_HISTORY_CHARS = 7_000
+        /** A slow phone may need minutes to read the first prompt. */
+        private const val READ_TIMEOUT_MS = 300_000
 
-        private const val LOCK_PROMPT =
-            "Kullanıcı kilit ekranının görünümünü değiştirmek istediğinde (saat, renk, yazı, gösterilen öğeler, bir tema ya da ruh hali) " +
-                "customize_lock_screen aracını kullan. Yalnızca değişecek alanları gönder. Bir tema tarif edilirse (ör. gün batımı, sade, neon) " +
-                "uygun değerleri sen seç. Sonra neyi değiştirdiğini tek cümleyle söyle."
-        const val NO_KEY_MESSAGE = "Yapay zeka için bir Anthropic API anahtarı gerekiyor. Anahtarınızı asistan ekranından ya da ayarlardan girin."
-        private const val MAX_TOKENS = 16_000L
-        private const val MAX_ROUNDS = 6
-        private const val MAX_APPS = 600
-        private const val MAX_USER_CHARS = 4_000
+        private val JSON = Json { ignoreUnknownKeys = true }
+        private val TR = Locale.forLanguageTag("tr")
 
-        /** On a phone there is no environment or CLI profile to fall back on; [send] requires a key first. */
-        private fun defaultClient(apiKey: String?): AnthropicClient =
-            AnthropicOkHttpClient.builder().apiKey(requireNotNull(apiKey)).build()
+        /** Never changes, so the server keeps it read; the time goes into the question instead ([hintFor]). */
+        internal val SYSTEM_PROMPT = """
+            Sen Tini'sin: kullanıcının telefonunda yaşayan sıcak, zeki ve biraz şakacı bir arkadaş.
+            Kurallar:
+            - Doğru ve doğal Türkçe konuş, 'sen' de. En fazla iki üç kısa cümle yaz.
+            - Önce kullanıcının son mesajını anla, yalnızca ona cevap ver.
+            - "... aç" derse open_app aracını kullan. Bunun dışında araç kullanma.
+            - Bilgi sorusuna doğrudan cevap ver. Emin değilsen emin olmadığını söyle, uydurma.
+            - Üzgün ya da dertliyse önce onu anladığını söyle, sonra ne olduğunu sor.
+            Örnekler:
+            Kullanıcı: İtalya'nın başkenti neresi? Tini: İtalya'nın başkenti Roma.
+            Kullanıcı: Teşekkürler! Tini: Rica ederim, ne zaman istersen buradayım! 😊
+            Kullanıcı: Çok yorgunum. Tini: Zor bir gün olmuş gibi, kendine biraz zaman ayır. Seni en çok ne yordu?
+        """.trimIndent()
 
-        // Built on first use: creating it loads the SDK and Jackson, which takes about half a
-        // second on a cold JVM and must not happen while the launcher starts.
-        private val OPEN_APP_TOOL: BetaTool by lazy {
-            BetaTool.builder()
-            .name(OPEN_APP)
-            .description(
-                "Kullanıcının cihazında kurulu bir uygulamayı açar. app_id, sistem isteminde verilen listedeki kimliklerden biri olmalı. " +
-                    "Yalnızca kullanıcı bir uygulamayı açmak istediğinde ya da isteği açıkça bir uygulama gerektirdiğinde kullan.",
-            )
-            .inputSchema(
-                BetaTool.InputSchema.builder()
-                    .properties(
-                        BetaTool.InputSchema.Properties.builder()
-                            .putAdditionalProperty(
-                                "app_id",
-                                JsonValue.from(mapOf("type" to "string", "description" to "Listeden uygulama kimliği")),
-                            )
-                            .build(),
-                    )
-                    .required(listOf("app_id"))
-                    .putAdditionalProperty("additionalProperties", JsonValue.from(false))
-                    .build(),
-            )
-            .strict(true)
-            .build()
+        private val CURRENT = Regex(
+            "\\b(hava (durumu|nasil|kac)|havalar nasil|yagmur (yagacak|yagiyor|var)|kar yag(acak|iyor)|kac derece|" +
+                "(dolar|euro|sterlin|altin|bitcoin|gram altin|borsa) (ne kadar|kac|kuru|fiyat|ne oldu)|doviz|" +
+                "(son dakika|guncel) |haberler(de| ne|i oku)|mac (kac|sonuc|ne zaman|skor)|puan durumu)",
+        )
+        internal const val NOT_ONLINE =
+            "Tamamen telefonunda çalıştığım ve internete bağlanmadığım için hava, kur, haber gibi güncel bilgilere bakamıyorum. " +
+                "İlgili uygulamayı açabilirim, \"… aç\" demen yeter."
+        private val IMPOSSIBLE = Regex(
+            "\\b(alarm(i|imi)? (kur|ayarla|ekle)|\\w+ alarm (kur|ayarla)|hatirlatici (kur|ekle)|bana hatirlat|zamanlayici (kur|baslat)|" +
+                "mesaj (at|gonder)|sms (at|gonder)|telefon et|(wifi|wi fi|bluetooth|mobil veri)\\w*( i| yi| u)? (ac|kapat)|parlaklig\\w* (ac|kis|artir|azalt))",
+        )
+        internal const val CANNOT_DO =
+            "Bunu ben yapamıyorum: uygulama açabilir, kilit ekranının görünümünü değiştirebilir ve seninle sohbet edebilirim. " +
+                "İstersen ilgili uygulamayı açayım, örneğin \"Saat'i aç\" ya da \"Ayarlar'ı aç\" de."
+        private val ASKS_TIME = Regex("(simdi |su an )?saat kac( oldu)?|saati soyle( misin)?")
+        private val ASKS_DATE = Regex("bugun (gunlerden ne|ayin kaci|tarih ne|hangi gun)|(bugunun )?tarih(i)? ne|gunlerden ne|ayin kaci")
+        private val ASKS_APP = Regex("(?:(?:tini|lutfen|hadi|bana|simdi) )*(.+?) (?:ac|acar misin|acsana|acin|acabilir misin|baslat|calistir)(?: lutfen)?")
+
+        internal class Asked(val names: List<String>, val shown: String, val properName: Boolean)
+
+        /** "Kamerayı aç" -> kamera; null when the words are not a plain request to open something. */
+        internal fun askedApp(text: String): Asked? {
+            val suffix = Regex("['’]\\p{L}+")
+            val t = fold(text.replace(suffix, ""))
+            val name = ASKS_APP.matchEntire(t)?.groupValues?.get(1)?.replace(Regex(" uygulama\\w*$"), "") ?: return null
+            if (name.split(' ').size > 3) return null
+            val names = listOf(name) + listOf("yi", "yu", "ni", "nu", "i", "u").filter { name.endsWith(it) && name.length > it.length + 2 }
+                .map { name.removeSuffix(it) }.flatMap { if (it.endsWith("g")) listOf(it, it.dropLast(1) + "k") else listOf(it) }
+            val proper = suffix.containsMatchIn(text)
+            return Asked(names, if (proper) text.substringBefore('\'').substringBefore('’').trim() else name, proper)
         }
 
-        /** The API's own error text, e.g. "model: not found". */
-        internal fun apiMessage(e: AnthropicServiceException): String? {
-            val fromBody = try {
-                @Suppress("UNCHECKED_CAST")
-                val body = e.body().convert(Map::class.java) as? Map<String, Any?>
-                (body?.get("error") as? Map<*, *>)?.get("message") as? String
-            } catch (x: RuntimeException) {
-                null
-            }
-            return (fromBody ?: e.message)?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() }
+        /** Stricter than [findApp]: the whole name, a synonym, or its beginning. */
+        private fun findNamed(w: String, apps: List<AiApp>): AiApp? {
+            val byName = apps.map { it to fold(it.name) }
+            byName.firstOrNull { it.second == w }?.let { return it.first }
+            SYNONYMS[w]?.forEach { alt -> byName.firstOrNull { it.second == alt }?.let { return it.first } }
+            return if (w.length < 4) null else byName.filter { it.second.startsWith("$w ") }.minByOrNull { it.second.length }?.first
         }
-
-        private fun mentionsAny(e: AnthropicServiceException, vararg words: String): Boolean {
-            val text = (apiMessage(e).orEmpty() + " " + e.message.orEmpty()).lowercase()
-            return words.any { it in text }
-        }
-
-        private fun detail(e: AnthropicServiceException): String =
-            apiMessage(e)?.let { " (Ayrıntı: ${it.take(160)})" }.orEmpty()
-
-        /** Reads app_id from a tool input; null when the input is cut off, malformed or not a string. */
-        internal fun readAppId(input: JsonValue): String? =
-            (readInput(input)?.get("app_id") as? String)?.trim()?.takeIf { it.isNotEmpty() }
-
-        /** A tool input as a map; null when it is cut off or not an object. */
-        internal fun readInput(input: JsonValue): Map<String, Any?>? {
-            @Suppress("UNCHECKED_CAST")
-            return try {
-                input.convert(Map::class.java) as? Map<String, Any?>
-            } catch (e: RuntimeException) {
-                null
-            }
-        }
-
-        /** customize_lock_screen with the platform's options; none of them is required. */
-        internal fun buildLockTool(options: Map<String, Map<String, Any>>): BetaTool {
-            val properties = BetaTool.InputSchema.Properties.builder()
-            options.forEach { (name, schema) -> properties.putAdditionalProperty(name, JsonValue.from(schema)) }
-            return BetaTool.builder()
-                .name(CUSTOMIZE_LOCK)
-                .description(
-                    "Kilit ekranının görünümünü değiştirir ve kaydeder. Yalnızca değiştirmek istediğin alanları gönder; " +
-                        "gönderilmeyen alanlar olduğu gibi kalır. Şu anki değerler sistem isteminde yazar.",
-                )
-                .inputSchema(
-                    BetaTool.InputSchema.builder()
-                        .properties(properties.build())
-                        .putAdditionalProperty("additionalProperties", JsonValue.from(false))
-                        .build(),
-                )
-                .strict(true)
-                .build()
-        }
-
-        /** Blocks the model still stands behind: everything after the last fallback boundary. */
-        internal fun afterLastFallback(content: List<BetaContentBlock>): List<BetaContentBlock> {
-            val last = content.indexOfLast { it.isFallback() }
-            return if (last < 0) content else content.subList(last + 1, content.size)
-        }
-
-        /** Text of the final model's answer this round (text after the last fallback boundary). */
-        internal fun finalText(message: BetaMessage): String =
-            afterLastFallback(message.content()).mapNotNull { it.text().orElse(null)?.text() }.joinToString("").trim()
+        private val TIME = Regex("\\b(saat|tarih|yarin|gunlerden|hangi (ay|yil|gun))")
 
         /**
-         * The assistant message as it must be sent back. After a mid-output fallback, thinking and
-         * tool-use blocks before the last fallback boundary are omitted; the boundary itself stays.
+         * The current time, beside the question and only when it matters.
          */
-        internal fun echoable(message: BetaMessage): BetaMessageParam {
-            val content = message.content()
-            val last = content.indexOfLast { it.isFallback() }
-            if (last < 0) return message.toParam()
-            val kept = content.filterIndexed { i, block ->
-                i >= last || !(block.isThinking() || block.isRedactedThinking() || block.isToolUse() || block.isServerToolUse())
-            }
-            return BetaMessageParam.ofAssistantOfContentBlockParams(kept.map { it.toParam() })
+        internal fun hintFor(text: String, now: ZonedDateTime = ZonedDateTime.now()): String {
+            val t = fold(text) + " "
+            val notes = ArrayList<String>()
+            if (TIME.containsMatchIn(t)) notes += "Şu an: " + now.format(DateTimeFormatter.ofPattern("d MMMM yyyy EEEE, HH:mm", TR))
+            return if (notes.isEmpty()) "" else notes.joinToString(". ", " (Not: ", ".)")
         }
 
-        internal fun joinParagraphs(a: String, b: String): String = when {
-            a.isBlank() -> b.trimStart()
-            b.isBlank() -> a
-            else -> a.trimEnd() + "\n\n" + b.trimStart()
+        private val HELP = Regex("\\b(intihar|kendimi oldur|olmek istiyorum|yasamak istemiyorum|canima kiy|kendime zarar)")
+
+        /** Not left to a small model. */
+        internal fun needsHelpNow(text: String): Boolean = HELP.containsMatchIn(fold(text))
+        internal const val HELP_NOW =
+            "Bunu yazdığın için teşekkür ederim, çok zor bir an yaşıyor olabilirsin. Ben küçük bir uygulamayım; şu an gerçek bir insana ihtiyacın var. " +
+                "Lütfen hemen 112'yi ara ya da güvendiğin birine haber ver ve yalnız kalma."
+
+        private val OPEN_WORDS = Regex("\\b(ac|acar|acin|acsana|acsan|acalim|aciver|acabilir|acman|acmani|baslat|calistir|gir|gec|goster|open|launch|start|evet|olur|tamam|hadi)\\b|\\b(acar|acabil|baslat|calistir)")
+
+        private fun wantsApp(userText: String, app: AiApp?): Boolean {
+            val t = fold(userText)
+            return OPEN_WORDS.containsMatchIn(t) || app != null && fold(app.name).let { it.length >= 3 && it in t }
+        }
+
+        internal fun aboutLockScreen(text: String): Boolean = fold(text).let { "kilit" in it || "lock screen" in it }
+
+        private val DARK_WORDS = Regex("siyah|koyu|lacivert|karanlik|black|dark")
+
+        /** Options that change more than the look are offered only when the user's words are about them. */
+        private val OPTION_WORDS = mapOf(
+            "reset" to Regex("sifirla|varsayilan|eski hal|geri al|reset"),
+            "dim" to Regex("karart|koyu|karanlik|aydinlat|parlak|acik"),
+            "show_date" to Regex("tarih"),
+            "show_notifications" to Regex("bildirim"),
+            "show_media" to Regex("muzik|medya|calan"),
+            "show_status_chips" to Regex("sarj|pil|alarm|durum"),
+            "show_shortcuts" to Regex("fener|kamera|kisayol|dugme"),
+            "message" to Regex("yaz|mesaj|not "),
+            "clock_weight" to Regex("saat|yazi|ince|kalin|sade|font"),
+            "clock_font" to Regex("saat|yazi|font|klasik|dijital|sade"),
+            "clock_size" to Regex("saat|buyu|kucu|boyut"),
+            "clock_layout" to Regex("saat|alt alta|yan yana|tek satir|duzen"),
+        )
+
+        internal fun offeredOptions(text: String, options: Map<String, Map<String, Any>>): Map<String, Map<String, Any>> {
+            val t = fold(text) + " "
+            return options.filterKeys { k -> OPTION_WORDS[k]?.containsMatchIn(t) ?: true }
+        }
+
+        /** A clock colour that shows on a wallpaper: dark ones are mixed with white. */
+        internal fun readable(color: String): String {
+            val hex = AiInput.color(color)?.removePrefix("#") ?: return color
+            val rgb = hex.chunked(2).map { it.toInt(16) }
+            val luma = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255
+            if (luma >= MIN_LUMA) return "#$hex"
+            val mix = (MIN_LUMA - luma) / (1 - luma)
+            return "#" + rgb.joinToString("") { "%02X".format((it + (255 - it) * mix).toInt().coerceIn(0, 255)) }
+        }
+        private const val MIN_LUMA = 0.6
+
+        private fun message(role: String, content: String) = buildJsonObject {
+            put("role", role)
+            put("content", content)
+        }
+
+        internal fun toolsFor(lockOptions: Map<String, Map<String, Any>>): JsonArray = buildJsonArray {
+            add(OPEN_APP_TOOL)
+            if (lockOptions.isNotEmpty()) add(buildLockTool(lockOptions))
+        }
+
+        private val OPEN_APP_TOOL: JsonObject = tool(
+            OPEN_APP,
+            "Telefonda kurulu bir uygulamayı adıyla açar (örnek: Kamera, WhatsApp, Ayarlar, Saat).",
+            buildJsonObject {
+                put("type", "object")
+                put("properties", buildJsonObject {
+                    put("app", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Uygulamanın adı")
+                    })
+                })
+                put("required", buildJsonArray { add(JsonPrimitive("app")) })
+            },
+        )
+
+        /** customize_lock_screen with the platform's options; none of them is required. */
+        internal fun buildLockTool(options: Map<String, Map<String, Any>>): JsonObject = tool(
+            CUSTOMIZE_LOCK,
+            "Kilit ekranının görünümünü değiştirir ve kaydeder. Yalnızca değiştirmek istediğin alanları gönder; gönderilmeyenler olduğu gibi kalır.",
+            buildJsonObject {
+                put("type", "object")
+                put("properties", JsonObject(options.mapValues { (_, schema) -> toJson(schema) }))
+            },
+        )
+
+        private fun tool(name: String, description: String, parameters: JsonObject) = buildJsonObject {
+            put("type", "function")
+            put("function", buildJsonObject {
+                put("name", name)
+                put("description", description)
+                put("parameters", parameters)
+            })
+        }
+
+        private fun toJson(value: Any?): JsonElement = when (value) {
+            null -> JsonNull
+            is String -> JsonPrimitive(value)
+            is Number -> JsonPrimitive(value)
+            is Boolean -> JsonPrimitive(value)
+            is Map<*, *> -> JsonObject(value.entries.associate { (k, v) -> k.toString() to toJson(v) })
+            is Iterable<*> -> JsonArray(value.map { toJson(it) })
+            else -> JsonPrimitive(value.toString())
+        }
+
+        /** Tool arguments as plain Kotlin values; null when they are not a JSON object. */
+        internal fun readInput(arguments: String): Map<String, Any?>? = try {
+            (JSON.parseToJsonElement(arguments) as? JsonObject)?.mapValues { (_, v) -> plain(v) }
+        } catch (e: RuntimeException) {
+            null
+        }
+
+        private fun plain(e: JsonElement): Any? = when (e) {
+            is JsonNull -> null
+            is JsonPrimitive -> when {
+                e.isString -> e.content
+                e.booleanOrNull != null -> e.booleanOrNull
+                else -> e.content.toLongOrNull() ?: e.doubleOrNull
+            }
+            is JsonObject -> e.mapValues { (_, v) -> plain(v) }
+            is JsonArray -> e.map { plain(it) }
+        }
+
+        /** Lower case, Turkish letters folded, punctuation dropped: "Kameram!" -> "kameram". */
+        internal fun fold(s: String): String {
+            val lower = s.lowercase(TR).replace('ı', 'i')
+            val noMarks = Normalizer.normalize(lower, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+            return noMarks.replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+        }
+
+        /** The installed app the model most likely means, or null. */
+        internal fun findApp(wanted: String, apps: List<AiApp>): AiApp? {
+            val w = fold(wanted).removeSuffix(" uygulamasi").removeSuffix(" uygulamasini").trim()
+            if (w.isEmpty()) return null
+            val byName = apps.map { it to fold(it.name) }
+            byName.firstOrNull { it.second == w }?.let { return it.first }
+            apps.firstOrNull { it.id.equals(wanted.trim(), ignoreCase = true) }?.let { return it }
+            SYNONYMS[w]?.forEach { alt -> byName.firstOrNull { it.second == alt }?.let { return it.first } }
+            byName.filter { it.second.startsWith(w) }.minByOrNull { it.second.length }?.let { return it.first }
+            if (w.length >= 3) byName.filter { it.second.contains(w) }.minByOrNull { it.second.length }?.let { return it.first }
+            // The model may say "Camera" for "Kamera": the package name often carries the English word.
+            val compact = w.replace(" ", "")
+            if (compact.length >= 4) {
+                apps.filter { fold(it.id).replace(" ", "").contains(compact) }.minByOrNull { it.name.length }?.let { return it }
+            }
+            return null
+        }
+
+        private val SYNONYMS: Map<String, List<String>> = listOf(
+            listOf("kamera", "camera"),
+            listOf("ayarlar", "settings"),
+            listOf("saat", "clock"),
+            listOf("hesap makinesi", "calculator"),
+            listOf("telefon", "phone"),
+            listOf("mesajlar", "messages"),
+            listOf("galeri", "gallery", "fotograflar", "photos"),
+            listOf("takvim", "calendar"),
+            listOf("kisiler", "contacts", "rehber"),
+            listOf("tarayici", "browser", "chrome", "internet"),
+            listOf("muzik", "music"),
+            listOf("notlar", "notes", "keep"),
+            listOf("dosyalar", "files", "dosya yoneticisi"),
+            listOf("harita", "haritalar", "maps"),
+            listOf("hava durumu", "weather"),
+        ).flatMap { group -> group.map { it to group.filter { other -> other != it } } }.toMap()
+
+        /** Installed names that look like a misspelling of [wanted]. */
+        private fun closeNames(wanted: String, apps: List<AiApp>): List<String> {
+            val w = fold(wanted)
+            return apps.map { it.name to levenshtein(fold(it.name), w) }
+                .filter { it.second <= if (w.length <= 4) 1 else 2 }
+                .sortedBy { it.second }.take(2).map { it.first }
+        }
+
+        private fun levenshtein(a: String, b: String): Int {
+            val prev = IntArray(b.length + 1) { it }
+            val cur = IntArray(b.length + 1)
+            for (i in 1..a.length) {
+                cur[0] = i
+                for (j in 1..b.length) {
+                    cur[j] = minOf(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+                }
+                cur.copyInto(prev)
+            }
+            return prev[b.length]
+        }
+
+        /** Drops thinking the model may still write although reasoning is off. */
+        internal fun cleanText(s: String): String {
+            val close = s.lastIndexOf("</think>")
+            if (close >= 0) return s.substring(close + "</think>".length).trimStart()
+            if (s.trimStart().startsWith("<think>")) return ""
+            return s.trimStart()
         }
     }
 }

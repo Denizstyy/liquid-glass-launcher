@@ -94,8 +94,8 @@ class LockScreenCustomizerTest {
 
     @Test fun toolSchemaHasEveryOption() {
         val tool = AiEngine.buildLockTool(LockScreenCustomizer(read = { LauncherSettings() }, update = {}).options)
-        assertEquals("customize_lock_screen", tool.name())
         val json = tool.toString()
+        assertTrue(json.contains("\"name\":\"customize_lock_screen\""))
         listOf("clock_weight", "clock_font", "clock_size", "clock_layout", "clock_color", "tint_color", "dim", "message", "reset")
             .forEach { assertTrue(it, json.contains(it)) }
     }

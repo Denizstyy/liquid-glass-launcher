@@ -1,6 +1,6 @@
 # Liquid Glass Launcher
 
-Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. 1.3.0 ile iki platformda da Claude tabanlı bir yapay zeka asistanı ve daha zengin animasyonlar geldi. 1.4.0'dan itibaren ana ekran sade başlar: yalnızca beş sistem uygulaması; diğerlerini istediğiniz zaman eklersiniz. 1.5.0 ile kilit ekranı özelleştirilebilir oldu; görünümünü ayarlardan ya da Claude'a tarif ederek değiştirirsiniz. 1.5.1 asistanı sağlamlaştırır: bazı hesaplarda yanıt vermeme sorunu giderildi ve hatalar artık sebebiyle gösteriliyor. 1.6.0 ile uygulama kendini güncelliyor; Android'de asistanın adı artık Tını AI ve ana ekranda bir dokunuş uzağınızda.
+Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. 1.3.0 ile bir yapay zeka asistanı ve daha zengin animasyonlar geldi. 1.4.0'dan itibaren ana ekran sade başlar: yalnızca beş sistem uygulaması; diğerlerini istediğiniz zaman eklersiniz. 1.5.0 ile kilit ekranı özelleştirilebilir oldu; görünümünü ayarlardan ya da asistana tarif ederek değiştirirsiniz. 1.5.1 asistanı sağlamlaştırır: bazı hesaplarda yanıt vermeme sorunu giderildi ve hatalar artık sebebiyle gösteriliyor. 1.6.0 ile uygulama kendini güncelliyor; asistan Android'de ana ekranda bir dokunuş uzağınızda. 1.7.0 ile Android'de Claude'un yerini Tini aldı: tamamen telefonda çalışır, API anahtarı ve ücret istemez.
 
 ## İndir
 
@@ -37,12 +37,24 @@ Asistan kilit ekranında yalnızca görünümü değiştirebilir; kilidi kapatam
 
 ## Yapay zeka asistanı
 
-İki platformda da Anthropic'in Claude modeliyle çalışan bir asistan var. Soru sorun ya da "hesap makinesini aç" deyin: yanıt yazılırken akarak gelir ve asistan telefonda veya bilgisayarda kurulu uygulamaları sizin yerinize açabilir.
+### Android: Tini AI
 
-- **Android:** asistanın adı **Tını AI**. Ana ekranda sayfa noktalarının yanındaki **Tını AI** düğmesine dokunun. Aramada ✦ düğmesi ve **Tını AI'a sor** kartı da onu açar.
+Tini, [tini-ai](https://github.com/Denizstyy/tini-ai) projesindeki masaüstü arkadaşın telefonda yaşayan hâli. Dil modeli (Qwen3.5 2B, [llama.cpp](https://github.com/ggml-org/llama.cpp) ile) doğrudan telefonda çalışır: yazdıklarınız hiçbir yere gönderilmez, hesap, API anahtarı ve ücret yoktur.
+
+- Ana ekranda sayfa noktalarının yanındaki **Tini AI** düğmesine dokunun. Aramada ✦ düğmesi ve **Tini AI'a sor** kartı da onu açar.
+- İlk açılışta modeli indirir (1,3 GB, Wi-Fi önerilir; indirme arka planda sürer ve SHA-256 özetiyle doğrulanır). Sonra internetsiz çalışır.
+- "Kamerayı aç" deyince uygulama açar, "kilit ekranımı gün batımı renklerine boya" deyince kilit ekranını düzenler, sohbet eder.
+- 64 bit ARM işlemci ister; 6 GB ve üstü bellek önerilir. Beş dakika kullanılmayınca belleği boşaltır, bu yüzden sonraki ilk cevap biraz daha uzun sürer.
+- Küçük bir modeldir: yanlış bilgi verebilir, fıkra gibi yaratıcı işlerde zayıftır, hava durumu ve haber gibi güncel bilgilere ulaşamaz.
+- Modeli Ayarlar › Tini AI › **Modeli sil** ile kaldırabilirsiniz.
+
+### Linux: Claude
+
+Anthropic'in Claude modeliyle çalışan bir asistan. Soru sorun ya da "hesap makinesini aç" deyin: yanıt yazılırken akarak gelir ve asistan kurulu uygulamaları sizin yerinize açabilir.
+
 - **Linux:** Ctrl+Boşluk, aramada Tab, sağ üstteki ✦ düğmesi, paneldeki ✦ düğmesi, `liquid-glass-launcher --assistant` ya da Wayland oturumunda Super+A.
 
-Asistan kendi Anthropic API anahtarınızla çalışır: [console.anthropic.com](https://console.anthropic.com) › API Keys'ten bir anahtar oluşturup asistan ekranına yapıştırın. Linux'ta anahtar yerine `ant auth login` ile giriş yapabilir ya da `ANTHROPIC_API_KEY` ortam değişkenini ayarlayabilirsiniz.
+Asistan kendi Anthropic API anahtarınızla çalışır: [console.anthropic.com](https://console.anthropic.com) › API Keys'ten bir anahtar oluşturup asistan ekranına yapıştırın. Anahtar yerine `ant auth login` ile giriş yapabilir ya da `ANTHROPIC_API_KEY` ortam değişkenini ayarlayabilirsiniz.
 
 Asistan yanıt vermiyorsa ekrandaki hata mesajına bakın; 1.5.1'den itibaren sebebi açıkça yazar:
 
@@ -52,7 +64,7 @@ Asistan yanıt vermiyorsa ekrandaki hata mesajına bakın; 1.5.1'den itibaren se
 
 Hesabınız bir özelliği ya da modeli desteklemiyorsa asistan bunu kendisi fark eder ve isteği uygun biçimde yeniden gönderir.
 
-Gizlilik ve ücret: sorularınız, kurulu uygulamalarınızın adları ve kilit ekranı ayarlarınız yanıt üretmek için Anthropic'e gönderilir; kullanım API hesabınızdan ücretlendirilir. Anahtar Android'de Android Keystore ile şifrelenir, Linux'ta yalnızca sizin okuyabildiğiniz `~/.config/liquid-glass-launcher/anthropic-api-key` dosyasında durur. Asistanı Ayarlar › Yapay Zeka Asistanı'ndan kapatabilirsiniz.
+Gizlilik ve ücret: sorularınız, kurulu uygulamalarınızın adları ve kilit ekranı ayarlarınız yanıt üretmek için Anthropic'e gönderilir; kullanım API hesabınızdan ücretlendirilir. Anahtar yalnızca sizin okuyabildiğiniz `~/.config/liquid-glass-launcher/anthropic-api-key` dosyasında durur. Asistanı Ayarlar › Yapay Zeka Asistanı'ndan kapatabilirsiniz.
 
 Animasyonların miktarını Ayarlar › Hareket'ten seçin (**Az**, **Normal**, **Bol**): dalga gibi beliren simgeler, yaylı basma, derinlikli sayfa geçişi, Linux'ta dock büyütmesi. Sistemde animasyonlar kapalıysa Android her zaman **Az**'ı kullanır.
 
@@ -112,8 +124,9 @@ Başlatıcı tek başına her Wayland masaüstünde XWayland üzerinden çalış
 
 | | Komut | Çıktı |
 | --- | --- | --- |
-| Android (JDK 21, Android SDK) | `cd android && ./gradlew :app:assembleRelease` | `android/app/build/outputs/apk/release/` |
+| Android (JDK 21, Android SDK, NDK 29.0.14206865, SDK CMake 3.31.6) | `git submodule update --init --depth 1 && cd android && ./gradlew :app:assembleRelease` | `android/app/build/outputs/apk/release/` |
 | Android testleri | `cd android && ./gradlew :app:testDebugUnitTest` | |
+| Tini'yi gerçek modelle dene | aynı komut, `TINI_SERVER` (bu bilgisayar için derlenmiş llama-server) ve `TINI_MODEL` (.gguf dosyası) ayarlı | |
 | Linux (JDK 21) | `cd linux && ./gradlew dist` | `linux/build/dist/` |
 | Linux testleri | `cd linux && ./gradlew test` | |
 | Linux'u çalıştır | `cd linux && ./gradlew run` | |

@@ -69,7 +69,8 @@ fun LauncherSettingsScreen(
     onOpenBatteryOptimization: () -> Unit = {},
     assistantReady: Boolean = false,
     onOpenAssistant: () -> Unit = {},
-    onAssistantKey: () -> Unit = {},
+    onAssistantModel: () -> Unit = {},
+    onDeleteAssistantModel: () -> Unit = {},
     update: com.liquidglass.launcher.update.UpdateState = com.liquidglass.launcher.update.UpdateState.Idle,
     updateActions: UpdateActions? = null,
 ) {
@@ -278,26 +279,34 @@ fun LauncherSettingsScreen(
                     )
                 }
 
-                GlassSection(title = "Tını AI") {
+                GlassSection(title = "Tini AI") {
                     GlassSwitchRow(
-                        label = "Tını AI",
+                        label = "Tini AI",
                         subtitle = "Ana ekranda sayfa noktalarının yanında ve Spotlight'ta",
                         checked = settings.assistantEnabled,
                         onCheckedChange = { v -> onUpdate { it.copy(assistantEnabled = v) } },
                     )
                     if (settings.assistantEnabled) {
-                        GlassActionRow(
-                            label = if (assistantReady) "Anahtarı değiştir…" else "API anahtarı gir…",
-                            onClick = onAssistantKey,
-                            glyph = Glyph.Key,
-                            trailing = if (assistantReady) "Kayıtlı" else "Yok",
-                        )
-                        if (assistantReady) GlassActionRow("Tını AI'ı aç", onOpenAssistant, glyph = Glyph.Sparkle)
+                        if (assistantReady) {
+                            GlassActionRow("Tini'yi aç", onOpenAssistant, glyph = Glyph.Sparkle)
+                            GlassActionRow(
+                                label = "Modeli sil",
+                                onClick = onDeleteAssistantModel,
+                                glyph = Glyph.Trash,
+                                trailing = com.liquidglass.launcher.ai.TiniModelStore.gb(com.liquidglass.launcher.ai.TiniModelInfo.SIZE),
+                            )
+                        } else {
+                            GlassActionRow(
+                                label = "Modeli indir…",
+                                onClick = onAssistantModel,
+                                glyph = Glyph.Sparkle,
+                                trailing = com.liquidglass.launcher.ai.TiniModelStore.gb(com.liquidglass.launcher.ai.TiniModelInfo.SIZE),
+                            )
+                        }
                     }
                     Text(
-                        text = "Tını AI, Anthropic'in Claude modelini kendi API anahtarınızla kullanır. Sorularınız ve kurulu " +
-                            "uygulamalarınızın adları yanıt için Anthropic'e gönderilir; ücret API hesabınıza yansır. Anahtar " +
-                            "telefonda Android Keystore ile şifrelenir.",
+                        text = "Tini tamamen bu telefonda çalışır: sorularınız ve uygulamalarınız hiçbir yere gönderilmez, ücret yok. " +
+                            "Bir kez ${com.liquidglass.launcher.ai.TiniModelInfo.NAME} dil modelini indirir; sonra internetsiz de çalışır.",
                         style = MaterialTheme.typography.bodySmall,
                         color = style.secondaryContent,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
