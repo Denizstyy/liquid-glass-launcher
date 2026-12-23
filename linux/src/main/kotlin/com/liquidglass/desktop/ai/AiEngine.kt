@@ -16,7 +16,9 @@ import com.anthropic.errors.RateLimitException
 import com.anthropic.errors.UnauthorizedException
 import com.anthropic.helpers.BetaMessageAccumulator
 import com.anthropic.models.beta.AnthropicBeta
+import com.anthropic.core.RequestOptions
 import com.anthropic.models.beta.messages.BetaCacheControlEphemeral
+import com.anthropic.models.models.ModelRetrieveParams
 import com.anthropic.models.beta.messages.BetaContentBlock
 import com.anthropic.models.beta.messages.BetaContentBlockParam
 import com.anthropic.models.beta.messages.BetaMessage
@@ -54,17 +56,48 @@ sealed interface AiReply {
  * UI thread; it is not reentrant, callers serialize turns. Messages go back to the API exactly as
  * they came out (thinking and fallback blocks included) so the conversation stays valid.
  */
+/**
+ * What the engine found out about an API key: the model it may use and the optional features its
+ * account accepts. Kept across restarts so a key is probed only once.
+ */
+data class AiTuning(val model: String, val fallbacks: Boolean, val fast: Boolean) {
+    fun encode(): String = "$model|$fallbacks|$fast"
+
+    companion object {
+        fun decode(text: String?): AiTuning? {
+            val parts = text?.split('|')?.takeIf { it.size == 3 } ?: return null
+            val fallbacks = parts[1].toBooleanStrictOrNull() ?: return null
+            val fast = parts[2].toBooleanStrictOrNull() ?: return null
+            return AiTuning(parts[0], fallbacks, fast)
+        }
+    }
+}
+
 class AiEngine(
     private val platform: String,
     private val clientFactory: (apiKey: String?) -> AnthropicClient = ::defaultClient,
+    /** Reads the saved [AiTuning.encode] text; called once, off the UI thread. */
+    private val loadTuning: () -> String? = { null },
+    /** Saves [AiTuning.encode] text whenever the engine learns something new about the key. */
+    private val saveTuning: (String) -> Unit = {},
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val history = ArrayList<BetaMessageParam>()
     /** Index into [MODELS]; moves on when the key has no access to a model. */
     private var modelIndex = 0
     /** Off once the account turns out not to accept server-side fallbacks. */
     private var useFallbacks = true
+    /** Off once the account turns out not to accept fast mode. */
+    private var useFast = true
+    private var restored = false
     private var client: AnthropicClient? = null
     private var clientKey: String? = null
+    /** Whether [warmUp] already prepared the current client, model and connection. */
+    private var warmed = false
+    @Volatile private var lastNetworkAt = 0L
+
+    /** User setting: ask for Claude's fast output mode where the model offers it. */
+    @Volatile var fastMode: Boolean = true
 
     val isEmpty: Boolean get() = history.isEmpty()
 
@@ -80,6 +113,84 @@ class AiEngine(
         client?.close()
         client = null
         clientKey = null
+        warmed = false
+    }
+
+    /** The model questions currently go to. */
+    @Synchronized
+    fun currentModel(): String {
+        ensureRestored()
+        return MODELS[modelIndex]
+    }
+
+    /**
+     * Prepares what the first question needs, once per key: the HTTP client, the SDK's JSON
+     * machinery, the tools, a TLS connection, and which model the key may use (remembered across
+     * restarts). Later calls only reopen the connection when it has been idle long enough to be
+     * closed. Never throws; returns false when it could not reach the API (the question will then
+     * report why). Safe from any background thread, and concurrent with nothing but itself.
+     */
+    fun warmUp(apiKey: String?): Boolean {
+        val c: AnthropicClient
+        var model: String
+        synchronized(this) {
+            ensureRestored()
+            c = try {
+                clientFor(apiKey)
+            } catch (e: RuntimeException) {
+                return false
+            }
+            if (warmed && clock() - lastNetworkAt < CONNECTION_IDLE_MS) return true
+            OPEN_APP_TOOL.name()
+            model = MODELS[modelIndex]
+        }
+        while (true) {
+            try {
+                c.models().retrieve(model, ModelRetrieveParams.none(), RequestOptions.builder().timeout(WARM_UP_TIMEOUT).build())
+                break
+            } catch (e: NotFoundException) {
+                val next = synchronized(this) {
+                    if (MODELS[modelIndex] == model && modelIndex < MODELS.lastIndex) {
+                        modelIndex++
+                        remember()
+                    }
+                    MODELS[modelIndex]
+                }
+                if (next == model) return false
+                model = next
+            } catch (e: RuntimeException) {
+                return false
+            }
+        }
+        synchronized(this) {
+            if (client === c) {
+                warmed = true
+                lastNetworkAt = clock()
+            }
+        }
+        return true
+    }
+
+    private fun ensureRestored() {
+        if (restored) return
+        restored = true
+        val saved = try {
+            AiTuning.decode(loadTuning())
+        } catch (e: RuntimeException) {
+            null
+        } ?: return
+        val index = MODELS.indexOf(saved.model)
+        if (index >= 0) modelIndex = index
+        useFallbacks = saved.fallbacks
+        useFast = saved.fast
+    }
+
+    private fun remember() {
+        try {
+            saveTuning(AiTuning(MODELS[modelIndex], useFallbacks, useFast).encode())
+        } catch (e: RuntimeException) {
+            // Not saved: the next start probes the key again, nothing worse.
+        }
     }
 
     /**
@@ -101,6 +212,7 @@ class AiEngine(
     ): AiReply {
         val text = userText.trim().take(MAX_USER_CHARS)
         if (text.isEmpty()) return AiReply.Cancelled
+        ensureRestored()
         val checkpoint = history.size
         history += BetaMessageParam.ofUser(text)
 
@@ -120,6 +232,8 @@ class AiEngine(
             var rounds = 0
             // Moves this turn to the next model while the current one is overloaded.
             var overloadShift = 0
+            // Fast mode has its own rate limit; when it is used up this turn goes at standard speed.
+            var fastLimited = false
             while (rounds < MAX_ROUNDS) {
                 if (!isActive()) {
                     rollback(checkpoint)
@@ -127,6 +241,7 @@ class AiEngine(
                 }
                 val model = MODELS[(modelIndex + overloadShift).coerceAtMost(MODELS.lastIndex)]
                 val fallbacks = useFallbacks && model in FALLBACK_MODELS
+                val fast = fastMode && useFast && !fastLimited && model in FAST_MODELS
                 val params = MessageCreateParams.builder()
                     .model(model)
                     .maxTokens(MAX_TOKENS)
@@ -135,6 +250,9 @@ class AiEngine(
                     .addTool(OPEN_APP_TOOL)
                     .apply { if (lockTool != null) addTool(lockTool) }
                     .messages(history.toList())
+                    // Caches the conversation so far; the system prompt and tools carry their own breakpoint.
+                    .cacheControl(BetaCacheControlEphemeral.builder().build())
+                    .apply { if (fast) speed(MessageCreateParams.Speed.FAST) }
                     .apply {
                         // Refusals are retried server-side on the model Anthropic recommends for them.
                         if (fallbacks) {
@@ -164,9 +282,23 @@ class AiEngine(
                         }
                     }
                 } catch (e: BadRequestException) {
-                    // Not every account has the fallback beta; the same request without it is valid.
+                    // Not every account has fast mode or the fallback beta; the request without them is valid.
+                    if (fast && mentionsAny(e, "speed", "fast")) {
+                        useFast = false
+                        remember()
+                        onText(prefix)
+                        continue
+                    }
                     if (fallbacks && mentionsAny(e, "fallback", "beta")) {
                         useFallbacks = false
+                        remember()
+                        onText(prefix)
+                        continue
+                    }
+                    throw e
+                } catch (e: RateLimitException) {
+                    if (fast) {
+                        fastLimited = true
                         onText(prefix)
                         continue
                     }
@@ -174,6 +306,7 @@ class AiEngine(
                 } catch (e: NotFoundException) {
                     if (modelIndex < MODELS.lastIndex) {
                         modelIndex++
+                        remember()
                         onText(prefix)
                         continue
                     }
@@ -187,6 +320,7 @@ class AiEngine(
                     throw e
                 }
                 rounds++
+                lastNetworkAt = clock()
                 val message = accumulator.message()
                 val stop = message.stopReason().orElse(null)
 
@@ -268,6 +402,7 @@ class AiEngine(
         val key = apiKey?.trim()?.takeIf { it.isNotEmpty() }
         client?.let { if (clientKey == key) return it }
         client?.close()
+        warmed = false
         return clientFactory(key).also {
             client = it
             clientKey = key
@@ -379,6 +514,11 @@ class AiEngine(
         val MODEL = MODELS.first()
         /** Models that take the server-side refusal fallback. */
         private val FALLBACK_MODELS = setOf("claude-opus-5-5", "claude-sonnet-5-5")
+        /** Models that offer fast output mode on the Claude API. */
+        private val FAST_MODELS = setOf("claude-opus-5-5")
+        /** OkHttp drops idle connections after five minutes; reopen a little before that. */
+        private const val CONNECTION_IDLE_MS = 4 * 60_000L
+        private val WARM_UP_TIMEOUT: java.time.Duration = java.time.Duration.ofSeconds(15)
         const val NO_CREDIT_MESSAGE =
             "Anthropic hesabınızda kredi yok. console.anthropic.com › Plans & Billing bölümünden kredi yükleyin, sonra tekrar deneyin."
         const val OPEN_APP = "open_app"

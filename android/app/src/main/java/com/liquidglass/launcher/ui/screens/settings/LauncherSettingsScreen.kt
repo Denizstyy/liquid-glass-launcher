@@ -289,6 +289,12 @@ fun LauncherSettingsScreen(
                     if (settings.assistantEnabled) {
                         if (assistantReady) {
                             GlassActionRow("Tini'yi aç", onOpenAssistant, glyph = Glyph.Sparkle)
+                            GlassSwitchRow(
+                                label = "Modeli bellekte tut",
+                                subtitle = "Bir kez yüklenir, başlatıcı açık kaldıkça yeniden yüklenmez; yaklaşık 1,5 GB bellek kullanır",
+                                checked = settings.tiniKeepLoaded,
+                                onCheckedChange = { v -> onUpdate { it.copy(tiniKeepLoaded = v) } },
+                            )
                             GlassActionRow(
                                 label = "Modeli sil",
                                 onClick = onDeleteAssistantModel,

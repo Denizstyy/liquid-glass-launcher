@@ -7,6 +7,7 @@ import com.liquidglass.desktop.ai.AiEngine
 import com.liquidglass.desktop.ai.AiKeySource
 import com.liquidglass.desktop.ai.AiKeyStore
 import com.liquidglass.desktop.ai.AiReply
+import com.liquidglass.desktop.ai.AiTuning
 import com.liquidglass.desktop.model.LauncherSettings
 import com.liquidglass.desktop.state.LockerCustomizer
 import com.sun.net.httpserver.HttpServer
@@ -24,12 +25,15 @@ import java.util.concurrent.CopyOnWriteArrayList
 /** Runs the assistant engine against a local fake of the Messages API that speaks SSE. */
 class AiTest {
     private val requests = CopyOnWriteArrayList<String>()
+    /** "METHOD /path" of every request, in order. */
+    private val calls = CopyOnWriteArrayList<String>()
     private val responses = ArrayDeque<Pair<Int, String>>()
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             requests += ex.requestBody.readBytes().decodeToString()
+            calls += "${ex.requestMethod} ${ex.requestURI.path}"
             val (code, body) = synchronized(responses) { responses.removeFirstOrNull() } ?: (500 to "{}")
-            val sse = code == 200
+            val sse = body.startsWith("event:")
             ex.responseHeaders.add("Content-Type", if (sse) "text/event-stream" else "application/json")
             val bytes = body.toByteArray()
             ex.sendResponseHeaders(code, bytes.size.toLong())
@@ -38,13 +42,22 @@ class AiTest {
         start()
     }
 
-    private val engine = AiEngine("test") { key ->
-        AnthropicOkHttpClient.builder()
-            .apiKey(key ?: "sk-none")
-            .baseUrl("http://127.0.0.1:${server.address.port}")
-            .maxRetries(0)
-            .build()
-    }
+    private fun client(key: String?) = AnthropicOkHttpClient.builder()
+        .apiKey(key ?: "sk-none")
+        .baseUrl("http://127.0.0.1:${server.address.port}")
+        .maxRetries(0)
+        .build()
+
+    private val engine = AiEngine("test", ::client)
+
+    private var now = 1_000_000L
+    private val saved = CopyOnWriteArrayList<String>()
+
+    private fun rememberingEngine(initial: String? = null) =
+        AiEngine("test", ::client, loadTuning = { initial }, saveTuning = { saved += it }, clock = { now })
+
+    private fun modelInfo(id: String) =
+        """{"type":"model","id":"$id","display_name":"$id","created_at":"2026-01-01T00:00:00Z"}"""
 
     private val apps = listOf(
         AiApp("gimp", "GIMP", "Görüntü düzenleyici"),
@@ -252,6 +265,105 @@ class AiTest {
         assertTrue(requests.last().contains("\"model\":\"claude-sonnet-5-5\""))
         send("tekrar")
         assertTrue(requests.last().contains("\"model\":\"claude-opus-5-5\""))
+    }
+
+    @Test fun asksForFastModeAndCachesTheConversation() {
+        responses += 200 to textMessage("msg_1", "end_turn", "Hızlıyım.")
+        send("selam")
+        val body = requests.single()
+        assertTrue(body, body.contains("\"speed\":\"fast\""))
+        assertTrue(body, body.contains("\"cache_control\":{\"type\":\"ephemeral\"}}"))
+    }
+
+    @Test fun fastModeCanBeTurnedOff() {
+        engine.fastMode = false
+        responses += 200 to textMessage("msg_1", "end_turn", "Normal.")
+        send("selam")
+        assertFalse(requests.single().contains("\"speed\""))
+    }
+
+    @Test fun accountWithoutFastModeIsRememberedAcrossRestarts() {
+        val first = rememberingEngine()
+        responses += 400 to apiError("invalid_request_error", "speed: fast mode is not available for this organization")
+        responses += 200 to textMessage("msg_1", "end_turn", "Tamam.")
+        val reply = first.send("sk-test-key", "selam", apps, {}, { null }, { true })
+        assertEquals("Tamam.", (reply as AiReply.Answer).text)
+        assertFalse(requests[1].contains("\"speed\""))
+        assertEquals(AiTuning("claude-opus-5-5", fallbacks = true, fast = false), AiTuning.decode(saved.last()))
+        first.close()
+
+        val second = rememberingEngine(saved.last())
+        responses += 200 to textMessage("msg_2", "end_turn", "Yine tamam.")
+        second.send("sk-test-key", "selam", apps, {}, { null }, { true })
+        assertFalse(requests.last().contains("\"speed\""))
+        second.close()
+    }
+
+    @Test fun fastRateLimitFallsBackForThisTurnOnly() {
+        responses += 429 to apiError("rate_limit_error", "fast mode rate limit")
+        responses += 200 to textMessage("msg_1", "end_turn", "Yavaş ama geldi.")
+        responses += 200 to textMessage("msg_2", "end_turn", "Yine hızlı.")
+        assertEquals("Yavaş ama geldi.", (send("selam") as AiReply.Answer).text)
+        assertTrue(requests[0].contains("\"speed\":\"fast\""))
+        assertFalse(requests[1].contains("\"speed\""))
+        send("tekrar")
+        assertTrue(requests[2].contains("\"speed\":\"fast\""))
+    }
+
+    @Test fun warmUpPicksTheModelOnceAndRemembersIt() {
+        val first = rememberingEngine()
+        responses += 404 to apiError("not_found_error", "model: claude-opus-5-5")
+        responses += 200 to modelInfo("claude-sonnet-5-5")
+        assertTrue(first.warmUp("sk-test-key"))
+        assertEquals(listOf("GET /v1/models/claude-opus-5-5", "GET /v1/models/claude-sonnet-5-5"), calls.toList())
+        assertEquals("claude-sonnet-5-5", first.currentModel())
+        // Already prepared: no second round trip while the connection is fresh.
+        assertTrue(first.warmUp("sk-test-key"))
+        assertEquals(2, calls.size)
+        responses += 200 to textMessage("msg_1", "end_turn", "Sonnet burada.")
+        first.send("sk-test-key", "selam", apps, {}, { null }, { true })
+        assertTrue(requests.last().contains("\"model\":\"claude-sonnet-5-5\""))
+        first.close()
+
+        // A restart starts from the saved model without probing Opus again.
+        val second = rememberingEngine(saved.last())
+        assertEquals("claude-sonnet-5-5", second.currentModel())
+        responses += 200 to textMessage("msg_2", "end_turn", "Yine Sonnet.")
+        second.send("sk-test-key", "selam", apps, {}, { null }, { true })
+        assertEquals("POST /v1/messages", calls.last())
+        assertTrue(requests.last().contains("\"model\":\"claude-sonnet-5-5\""))
+        second.close()
+    }
+
+    @Test fun warmUpReopensOnlyAnIdleConnection() {
+        val e = rememberingEngine()
+        responses += 200 to modelInfo("claude-opus-5-5")
+        assertTrue(e.warmUp("sk-test-key"))
+        now += 60_000
+        assertTrue(e.warmUp("sk-test-key"))
+        assertEquals(1, calls.size)
+        now += 10 * 60_000
+        responses += 200 to modelInfo("claude-opus-5-5")
+        assertTrue(e.warmUp("sk-test-key"))
+        assertEquals(2, calls.size)
+        e.close()
+    }
+
+    @Test fun warmUpFailureIsQuiet() {
+        responses += 401 to apiError("authentication_error", "invalid x-api-key")
+        assertFalse(engine.warmUp("sk-test-key"))
+        // The question itself still runs and reports the problem.
+        responses += 401 to apiError("authentication_error", "invalid x-api-key")
+        assertTrue((send("selam") as AiReply.Failure).keyProblem)
+    }
+
+    @Test fun tuningTextIsReadDefensively() {
+        assertEquals(null, AiTuning.decode(null))
+        assertEquals(null, AiTuning.decode("garbage"))
+        assertEquals(null, AiTuning.decode("claude-opus-5-5|yes|true"))
+        val unknownModel = rememberingEngine("claude-old|true|true")
+        assertEquals("claude-opus-5-5", unknownModel.currentModel())
+        unknownModel.close()
     }
 
     @Test fun otherErrorsShowTheApiText() {

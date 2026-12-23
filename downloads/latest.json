@@ -1,12 +1,12 @@
 {
-  "versionCode": 7,
-  "versionName": "1.6.0",
+  "versionCode": 9,
+  "versionName": "1.7.1",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "a36453634f318a460c1573c0f311fdeb10e0becbd2f702bcbcb929e57d1d8814",
-  "linuxVersion": "1.6.0",
-  "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.6.0_amd64.deb",
-  "debSha256": "02f18d519b8bb8ac8fe008c01975a3ea2f4eaee8f646f8d13d9cb737c2b4c036",
-  "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.6.0-linux-x64.tar.gz",
-  "tarSha256": "d50b6b14e05aee0591da5e6c51fc3910aa262790a08b624f53f0c1472f5821e3",
-  "notes": "Otomatik güncelleme geldi. Android'de Tını AI ana ekranda."
+  "apkSha256": "b5bf6359e9d647320b03c4690abbc9f53027cf688ffcc45f37983a9158bcbb5c",
+  "linuxVersion": "1.7.1",
+  "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.7.1_amd64.deb",
+  "debSha256": "ae74245905c45c8cba8ce01245d2ec84231499bdc7c007fcbd178d65828f69e4",
+  "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.7.1-linux-x64.tar.gz",
+  "tarSha256": "7042aac1a90cecdcab8560771649662065064b4df0df9f5ceebeee0d9b280122",
+  "notes": "Android'de Tini AI telefonda çalışıyor ve artık çok daha hızlı: model bir kez yüklenip bellekte kalıyor. Linux'ta Claude asistanı hızlı modla daha çabuk yazıyor."
 }

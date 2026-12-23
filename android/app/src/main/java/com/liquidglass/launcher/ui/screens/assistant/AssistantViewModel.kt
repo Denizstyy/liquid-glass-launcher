@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
@@ -74,6 +75,10 @@ class AssistantViewModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** Lock screen options the assistant may change; null where there are none. */
     private val lockScreen: AiLockScreen? = null,
+    /** The "keep Tini loaded" setting: when on, the model is loaded soon after start. */
+    private val keepLoaded: () -> Boolean = { true },
+    /** How long after start the model is loaded, so the launcher itself starts first. */
+    private val preloadDelayMs: Long = PRELOAD_DELAY_MS,
 ) : AssistantActions {
     private val _state = MutableStateFlow(AssistantUiState())
     val state: StateFlow<AssistantUiState> = _state.asStateFlow()
@@ -82,18 +87,39 @@ class AssistantViewModel(
     private var job: Job? = null
     /** Turn currently allowed to write to the UI; callbacks of older turns are ignored. */
     private val activeTurn = AtomicLong(-1)
+    private var warmJob: Job? = null
 
     fun start() {
         scope.launch {
             val low = withContext(io) { model.lowMemory }
             _state.update { it.copy(lowMemory = low) }
         }
-        scope.launch { model.state.collectLatest { m -> _state.update { it.copy(model = m) } } }
+        scope.launch {
+            var first = true
+            model.state.collectLatest { m ->
+                _state.update { it.copy(model = m) }
+                if (m == ModelState.Ready && keepLoaded()) {
+                    // At start the launcher comes first; after a fresh download Tini can load at once.
+                    if (first) delay(preloadDelayMs)
+                    warmUp()
+                }
+                first = false
+            }
+        }
+    }
+
+    /**
+     * Loads the model in the background and lets it read its instructions, so the next answer
+     * starts quickly. The work is done once per model load; calling it again is cheap.
+     */
+    fun warmUp() {
+        if (_state.value.model != ModelState.Ready || warmJob?.isActive == true) return
+        warmJob = scope.launch { withContext(io) { engine.warmUp() } }
     }
 
     fun open(question: String? = null) {
         _state.update { it.copy(open = true, focusTick = it.focusTick + 1) }
-        if (!question.isNullOrBlank()) ask(question)
+        if (!question.isNullOrBlank()) ask(question) else warmUp()
     }
 
     /** Hides the sheet; the conversation stays for the next time it opens. */
@@ -158,6 +184,8 @@ class AssistantViewModel(
                 AiReply.Cancelled -> removeMessage(replyId)
             }
             _state.update { it.copy(busy = false, status = null, focusTick = it.focusTick + 1) }
+            // After a lock screen question the instructions are read again now, not with the next question.
+            if (keepLoaded() && engine.promptCacheStale) warmUp()
         }
     }
 
@@ -193,6 +221,7 @@ class AssistantViewModel(
     }
 
     companion object {
+        const val PRELOAD_DELAY_MS = 10_000L
         const val MAX_MESSAGES = 80
     }
 }

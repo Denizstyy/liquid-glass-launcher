@@ -59,6 +59,8 @@ data class LauncherSettings(
     val defaultView: ViewMode = ViewMode.HOME,
     val motion: MotionLevel = MotionLevel.RICH,
     val assistantEnabled: Boolean = true,
+    /** Asks Claude for its fast output mode (about twice as fast, billed at twice the rate). */
+    val assistantFast: Boolean = true,
     /** Looks for new releases on GitHub and installs them; a .deb install asks for the password. */
     val autoUpdate: Boolean = true,
     /** Background of the screen locker (swaylock, i3lock), "#RRGGBB". */

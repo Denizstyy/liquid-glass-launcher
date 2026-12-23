@@ -73,7 +73,7 @@ import com.liquidglass.desktop.x11.X11Events
 /** Set LIQUID_GLASS_DEBUG=1 to log focus and window events to stderr. */
 val DEBUG = System.getenv("LIQUID_GLASS_DEBUG") != null
 
-const val APP_VERSION = "1.6.0"
+const val APP_VERSION = "1.7.1"
 
 fun main(args: Array<String>) {
     if ("--version" in args) {
@@ -139,7 +139,7 @@ private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: 
     application {
         val scope = rememberCoroutineScope()
         val vm = remember {
-            LauncherViewModel(scope = scope, store = JsonFileStore(configDir()), startVisible = !startHidden, aiKeyStore = com.liquidglass.desktop.ai.AiKeyStore(configDir())).also {
+            LauncherViewModel(scope = scope, store = JsonFileStore(configDir()), startVisible = !startHidden, aiKeyStore = com.liquidglass.desktop.ai.AiKeyStore(configDir()), aiTuningFile = java.io.File(configDir(), "ai-tuning.txt")).also {
                 it.start()
                 if (focusSearch) it.show(focusSearch = true)
                 if (openAssistant) it.askAssistant(null)

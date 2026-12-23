@@ -19,8 +19,10 @@ class TiniServerException(message: String) : Exception(message)
 /**
  * Runs llama.cpp's server (shipped in the APK as libllama-server.so) as a child process with the
  * downloaded model. It listens on 127.0.0.1 with a random key, so other apps on the phone cannot
- * use it. The process holds the model in memory: it is stopped after [IDLE_MINUTES] without use,
- * and the next question starts it again.
+ * use it. The process holds the model in memory. While [keepLoaded] is true (the default) it stays
+ * loaded for as long as the launcher runs, so the model is read from storage only once; it is
+ * stopped only when Android is about to run out of memory ([onMemoryShort]). Otherwise it is
+ * stopped after [IDLE_MINUTES] without use and the next question starts it again.
  */
 class TiniServer(
     context: Context,
@@ -28,14 +30,16 @@ class TiniServer(
     private val binary: File = File(libDir, "libllama-server.so"),
     private val logFile: File = File(context.cacheDir, "tini-server.log"),
     private val threads: Int = defaultThreads(),
+    /** The "keep Tini loaded" setting, read whenever a turn ends. */
+    private val keepLoaded: () -> Boolean = { true },
 ) {
     private var process: Process? = null
     private var endpoint: TiniEndpoint? = null
     private var model: File? = null
     private val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "tini-idle").apply { isDaemon = true } }
     private var idleStop: ScheduledFuture<*>? = null
-    /** A turn is using the server; it is never stopped for being idle or for memory meanwhile. */
-    private var inUse = false
+    /** Turns (and warm-ups) using the server; it is never stopped while one runs. */
+    private var inUse = 0
     private var memoryShort = false
 
     val running: Boolean @Synchronized get() = process?.isAlive == true
@@ -50,7 +54,7 @@ class TiniServer(
         idleStop?.cancel(false)
         val current = endpoint
         if (current != null && process?.isAlive == true && model == modelFile) {
-            inUse = true
+            inUse++
             return current
         }
         stopLocked()
@@ -102,16 +106,29 @@ class TiniServer(
             Thread.sleep(250)
         }
         endpoint = ep
-        inUse = true
+        inUse++
         return ep
     }
 
     /** The turn that called [ensureRunning] is over: the idle countdown starts. */
     @Synchronized
     fun done() {
-        inUse = false
-        if (process?.isAlive == true) scheduleIdleStop()
+        inUse = (inUse - 1).coerceAtLeast(0)
+        if (inUse > 0 || process?.isAlive != true) return
+        if (memoryShort || !keepLoaded()) scheduleIdleStop()
         memoryShort = false
+    }
+
+    /** The setting changed: a model kept for nothing starts its idle countdown, a kept one stops it. */
+    @Synchronized
+    fun onKeepLoadedChanged() {
+        if (process?.isAlive != true || inUse > 0) return
+        if (keepLoaded()) {
+            idleStop?.cancel(false)
+            idleStop = null
+        } else {
+            scheduleIdleStop()
+        }
     }
 
     /**
@@ -124,7 +141,7 @@ class TiniServer(
             synchronized(this) {
                 if (process?.isAlive == true) {
                     memoryShort = true
-                    if (!inUse) {
+                    if (inUse == 0) {
                         scheduleIdleStop()
                         memoryShort = false
                     }
@@ -146,7 +163,7 @@ class TiniServer(
         process = null
         endpoint = null
         model = null
-        inUse = false
+        inUse = 0
     }
 
     private fun scheduleIdleStop() {
@@ -157,7 +174,7 @@ class TiniServer(
 
     @Synchronized
     private fun stopIfIdle() {
-        if (!inUse) stopLocked()
+        if (inUse == 0) stopLocked()
     }
 
     private fun healthy(ep: TiniEndpoint): Boolean = try {

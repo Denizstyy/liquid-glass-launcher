@@ -43,9 +43,13 @@ class LauncherApplication : Application() {
         super.onTrimMemory(level)
         if (!::container.isInitialized) return
         container.iconCache.trimMemory(level)
-        // The model holds over a gigabyte; give it back when Android runs short, Tini restarts it on demand.
+        // The model holds over a gigabyte. It stays loaded when the launcher merely goes to the
+        // background (opening an app does that); it is given back only when Android is about to kill
+        // apps for memory, and Tini loads it again on the next question.
         @Suppress("DEPRECATION")
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL && level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) container.tiniServer.onMemoryShort()
+        if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL || level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
+            container.tiniServer.onMemoryShort()
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -83,7 +87,10 @@ class AppContainer(application: Application) {
     val lockScreenController = LockScreenController(application)
     /** Tini's model file and the llama.cpp server that runs it on the phone. */
     val tiniModel = TiniModelStore(application, appScope)
-    val tiniServer = TiniServer(application)
+    val tiniServer = TiniServer(application, keepLoaded = { keepTiniLoaded })
+
+    /** Mirror of the "keep Tini loaded" setting, written by the home screen when settings change. */
+    @Volatile var keepTiniLoaded: Boolean = true
     val updateManager = UpdateManager(application, appScope, json)
 
     private val appContext = application.applicationContext

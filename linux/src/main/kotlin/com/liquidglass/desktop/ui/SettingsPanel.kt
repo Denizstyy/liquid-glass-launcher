@@ -135,6 +135,7 @@ fun SettingsPanel(
                     if (aiKeySource != null) {
                         Section("Yapay Zeka Asistanı") {
                             SwitchRow("Asistanı göster", "Arama sonuçlarında ve sağ üstte Claude asistanı", settings.assistantEnabled) { v -> actions.update { it.copy(assistantEnabled = v) } }
+                            SwitchRow("Hızlı yanıt", "Claude'un hızlı modu: yaklaşık iki kat hızlı yazar, Anthropic bu modda iki kat ücret alır", settings.assistantFast) { v -> actions.update { it.copy(assistantFast = v) } }
                             Text(
                                 when (aiKeySource) {
                                     AiKeySource.STORED -> "API anahtarı kayıtlı."

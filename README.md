@@ -1,6 +1,6 @@
 # Liquid Glass Launcher
 
-Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. 1.3.0 ile bir yapay zeka asistanı ve daha zengin animasyonlar geldi. 1.4.0'dan itibaren ana ekran sade başlar: yalnızca beş sistem uygulaması; diğerlerini istediğiniz zaman eklersiniz. 1.5.0 ile kilit ekranı özelleştirilebilir oldu; görünümünü ayarlardan ya da asistana tarif ederek değiştirirsiniz. 1.5.1 asistanı sağlamlaştırır: bazı hesaplarda yanıt vermeme sorunu giderildi ve hatalar artık sebebiyle gösteriliyor. 1.6.0 ile uygulama kendini güncelliyor; asistan Android'de ana ekranda bir dokunuş uzağınızda. 1.7.0 ile Android'de Claude'un yerini Tini aldı: tamamen telefonda çalışır, API anahtarı ve ücret istemez.
+Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. 1.3.0 ile bir yapay zeka asistanı ve daha zengin animasyonlar geldi. 1.4.0'dan itibaren ana ekran sade başlar: yalnızca beş sistem uygulaması; diğerlerini istediğiniz zaman eklersiniz. 1.5.0 ile kilit ekranı özelleştirilebilir oldu; görünümünü ayarlardan ya da asistana tarif ederek değiştirirsiniz. 1.5.1 asistanı sağlamlaştırır: bazı hesaplarda yanıt vermeme sorunu giderildi ve hatalar artık sebebiyle gösteriliyor. 1.6.0 ile uygulama kendini güncelliyor; asistan Android'de ana ekranda bir dokunuş uzağınızda. 1.7.0 ile Android'de Claude'un yerini Tini aldı: tamamen telefonda çalışır, API anahtarı ve ücret istemez. 1.7.1 Tini'yi hızlandırır: model bir kez yüklenir ve bellekte kalır, ilk cevap birkaç kat çabuk gelir; Linux'taki Claude asistanı da hızlı modla daha çabuk yazar.
 
 ## İndir
 
@@ -8,10 +8,9 @@ Hazır dosyalar [`downloads/`](downloads) klasöründe (SHA-256 özetleri `downl
 
 | Platform | Dosya |
 | --- | --- |
-| Android 8.0+ (1.6.0, Claude asistanı) | [LiquidGlassLauncher.apk](downloads/LiquidGlassLauncher.apk) |
-| Android 8.0+ (1.7.0 deneme, Tini AI) | [LiquidGlassLauncher-1.7.0-Tini.apk](downloads/LiquidGlassLauncher-1.7.0-Tini.apk): imzası farklı, önce 1.6.0'ı kaldırın (ayarlar silinir) |
-| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.6.0_amd64.deb](downloads/liquid-glass-launcher_1.6.0_amd64.deb) |
-| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.6.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.6.0-linux-x64.tar.gz) |
+| Android 8.0+ (Tini AI) | [LiquidGlassLauncher.apk](downloads/LiquidGlassLauncher.apk) |
+| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.7.1_amd64.deb](downloads/liquid-glass-launcher_1.7.1_amd64.deb) |
+| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.7.1-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.7.1-linux-x64.tar.gz) |
 
 ## Sade ana ekran
 
@@ -45,7 +44,10 @@ Tini, [tini-ai](https://github.com/Denizstyy/tini-ai) projesindeki masaüstü ar
 - Ana ekranda sayfa noktalarının yanındaki **Tini AI** düğmesine dokunun. Aramada ✦ düğmesi ve **Tini AI'a sor** kartı da onu açar.
 - İlk açılışta modeli indirir (1,3 GB, Wi-Fi önerilir; indirme arka planda sürer ve SHA-256 özetiyle doğrulanır). Sonra internetsiz çalışır.
 - "Kamerayı aç" deyince uygulama açar, "kilit ekranımı gün batımı renklerine boya" deyince kilit ekranını düzenler, sohbet eder.
-- 64 bit ARM işlemci ister; 6 GB ve üstü bellek önerilir. Beş dakika kullanılmayınca belleği boşaltır, bu yüzden sonraki ilk cevap biraz daha uzun sürer.
+- 64 bit ARM işlemci ister; 6 GB ve üstü bellek önerilir.
+- **Model bir kez yüklenir:** başlatıcı açıldıktan 10 saniye sonra arka planda yüklenir ve talimatlarını önceden okur; sonra başlatıcı açık kaldıkça bellekte kalır. Bir uygulama açıp dönmek onu boşaltmaz. Yalnızca Android'in belleği gerçekten tükenmek üzereyken bırakılır, sonraki soruda yeniden yüklenir.
+- Bunu Ayarlar › Tini AI › **Modeli bellekte tut** ile kapatabilirsiniz (yaklaşık 1,5 GB bellek kullanır); kapalıyken model ilk soruda yüklenir ve beş dakika kullanılmayınca boşaltılır.
+- Ölçüm (aynı sunucu ayarlarıyla, 4 çekirdekli bir bilgisayarda): önceden okuma sayesinde ilk soruda işlenen metin 534 token'dan 20 token'a indi; ilk cevap 6,9 saniye yerine 2,3 saniyede geldi. Telefonda süreler daha uzundur ama oran benzerdir.
 - Küçük bir modeldir: yanlış bilgi verebilir, fıkra gibi yaratıcı işlerde zayıftır, hava durumu ve haber gibi güncel bilgilere ulaşamaz.
 - Modeli Ayarlar › Tini AI › **Modeli sil** ile kaldırabilirsiniz.
 
@@ -64,6 +66,12 @@ Asistan yanıt vermiyorsa ekrandaki hata mesajına bakın; 1.5.1'den itibaren se
 - **"Claude'a bağlanılamadı":** internet bağlantısını kontrol edin.
 
 Hesabınız bir özelliği ya da modeli desteklemiyorsa asistan bunu kendisi fark eder ve isteği uygun biçimde yeniden gönderir.
+
+Hız:
+
+- **Hızlı yanıt** (varsayılan açık): Claude'un hızlı modu yanıtı yaklaşık iki kat hızlı yazar; Anthropic bu modda token başına iki kat ücret alır. Ayarlar'dan kapatabilirsiniz. Hesabınızda hızlı mod yoksa asistan bunu bir kez öğrenir ve normal hızda devam eder; hızlı modun kotası dolduğunda o soru normal hızda gider.
+- **Model bir kez seçilir:** asistan anahtarınızın hangi modele erişebildiğini ilk seferde bulur ve `~/.config/liquid-glass-launcher/ai-tuning.txt` dosyasına kaydeder; sonraki açılışlarda yeniden denemez.
+- **Önceden hazırlık:** istemci ve bağlantı, asistan paneli açılırken ya da başlatıcı açıldıktan 12 saniye sonra bir kez hazırlanır; ilk soru beklemeden gider. Sohbetin önceki kısmı Anthropic tarafında önbelleğe alınır.
 
 Gizlilik ve ücret: sorularınız, kurulu uygulamalarınızın adları ve kilit ekranı ayarlarınız yanıt üretmek için Anthropic'e gönderilir; kullanım API hesabınızdan ücretlendirilir. Anahtar yalnızca sizin okuyabildiğiniz `~/.config/liquid-glass-launcher/anthropic-api-key` dosyasında durur. Asistanı Ayarlar › Yapay Zeka Asistanı'ndan kapatabilirsiniz.
 
@@ -95,11 +103,11 @@ Kurulumdan sonra ana ekran tuşuna basıp **Liquid Glass**'ı varsayılan başla
 
 ```sh
 # Ubuntu / Debian
-sudo apt install ./liquid-glass-launcher_1.6.0_amd64.deb
+sudo apt install ./liquid-glass-launcher_1.7.1_amd64.deb
 
 # Diğer dağıtımlar (yalnızca kendi kullanıcınız için, sudo gerekmez)
-tar xzf liquid-glass-launcher-1.6.0-linux-x64.tar.gz
-sh liquid-glass-launcher-1.6.0/install.sh
+tar xzf liquid-glass-launcher-1.7.1-linux-x64.tar.gz
+sh liquid-glass-launcher-1.7.1/install.sh
 ```
 
 ### Masaüstü oturumu

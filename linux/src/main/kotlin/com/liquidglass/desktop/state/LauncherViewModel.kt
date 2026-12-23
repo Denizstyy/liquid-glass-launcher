@@ -2,6 +2,7 @@ package com.liquidglass.desktop.state
 
 import androidx.compose.runtime.Immutable
 import com.liquidglass.desktop.ai.AiApp
+import com.liquidglass.desktop.ai.AiEngine
 import com.liquidglass.desktop.ai.AiKeyStore
 import com.liquidglass.desktop.data.JsonFileStore
 import com.liquidglass.desktop.data.UsageData
@@ -94,6 +95,8 @@ class LauncherViewModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     startVisible: Boolean = true,
     aiKeyStore: AiKeyStore? = null,
+    /** Where the assistant remembers the model and features its key turned out to have. */
+    aiTuningFile: java.io.File? = null,
 ) {
     private val _state = MutableStateFlow(LauncherUiState(visible = startVisible))
     val state: StateFlow<LauncherUiState> = _state.asStateFlow()
@@ -117,6 +120,19 @@ class LauncherViewModel(
                 locker = { PowerActions().lockerName() },
             ),
             io = io,
+            engine = AiEngine(
+                platform = "Linux masaüstü",
+                loadTuning = { runCatching { aiTuningFile?.takeIf { it.isFile }?.readText() }.getOrNull() },
+                saveTuning = { value ->
+                    runCatching {
+                        aiTuningFile?.let { f ->
+                            f.parentFile?.mkdirs()
+                            f.writeText(value)
+                        }
+                    }
+                },
+            ),
+            fastMode = { _state.value.settings.assistantFast },
         )
     }
 

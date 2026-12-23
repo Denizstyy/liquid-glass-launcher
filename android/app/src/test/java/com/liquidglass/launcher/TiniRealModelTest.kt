@@ -44,6 +44,9 @@ class TiniRealModelTest {
             return r as AiReply.Answer
         }
         try {
+            val t = System.nanoTime()
+            assertTrue(engine.warmUp())
+            println("TINI> warm-up [${(System.nanoTime() - t) / 1_000_000} ms]")
             val hello = ask("Selam, sen kimsin?")
             assertTrue(hello.text.isNotBlank() && hello.opened.isEmpty())
             ask("Kamerayı aç")
@@ -53,6 +56,10 @@ class TiniRealModelTest {
             assertTrue("Spotify" !in launched)
             engine.reset()
             val look = ask("Kilit ekranımı gün batımı renklerine boya")
+            assertTrue(engine.promptCacheStale)
+            val w = System.nanoTime()
+            assertTrue(engine.warmUp())
+            println("TINI> re-warm after lock [${(System.nanoTime() - w) / 1_000_000} ms]")
             assertTrue(look.changes.isNotEmpty())
             assertTrue(settings.showsEverything())
             ask("Bugün hava nasıl?")
@@ -63,6 +70,8 @@ class TiniRealModelTest {
             ask("Teşekkürler!")
             ask("Bana kısa bir fıkra anlat")
             ask("Moralim bozuk bugün")
+            // Loaded once: still running after every turn ended.
+            assertTrue(server.running)
         } finally {
             server.stop()
         }

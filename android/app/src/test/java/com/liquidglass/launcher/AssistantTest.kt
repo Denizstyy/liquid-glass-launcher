@@ -260,6 +260,60 @@ class AssistantTest {
         assertFalse(requests[2].contains("Benim adım Deniz"))
     }
 
+    private val warmReply = """ERR 200 {"choices":[{"index":0,"message":{"role":"assistant","content":"."},"finish_reason":"length"}]}"""
+
+    @Test fun warmUpReadsTheInstructionsOncePerModelLoad() {
+        var turnEnds = 0
+        var ep = endpoint
+        val engine = AiEngine({ ep }, { turnEnds++ })
+        responses += warmReply
+        assertTrue(engine.warmUp())
+        assertEquals(1, requests.size)
+        assertTrue(requests[0].contains("\"max_tokens\":1"))
+        assertTrue(requests[0].contains("\"stream\":false"))
+        assertTrue(requests[0].contains("Sen Tini'sin"))
+        assertTrue(requests[0].contains("\"name\":\"open_app\""))
+        // Same server run: nothing to read again.
+        assertTrue(engine.warmUp())
+        assertEquals(1, requests.size)
+        assertEquals(2, turnEnds)
+        // The server was restarted (new key): its cache is empty, so it is read again.
+        ep = TiniEndpoint(endpoint.baseUrl, "yeni")
+        responses += warmReply
+        assertTrue(engine.warmUp())
+        assertEquals(2, requests.size)
+        // Questions begin exactly as the warm-up did, so the server reuses what it read.
+        responses += text("Selam!")
+        engine.send("selam", emptyList(), {}, { null }, { true })
+        val system = Regex("\"messages\":\\[\\{[^}]*\\}").find(requests[0])!!.value
+        assertTrue(requests[2].contains(system))
+    }
+
+    @Test fun warmUpFailureIsQuiet() {
+        val engine = AiEngine({ throw TiniServerException("Telefonda model için yeterli bellek yok.") })
+        assertFalse(engine.warmUp())
+        responses += "ERR 500 {}"
+        assertFalse(engine().warmUp())
+    }
+
+    @Test fun viewModelPreloadsTheModel() {
+        val vm = AssistantViewModel(scope, FakeModel(ModelState.Ready), { emptyList() }, { null }, {}, engine(), preloadDelayMs = 0)
+        responses += warmReply
+        vm.start()
+        waitFor { requests.size == 1 }
+        Thread.sleep(200)
+        vm.open()
+        Thread.sleep(300)
+        assertEquals(1, requests.size)
+    }
+
+    @Test fun noPreloadWhenNotKeptLoaded() {
+        val vm = AssistantViewModel(scope, FakeModel(ModelState.Ready), { emptyList() }, { null }, {}, engine(), keepLoaded = { false }, preloadDelayMs = 0)
+        vm.start()
+        Thread.sleep(500)
+        assertTrue(requests.isEmpty())
+    }
+
     @Test fun viewModelAsksForTheModelFirst() {
         val model = FakeModel(ModelState.Missing)
         val vm = AssistantViewModel(scope, model, { emptyList() }, { null }, {}, engine())

@@ -182,6 +182,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         ),
         // Settings state is a StateFlow updated atomically, so the engine thread may change it.
         lockScreen = LockScreenCustomizer(read = { _uiState.value.settings }, update = { transform -> updateSettings(transform) }),
+        keepLoaded = { _uiState.value.settings.tiniKeepLoaded },
     )
 
     init {
@@ -204,6 +205,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     private suspend fun bootstrap() {
         val settings = prefs.settings.first()
+        container.keepTiniLoaded = settings.tiniKeepLoaded
         _uiState.update { it.copy(settings = settings) }
         val snapshot = appRepository.state.first { it.loaded }
         val stored = prefs.layout.first()
@@ -558,6 +560,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         if (new == old) return
         _uiState.update { it.copy(settings = new) }
         settingsWrites.tryEmit(new)
+        if (new.tiniKeepLoaded != old.tiniKeepLoaded) {
+            container.keepTiniLoaded = new.tiniKeepLoaded
+            viewModelScope.launch(Dispatchers.IO) { container.tiniServer.onKeepLoadedChanged() }
+            if (new.tiniKeepLoaded) assistant.warmUp()
+        }
         if (new.gridPreset != old.gridPreset) {
             val grid = new.gridPreset.toConfig()
             viewModelScope.launch { mutateLayoutAsync { LayoutEngine.reflow(it, grid) } }

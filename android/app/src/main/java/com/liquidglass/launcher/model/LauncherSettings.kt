@@ -50,6 +50,8 @@ data class LauncherSettings(
     val motionLevel: MotionLevel = MotionLevel.RICH,
     /** Claude assistant entry points (Spotlight row, sparkle button). */
     val assistantEnabled: Boolean = true,
+    /** Keeps Tini's model in memory once loaded and loads it soon after start (about 1.5 GB of RAM). */
+    val tiniKeepLoaded: Boolean = true,
     /** Checks GitHub for new releases and downloads them on Wi-Fi; installing always asks. */
     val autoUpdate: Boolean = true,
 ) {

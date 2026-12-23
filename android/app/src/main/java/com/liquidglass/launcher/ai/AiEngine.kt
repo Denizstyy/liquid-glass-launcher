@@ -54,8 +54,63 @@ class AiEngine(
     private val onTurnEnd: () -> Unit = {},
 ) {
     private val history = ArrayList<JsonObject>()
+    /** The server run whose prompt cache already holds the system prompt and tools. */
+    @Volatile private var warmedFor: TiniEndpoint? = null
+
+    /** A lock screen question changed the start of the prompt; [warmUp] puts the usual one back. */
+    @Volatile var promptCacheStale: Boolean = false
+        private set
 
     val isEmpty: Boolean @Synchronized get() = history.isEmpty()
+
+    /**
+     * Loads the model now and has it read the system prompt and tools, which every question starts
+     * with. The server keeps what it read, so the first question only reads itself: on a phone this
+     * saves most of the first answer's wait. Does nothing when this server run was already
+     * prepared. Blocking; never throws. Not synchronized with [send]: a question asked meanwhile
+     * waits for the model in the server and is answered right after.
+     */
+    fun warmUp(isActive: () -> Boolean = { true }): Boolean {
+        val ep = try {
+            endpoint(isActive)
+        } catch (e: TiniServerException) {
+            return false
+        } catch (e: RuntimeException) {
+            return false
+        }
+        try {
+            if (warmedFor == ep) return true
+            val body = buildJsonObject {
+                put("model", "tini")
+                put("stream", false)
+                put("max_tokens", 1)
+                put("tools", toolsFor(emptyMap()))
+                // The chat template needs a question; only the part before it is reused.
+                put("messages", JsonArray(listOf(message("system", SYSTEM_PROMPT), message("user", "."))))
+            }
+            val c = URL(ep.baseUrl + "/v1/chat/completions").openConnection() as HttpURLConnection
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.connectTimeout = 5_000
+            c.readTimeout = READ_TIMEOUT_MS
+            c.setRequestProperty("Authorization", "Bearer ${ep.apiKey}")
+            c.setRequestProperty("Content-Type", "application/json")
+            try {
+                c.outputStream.use { it.write(body.toString().toByteArray()) }
+                if (c.responseCode != 200) return false
+                c.inputStream.use { it.readBytes() }
+            } finally {
+                c.disconnect()
+            }
+            warmedFor = ep
+            promptCacheStale = false
+            return true
+        } catch (e: IOException) {
+            return false
+        } finally {
+            onTurnEnd()
+        }
+    }
 
     /** Starts a new conversation. */
     @Synchronized
@@ -100,6 +155,11 @@ class AiEngine(
                 return AiReply.Cancelled
             }
             val lock = lockScreen?.takeIf { aboutLockScreen(text) }
+            // Different tools change the start of the prompt: the server's cache no longer fits it.
+            if (lock != null) {
+                warmedFor = null
+                promptCacheStale = true
+            }
             val offered = lock?.let { offeredOptions(text, it.options) }.orEmpty()
             val body = buildJsonObject {
                 put("model", "tini")

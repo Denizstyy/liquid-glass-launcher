@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -71,6 +72,10 @@ class AssistantViewModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** Lock screen options the assistant may change; null where there are none. */
     private val lockScreen: AiLockScreen? = null,
+    /** Reads the "fast answers" setting at the start of each question. */
+    private val fastMode: () -> Boolean = { true },
+    /** How long after start the engine prepares itself in the background, when a key is set. */
+    private val warmUpDelayMs: Long = WARM_UP_DELAY_MS,
 ) : AssistantActions {
     private val _state = MutableStateFlow(AssistantUiState())
     val state: StateFlow<AssistantUiState> = _state.asStateFlow()
@@ -79,17 +84,50 @@ class AssistantViewModel(
     private var job: Job? = null
     /** Turn currently allowed to write to the UI; older turns' callbacks are ignored. */
     private val activeTurn = AtomicLong(-1)
+    /** The key, read once from the store and kept until it is changed or removed here. */
+    @Volatile private var cachedKey: String? = null
+    @Volatile private var keyLoaded = false
+    private var warmJob: Job? = null
 
     fun start() {
         scope.launch {
             val source = withContext(io) { keyStore.source() }
             _state.update { it.copy(keySource = source) }
+            if (source != AiKeySource.NONE) {
+                delay(warmUpDelayMs)
+                warmUp()
+            }
         }
+    }
+
+    /**
+     * Gets the engine ready in the background (client, model check, connection) so the first
+     * answer starts sooner. The engine does the work only once per key; repeated calls are cheap.
+     */
+    fun warmUp() {
+        if (!_state.value.ready || warmJob?.isActive == true) return
+        warmJob = scope.launch {
+            val key = loadKey()
+            withContext(io) { engine.warmUp(key) }
+        }
+    }
+
+    private suspend fun loadKey(): String? {
+        if (keyLoaded) return cachedKey
+        val key = withContext(io) { keyStore.load() }
+        cachedKey = key
+        keyLoaded = true
+        return key
+    }
+
+    private fun forgetKey() {
+        cachedKey = null
+        keyLoaded = false
     }
 
     fun open(question: String? = null) {
         _state.update { it.copy(open = true, focusTick = it.focusTick + 1, keyFormOpen = it.keyFormOpen || !it.ready) }
-        if (!question.isNullOrBlank()) ask(question)
+        if (!question.isNullOrBlank()) ask(question) else warmUp()
     }
 
     override fun close() {
@@ -114,8 +152,9 @@ class AssistantViewModel(
             )
         }
         job = scope.launch {
-            val key = withContext(io) { keyStore.load() }
+            val key = loadKey()
             val catalog = apps()
+            engine.fastMode = fastMode()
             val reply = withContext(io) {
                 engine.send(
                     apiKey = key,
@@ -147,7 +186,10 @@ class AssistantViewModel(
                 }
                 is AiReply.Failure -> {
                     updateMessage(replyId) { it.copy(text = reply.message, error = true, streaming = false) }
-                    if (reply.keyProblem) _state.update { it.copy(keyFormOpen = true) }
+                    if (reply.keyProblem) {
+                        forgetKey()
+                        _state.update { it.copy(keyFormOpen = true) }
+                    }
                 }
                 AiReply.Cancelled -> removeMessage(replyId)
             }
@@ -180,9 +222,11 @@ class AssistantViewModel(
                 _state.update { it.copy(keyError = "Bu bir Anthropic API anahtarına benzemiyor (sk-ant- ile başlar).") }
                 return@launch
             }
+            forgetKey()
             withContext(io) { engine.close() }
             val source = withContext(io) { keyStore.source() }
             _state.update { it.copy(keySource = source, keyFormOpen = false, keyError = null, focusTick = it.focusTick + 1) }
+            warmUp()
         }
     }
 
@@ -190,6 +234,7 @@ class AssistantViewModel(
         scope.launch {
             withContext(io) {
                 keyStore.clear()
+                forgetKey()
                 engine.close()
             }
             val source = withContext(io) { keyStore.source() }
@@ -207,5 +252,7 @@ class AssistantViewModel(
 
     companion object {
         const val MAX_MESSAGES = 80
+        /** Long enough for the launcher to finish starting before the SDK is loaded. */
+        const val WARM_UP_DELAY_MS = 12_000L
     }
 }
