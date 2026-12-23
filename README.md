@@ -8,7 +8,8 @@ Hazır dosyalar [`downloads/`](downloads) klasöründe (SHA-256 özetleri `downl
 
 | Platform | Dosya |
 | --- | --- |
-| Android 8.0+ | [LiquidGlassLauncher.apk](downloads/LiquidGlassLauncher.apk) |
+| Android 8.0+ (1.6.0, Claude asistanı) | [LiquidGlassLauncher.apk](downloads/LiquidGlassLauncher.apk) |
+| Android 8.0+ (1.7.0 deneme, Tini AI) | [LiquidGlassLauncher-1.7.0-Tini.apk](downloads/LiquidGlassLauncher-1.7.0-Tini.apk): imzası farklı, önce 1.6.0'ı kaldırın (ayarlar silinir) |
 | Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.6.0_amd64.deb](downloads/liquid-glass-launcher_1.6.0_amd64.deb) |
 | Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.6.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.6.0-linux-x64.tar.gz) |
 
