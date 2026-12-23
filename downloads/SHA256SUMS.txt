@@ -1,3 +1,4 @@
 a36453634f318a460c1573c0f311fdeb10e0becbd2f702bcbcb929e57d1d8814  LiquidGlassLauncher.apk
 02f18d519b8bb8ac8fe008c01975a3ea2f4eaee8f646f8d13d9cb737c2b4c036  liquid-glass-launcher_1.6.0_amd64.deb
 d50b6b14e05aee0591da5e6c51fc3910aa262790a08b624f53f0c1472f5821e3  liquid-glass-launcher-1.6.0-linux-x64.tar.gz
+1063a5a99e2b3fcf53010cc8b852f6696f7cd88125c1362bc15eda60aadf188e  LiquidGlassLauncher-1.7.0-Tini.apk
