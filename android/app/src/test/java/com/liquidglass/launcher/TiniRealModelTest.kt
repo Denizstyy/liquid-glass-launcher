@@ -5,7 +5,9 @@ import com.liquidglass.launcher.ai.AiApp
 import com.liquidglass.launcher.ai.AiEngine
 import com.liquidglass.launcher.ai.AiReply
 import com.liquidglass.launcher.ai.TiniServer
+import com.liquidglass.launcher.customize.PhoneCustomizer
 import com.liquidglass.launcher.lock.LockScreenCustomizer
+import com.liquidglass.launcher.model.GlassThemeMode
 import com.liquidglass.launcher.model.LauncherSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -23,7 +25,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class TiniRealModelTest {
-    @Test fun chatsOpensAppsAndChangesTheLockScreen() {
+    @Test fun chatsOpensAppsAndCustomizesThePhone() {
         val binary = File(System.getenv("TINI_SERVER").orEmpty())
         val model = File(System.getenv("TINI_MODEL").orEmpty())
         assumeTrue(binary.isFile && model.isFile)
@@ -33,13 +35,15 @@ class TiniRealModelTest {
         )
         var settings = LauncherSettings(lockScreenEnabled = true)
         val lock = LockScreenCustomizer(read = { settings }, update = { settings = it(settings) })
+        val painted = ArrayList<Pair<Int, Int>>()
+        val phone = PhoneCustomizer(read = { settings }, update = { settings = it(settings) }, setWallpaper = { a, b -> painted += a to b; true })
         val apps = listOf("Kamera", "Saat", "WhatsApp", "Ayarlar", "Chrome", "YouTube", "Takvim", "Hesap Makinesi")
             .mapIndexed { i, n -> AiApp("com.example.app$i/.Main", n, null) }
         val launched = ArrayList<String>()
         val engine = AiEngine({ server.ensureRunning(model, it) }, server::done)
         fun ask(q: String): AiReply.Answer {
             val t = System.nanoTime()
-            val r = engine.send(q, apps, {}, { id -> apps.first { it.id == id }.name.also { launched += it } }, { true }, lock)
+            val r = engine.send(q, apps, {}, { id -> apps.first { it.id == id }.name.also { launched += it } }, { true }, lock, phone = phone)
             println("TINI> $q\n  [${(System.nanoTime() - t) / 1_000_000} ms] $r")
             return r as AiReply.Answer
         }
@@ -62,6 +66,21 @@ class TiniRealModelTest {
             println("TINI> re-warm after lock [${(System.nanoTime() - w) / 1_000_000} ms]")
             assertTrue(look.changes.isNotEmpty())
             assertTrue(settings.showsEverything())
+            engine.reset()
+            val dark = ask("Ana ekranımı koyu cam yap")
+            assertTrue(dark.changes.isNotEmpty())
+            assertEquals(GlassThemeMode.DARK_GLASS, settings.themeMode)
+            engine.reset()
+            val paper = ask("Duvar kağıdımı mordan turuncuya geçen bir renk yap")
+            assertTrue(paper.changes.isNotEmpty())
+            // The two colours said, top to bottom, whatever shade the model picked.
+            assertEquals(listOf(0x7B3FD1 to 0xFF8A1F), painted)
+            println("TINI> painted " + painted.map { (a, b) -> "%06X→%06X".format(a, b) })
+            engine.reset()
+            ask("Simgeleri büyüt, animasyonları azalt")
+            println("TINI> settings icon=${settings.iconScale} motion=${settings.motionLevel}")
+            assertEquals(PhoneCustomizer.IconSize.LARGE.scale, settings.iconScale, 0.001f)
+            assertEquals(com.liquidglass.launcher.model.MotionLevel.REDUCED, settings.motionLevel)
             ask("Bugün hava nasıl?")
             ask("Dolar kaç lira?")
             ask("Yarın 7'ye alarm kurar mısın?")

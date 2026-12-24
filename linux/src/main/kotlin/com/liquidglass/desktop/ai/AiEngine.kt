@@ -197,7 +197,7 @@ class AiEngine(
      * Runs one user turn. [onText] receives the full assistant text of this turn so far, each time
      * it grows. [openApp] launches an app by id and returns its display name, or null when the
      * id is unknown or the launch failed. [lockScreen], when given, lets the assistant change the
-     * lock screen look. [isActive] is polled while streaming; returning false stops the turn and
+     * lock screen look, [desktop] the launcher's own look and wallpaper. [isActive] is polled while streaming; returning false stops the turn and
      * leaves the conversation as it was before it.
      */
     @Synchronized
@@ -209,6 +209,7 @@ class AiEngine(
         openApp: (String) -> String?,
         isActive: () -> Boolean,
         lockScreen: AiLockScreen? = null,
+        desktop: AiLockScreen? = null,
     ): AiReply {
         val text = userText.trim().take(MAX_USER_CHARS)
         if (text.isEmpty()) return AiReply.Cancelled
@@ -223,8 +224,9 @@ class AiEngine(
             return AiReply.Failure(NO_KEY_MESSAGE, keyProblem = true)
         }
 
-        val system = systemBlocks(apps, lockScreen)
+        val system = systemBlocks(apps, lockScreen, desktop)
         val lockTool = lockScreen?.let(::lockToolFor)
+        val desktopTool = desktop?.let(::desktopToolFor)
         val shown = StringBuilder()
         val opened = ArrayList<String>()
         val changes = ArrayList<String>()
@@ -249,6 +251,7 @@ class AiEngine(
                     .systemOfBetaTextBlockParams(system)
                     .addTool(OPEN_APP_TOOL)
                     .apply { if (lockTool != null) addTool(lockTool) }
+                    .apply { if (desktopTool != null) addTool(desktopTool) }
                     .messages(history.toList())
                     // Caches the conversation so far; the system prompt and tools carry their own breakpoint.
                     .cacheControl(BetaCacheControlEphemeral.builder().build())
@@ -340,7 +343,7 @@ class AiEngine(
 
                 when (stop) {
                     BetaStopReason.TOOL_USE -> {
-                        val results = runTools(message, apps, openApp, opened, lockScreen, changes)
+                        val results = runTools(message, apps, openApp, opened, lockScreen, changes, desktop)
                         history += BetaMessageParam.ofUserOfContentBlockParams(results)
                     }
                     BetaStopReason.PAUSE_TURN -> Unit // Server paused a long turn; sending it back resumes it.
@@ -418,7 +421,15 @@ class AiEngine(
 
     private var lockTool: Pair<AiLockScreen, BetaTool>? = null
 
-    private fun systemBlocks(apps: List<AiApp>, lockScreen: AiLockScreen?): List<BetaTextBlockParam> {
+    private fun desktopToolFor(desktop: AiLockScreen): BetaTool {
+        val cached = desktopTool
+        if (cached != null && cached.first === desktop) return cached.second
+        return buildDesktopTool(desktop.options).also { desktopTool = desktop to it }
+    }
+
+    private var desktopTool: Pair<AiLockScreen, BetaTool>? = null
+
+    private fun systemBlocks(apps: List<AiApp>, lockScreen: AiLockScreen?, desktop: AiLockScreen? = null): List<BetaTextBlockParam> {
         val catalog = apps.asSequence()
             .take(MAX_APPS)
             .joinToString("\n") { app ->
@@ -432,11 +443,12 @@ class AiEngine(
             Kullanıcı bir uygulamayı açmak, bir iş için uygulama bulmak ya da "şunu aç" gibi bir şey istediğinde open_app aracıyla aşağıdaki listeden en uygun uygulamayı aç ve ne açtığını tek cümleyle söyle.
             Listede uygun uygulama yoksa bunu söyle ve kurulabilecek bir uygulama öner; liste dışında bir kimlik uydurma.
         """.trimIndent()
-        val limits = if (lockScreen != null) {
-            LOCK_PROMPT + "\nUygulama açmak ve kilit ekranını düzenlemek dışında cihazda işlem yapamazsın (dosya, diğer ayarlar, mesaj, alarm)."
-        } else {
-            "Uygulama açmak dışında cihazda işlem yapamazsın (dosya, ayar, mesaj, alarm)."
-        }
+        val can = listOfNotNull("uygulama açmak", "masaüstünü özelleştirmek".takeIf { desktop != null }, "kilit ekranını düzenlemek".takeIf { lockScreen != null })
+        val limits = listOfNotNull(
+            LOCK_PROMPT.takeIf { lockScreen != null },
+            DESKTOP_PROMPT.takeIf { desktop != null },
+            can.joinToString(", ").replaceFirstChar { it.uppercase() } + " dışında cihazda işlem yapamazsın (dosya, diğer ayarlar, mesaj, alarm).",
+        ).joinToString("\n")
         val stable = rules + "\n" + limits +
             " Bunlar istendiğinde kullanıcıya nasıl yapacağını kısaca anlat.\n" +
             "Güncel bilgiye (hava durumu, haberler, kurlar) erişimin yok; böyle bir soruda bunu açıkça söyle.\n\n" +
@@ -453,6 +465,14 @@ class AiEngine(
                 }
                 append("\nKilit ekranının şu anki ayarları: ").append(current)
             }
+            if (desktop != null) {
+                val current = try {
+                    desktop.current()
+                } catch (e: RuntimeException) {
+                    "okunamadı"
+                }
+                append("\nMasaüstünün şu anki ayarları: ").append(current)
+            }
         }
         return listOf(
             BetaTextBlockParam.builder().text(stable).cacheControl(BetaCacheControlEphemeral.builder().build()).build(),
@@ -467,18 +487,24 @@ class AiEngine(
         opened: MutableList<String>,
         lockScreen: AiLockScreen?,
         changes: MutableList<String>,
+        desktop: AiLockScreen? = null,
     ): List<BetaContentBlockParam> {
         val known = apps.associateBy { it.id }
         return afterLastFallback(message.content()).mapNotNull { block -> block.toolUse().orElse(null) }.map { call ->
-            val result = if (call.name() == CUSTOMIZE_LOCK && lockScreen != null) {
+            val target = when (call.name()) {
+                CUSTOMIZE_LOCK -> lockScreen
+                CUSTOMIZE_DESKTOP -> desktop
+                else -> null
+            }
+            val result = if (target != null) {
                 val input = readInput(call._input())
                 val outcome = when {
                     input == null -> AiToolOutcome(false, "Girdi okunamadı; değiştirmek istediğin alanları bir nesne olarak gönder.")
                     input.isEmpty() -> AiToolOutcome(false, "Hiçbir alan gönderilmedi. Değiştirmek istediğin en az bir alanı gönder.")
                     else -> try {
-                        lockScreen.apply(input)
+                        target.apply(input)
                     } catch (e: RuntimeException) {
-                        AiToolOutcome(false, "Kilit ekranı ayarları kaydedilemedi.")
+                        AiToolOutcome(false, "Ayarlar kaydedilemedi.")
                     }
                 }
                 if (outcome.ok) outcome.summary?.let { changes += it }
@@ -523,11 +549,16 @@ class AiEngine(
             "Anthropic hesabınızda kredi yok. console.anthropic.com › Plans & Billing bölümünden kredi yükleyin, sonra tekrar deneyin."
         const val OPEN_APP = "open_app"
         const val CUSTOMIZE_LOCK = "customize_lock_screen"
+        const val CUSTOMIZE_DESKTOP = "customize_desktop"
 
         private const val LOCK_PROMPT =
             "Kullanıcı kilit ekranının görünümünü değiştirmek istediğinde (saat, renk, yazı, gösterilen öğeler, bir tema ya da ruh hali) " +
                 "customize_lock_screen aracını kullan. Yalnızca değişecek alanları gönder. Bir tema tarif edilirse (ör. gün batımı, sade, neon) " +
                 "uygun değerleri sen seç. Sonra neyi değiştirdiğini tek cümleyle söyle."
+        private const val DESKTOP_PROMPT =
+            "Kullanıcı masaüstünün, başlatıcının ya da duvar kâğıdının görünümünü değiştirmek istediğinde (tema, cam, simgeler, ızgara, animasyon, renkler) " +
+                "customize_desktop aracını kullan. Bir tema ya da ruh hali tarif edilirse uygun değerleri ve duvar kâğıdı renklerini sen seç. " +
+                "Kilit ekranı için customize_lock_screen'i kullan. Sonra neyi değiştirdiğini tek cümleyle söyle."
         const val NO_KEY_MESSAGE = "Yapay zeka için bir Anthropic API anahtarı gerekiyor. Anahtarınızı asistan panelinden ya da ayarlardan girin."
         private const val MAX_TOKENS = 16_000L
         private const val MAX_ROUNDS = 6
@@ -601,6 +632,26 @@ class AiEngine(
             } catch (e: RuntimeException) {
                 null
             }
+        }
+
+        /** customize_desktop with the launcher's look options; none of them is required. */
+        internal fun buildDesktopTool(options: Map<String, Map<String, Any>>): BetaTool {
+            val properties = BetaTool.InputSchema.Properties.builder()
+            options.forEach { (name, schema) -> properties.putAdditionalProperty(name, JsonValue.from(schema)) }
+            return BetaTool.builder()
+                .name(CUSTOMIZE_DESKTOP)
+                .description(
+                    "Başlatıcının masaüstü görünümünü (tema, cam, simgeler, ızgara, animasyon) ve duvar kâğıdını değiştirir, kaydeder ve hemen uygular. " +
+                        "Yalnızca değiştirmek istediğin alanları gönder; gönderilmeyen alanlar olduğu gibi kalır. Şu anki değerler sistem isteminde yazar.",
+                )
+                .inputSchema(
+                    BetaTool.InputSchema.builder()
+                        .properties(properties.build())
+                        .putAdditionalProperty("additionalProperties", JsonValue.from(false))
+                        .build(),
+                )
+                .strict(true)
+                .build()
         }
 
         /** customize_lock_screen with the platform's options; none of them is required. */

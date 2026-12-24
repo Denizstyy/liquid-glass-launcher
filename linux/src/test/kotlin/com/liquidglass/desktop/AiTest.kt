@@ -218,6 +218,62 @@ class AiTest {
         assertTrue(requests[1].contains("\"is_error\":true"))
     }
 
+    @Test fun customizesDesktopThroughTool() {
+        var settings = LauncherSettings()
+        var painted: Pair<Int, Int>? = null
+        val desktop = com.liquidglass.desktop.state.DesktopCustomizer(
+            read = { settings }, update = { settings = it(settings) }, paintWallpaper = { a, b -> painted = a to b; "/tmp/tini-wallpaper-1.png" },
+        )
+        responses += 200 to sse(
+            start("msg_desk"),
+            """{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_desk","name":"customize_desktop","input":{}}}""",
+            """{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"${"""{"theme":"light","icon_size":"large","wallpaper_color":"#2a1050","wallpaper_color2":"#ff6a3d"}""".replace("\"", "\\\"")}"}}""",
+            """{"type":"content_block_stop","index":0}""",
+            *end("tool_use"),
+        )
+        responses += 200 to textMessage("msg_2", "end_turn", "Masaüstünü açık temaya aldım.")
+        val reply = engine.send("sk-test-key", "masaüstünü açık tema yap, duvar kâğıdı mordan turuncuya", apps, {}, { null }, { true }, desktop = desktop)
+        reply as AiReply.Answer
+        assertEquals(com.liquidglass.desktop.model.ThemeMode.LIGHT, settings.theme)
+        assertEquals(96, settings.iconSize)
+        assertEquals(0x2A1050 to 0xFF6A3D, painted)
+        assertEquals("/tmp/tini-wallpaper-1.png", settings.wallpaperPath)
+        assertEquals(listOf("Masaüstü: tema, simge boyutu, duvar kâğıdı"), reply.changes)
+        assertTrue(requests[0].contains("\"name\":\"customize_desktop\""))
+        assertTrue(requests[0].contains("Masaüstünün şu anki ayarları: theme=dark"))
+        assertTrue(requests[1].contains("Kaydedildi ve hemen uygulandı"))
+    }
+
+    @Test fun desktopValuesAreCheckedAndClamped() {
+        val r = com.liquidglass.desktop.state.DesktopCustomizer.applyChanges(
+            LauncherSettings(),
+            mapOf("columns" to 30, "rows" to 3, "theme" to "pembe", "glass" to -2.0, "motion" to "REDUCED", "wallpaper_color" to "mor"),
+        )
+        assertEquals(10, r.settings.columns)
+        assertEquals(3, r.settings.rows)
+        assertEquals(0f, r.settings.glassIntensity, 0.0001f)
+        assertEquals(com.liquidglass.desktop.model.MotionLevel.REDUCED, r.settings.motion)
+        assertEquals(listOf("tema", "duvar kâğıdı rengi"), r.rejected)
+        assertEquals(null, r.wallpaper)
+        val reset = com.liquidglass.desktop.state.DesktopCustomizer.applyChanges(r.settings.copy(favorites = listOf("a")), mapOf("reset" to true)).settings
+        assertEquals(LauncherSettings().columns, reset.columns)
+        assertEquals(listOf("a"), reset.favorites)
+    }
+
+    @Test fun wallpaperPainterWritesOneGradient() {
+        val dir = java.nio.file.Files.createTempDirectory("wp").toFile()
+        val painter = com.liquidglass.desktop.state.WallpaperPainter(dir, 40, 30)
+        val first = painter.paint(0x000000, 0xFFFFFF)!!
+        Thread.sleep(2)
+        val second = painter.paint(0xFF0000, 0x0000FF)!!
+        assertFalse(java.io.File(first).exists())
+        val img = javax.imageio.ImageIO.read(java.io.File(second))
+        assertEquals(40, img.width)
+        assertTrue((img.getRGB(20, 0) and 0xFF0000) shr 16 > 200)
+        assertTrue((img.getRGB(20, 29) and 0xFF) > 200)
+        assertEquals(1, dir.listFiles()!!.size)
+    }
+
     @Test fun noLockToolWithoutLockScreen() {
         responses += 200 to textMessage("msg_1", "end_turn", "Tamam.")
         send("selam")

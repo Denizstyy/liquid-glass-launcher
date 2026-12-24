@@ -16,6 +16,8 @@
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.SET_WALLPAPER_HINTS" />
+    <!-- Tini can paint a colour or gradient wallpaper when asked. -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
     <!-- Liquid Glass lock screen: shown above the keyguard when the screen turns off. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />

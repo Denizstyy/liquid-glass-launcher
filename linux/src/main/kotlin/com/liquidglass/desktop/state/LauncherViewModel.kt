@@ -119,6 +119,11 @@ class LauncherViewModel(
                 update = { transform -> updateSettings(transform) },
                 locker = { PowerActions().lockerName() },
             ),
+            desktop = DesktopCustomizer(
+                read = { _state.value.settings },
+                update = { transform -> updateSettings(transform) },
+                paintWallpaper = { top, bottom -> aiTuningFile?.parentFile?.let { WallpaperPainter(java.io.File(it, "wallpapers")).paint(top, bottom) } },
+            ),
             io = io,
             engine = AiEngine(
                 platform = "Linux masaüstü",

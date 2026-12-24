@@ -7,7 +7,10 @@ import com.liquidglass.launcher.ai.ModelSource
 import com.liquidglass.launcher.ai.ModelState
 import com.liquidglass.launcher.ai.TiniEndpoint
 import com.liquidglass.launcher.ai.TiniServerException
+import com.liquidglass.launcher.customize.PhoneCustomizer
 import com.liquidglass.launcher.lock.LockScreenCustomizer
+import com.liquidglass.launcher.model.GlassThemeMode
+import com.liquidglass.launcher.model.GridPreset
 import com.liquidglass.launcher.model.LauncherSettings
 import com.liquidglass.launcher.model.LockClockLayout
 import com.liquidglass.launcher.ui.screens.assistant.AssistantViewModel
@@ -226,6 +229,49 @@ class AssistantTest {
         assertEquals(LockClockLayout.STACKED, settings.lockClockLayout)
         assertEquals("#FF7A1A", settings.lockTint)
         assertTrue(requests[0].contains("\"name\":\"customize_lock_screen\""))
+    }
+
+    @Test fun viewModelCustomizesThePhone() {
+        responses += toolCall("customize_phone", """{"theme":"dark","icon_size":"large","wallpaper_color":"#2a1050","wallpaper_color2":"#ff6a3d","grid":"5x6"}""")
+        var settings = LauncherSettings()
+        var painted: Pair<Int, Int>? = null
+        val vm = AssistantViewModel(
+            scope = scope,
+            model = FakeModel(ModelState.Ready),
+            apps = { emptyList() },
+            openApp = { null },
+            onClose = {},
+            engine = engine(),
+            lockScreen = LockScreenCustomizer(read = { settings }, update = { settings = it(settings) }),
+            phone = PhoneCustomizer(read = { settings }, update = { settings = it(settings) }, setWallpaper = { a, b -> painted = a to b; true }),
+        )
+        vm.start()
+        waitFor { vm.state.value.ready }
+        vm.open("Ana ekranımı koyu yap, simgeler büyük olsun, duvar kağıdı mordan turuncuya geçsin")
+        waitFor { !vm.state.value.busy && vm.state.value.messages.size == 2 }
+        val answer = vm.state.value.messages.last()
+        assertTrue(answer.text, answer.text.startsWith("Telefonunu değiştirdim: tema, simge boyutu, duvar kâğıdı."))
+        assertEquals(listOf("Telefon: tema, simge boyutu, duvar kâğıdı"), answer.changes)
+        assertEquals(GlassThemeMode.DARK_GLASS, settings.themeMode)
+        // The colours the user named win over the shades the model picked.
+        assertEquals(0x7B3FD1 to 0xFF8A1F, painted)
+        // The grid was not asked for, so it was not offered and stays.
+        assertEquals(GridPreset.GRID_4X6, settings.gridPreset)
+        assertTrue(requests[0].contains("\"name\":\"customize_phone\""))
+        assertFalse(requests[0].contains("customize_lock_screen"))
+        assertFalse(requests[0].contains("\"grid\""))
+    }
+
+    @Test fun lockScreenWinsOverPhoneWords() {
+        responses += toolCall("customize_lock_screen", """{"tint_color":"#ff7a1a"}""")
+        var settings = LauncherSettings()
+        val e = engine()
+        val phone = PhoneCustomizer(read = { settings }, update = { settings = it(settings) }, setWallpaper = { _, _ -> true })
+        val lock = LockScreenCustomizer(read = { settings }, update = { settings = it(settings) })
+        e.send("kilit ekranının arka planını turuncu yap", emptyList(), {}, { null }, { true }, lockScreen = lock, phone = phone)
+        assertTrue(requests[0].contains("\"name\":\"customize_lock_screen\""))
+        assertFalse(requests[0].contains("customize_phone"))
+        assertEquals("#FF7A1A", settings.lockTint)
     }
 
     @Test fun failuresAreSaidPlainlyAndForgotten() {

@@ -13,6 +13,8 @@ import com.liquidglass.launcher.ai.AiApp
 import com.liquidglass.launcher.ai.AiEngine
 import com.liquidglass.launcher.ai.TiniServerException
 import com.liquidglass.launcher.ui.screens.assistant.AssistantViewModel
+import com.liquidglass.launcher.customize.PhoneCustomizer
+import com.liquidglass.launcher.customize.WallpaperPainter
 import com.liquidglass.launcher.lock.LockScreenCustomizer
 import com.liquidglass.launcher.data.apps.AppLibraryBuilder
 import com.liquidglass.launcher.data.apps.AppSearchEngine
@@ -120,6 +122,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private val prefs = container.preferences
     private val appRepository = container.appRepository
     private val widgetHost = container.widgetHostManager
+    private val wallpaperPainter = WallpaperPainter(container.application)
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
@@ -182,6 +185,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         ),
         // Settings state is a StateFlow updated atomically, so the engine thread may change it.
         lockScreen = LockScreenCustomizer(read = { _uiState.value.settings }, update = { transform -> updateSettings(transform) }),
+        phone = PhoneCustomizer(
+            read = { _uiState.value.settings },
+            update = { transform -> updateSettings(transform) },
+            setWallpaper = { top, bottom -> wallpaperPainter.paint(top, bottom) },
+        ),
         keepLoaded = { _uiState.value.settings.tiniKeepLoaded },
     )
 

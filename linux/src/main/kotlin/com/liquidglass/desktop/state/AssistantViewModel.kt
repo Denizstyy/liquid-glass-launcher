@@ -72,6 +72,8 @@ class AssistantViewModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** Lock screen options the assistant may change; null where there are none. */
     private val lockScreen: AiLockScreen? = null,
+    /** The launcher's own look and wallpaper; null where the assistant may not change them. */
+    private val desktop: AiLockScreen? = null,
     /** Reads the "fast answers" setting at the start of each question. */
     private val fastMode: () -> Boolean = { true },
     /** How long after start the engine prepares itself in the background, when a key is set. */
@@ -164,6 +166,7 @@ class AssistantViewModel(
                     openApp = openApp,
                     isActive = { activeTurn.get() == replyId },
                     lockScreen = lockScreen,
+                    desktop = desktop,
                 )
             }
             if (activeTurn.get() != replyId) return@launch

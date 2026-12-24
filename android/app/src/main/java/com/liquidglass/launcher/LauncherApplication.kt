@@ -61,7 +61,7 @@ class LauncherApplication : Application() {
 }
 
 /** Manual dependency graph; one instance per process, owned by [LauncherApplication]. */
-class AppContainer(application: Application) {
+class AppContainer(val application: Application) {
 
     private val handler = CoroutineExceptionHandler { _, error ->
         Log.e(TAG, "Uncaught launcher coroutine error", error)

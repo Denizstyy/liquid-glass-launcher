@@ -75,6 +75,8 @@ class AssistantViewModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** Lock screen options the assistant may change; null where there are none. */
     private val lockScreen: AiLockScreen? = null,
+    /** Home screen and wallpaper options the assistant may change; null where there are none. */
+    private val phone: AiLockScreen? = null,
     /** The "keep Tini loaded" setting: when on, the model is loaded soon after start. */
     private val keepLoaded: () -> Boolean = { true },
     /** How long after start the model is loaded, so the launcher itself starts first. */
@@ -159,6 +161,7 @@ class AssistantViewModel(
                     openApp = openApp,
                     isActive = { activeTurn.get() == replyId },
                     lockScreen = lockScreen,
+                    phone = phone,
                     onStatus = { note -> if (activeTurn.get() == replyId) _state.update { it.copy(status = note) } },
                 )
             }

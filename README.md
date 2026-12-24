@@ -1,6 +1,6 @@
 # Liquid Glass Launcher
 
-Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. 1.3.0 ile bir yapay zeka asistanı ve daha zengin animasyonlar geldi. 1.4.0'dan itibaren ana ekran sade başlar: yalnızca beş sistem uygulaması; diğerlerini istediğiniz zaman eklersiniz. 1.5.0 ile kilit ekranı özelleştirilebilir oldu; görünümünü ayarlardan ya da asistana tarif ederek değiştirirsiniz. 1.5.1 asistanı sağlamlaştırır: bazı hesaplarda yanıt vermeme sorunu giderildi ve hatalar artık sebebiyle gösteriliyor. 1.6.0 ile uygulama kendini güncelliyor; asistan Android'de ana ekranda bir dokunuş uzağınızda. 1.7.0 ile Android'de Claude'un yerini Tini aldı: tamamen telefonda çalışır, API anahtarı ve ücret istemez. 1.7.1 Tini'yi hızlandırır: model bir kez yüklenir ve bellekte kalır, ilk cevap birkaç kat çabuk gelir; Linux'taki Claude asistanı da hızlı modla daha çabuk yazar.
+Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. 1.3.0 ile bir yapay zeka asistanı ve daha zengin animasyonlar geldi. 1.4.0'dan itibaren ana ekran sade başlar: yalnızca beş sistem uygulaması; diğerlerini istediğiniz zaman eklersiniz. 1.5.0 ile kilit ekranı özelleştirilebilir oldu; görünümünü ayarlardan ya da asistana tarif ederek değiştirirsiniz. 1.5.1 asistanı sağlamlaştırır: bazı hesaplarda yanıt vermeme sorunu giderildi ve hatalar artık sebebiyle gösteriliyor. 1.6.0 ile uygulama kendini güncelliyor; asistan Android'de ana ekranda bir dokunuş uzağınızda. 1.7.0 ile Android'de Claude'un yerini Tini aldı: tamamen telefonda çalışır, API anahtarı ve ücret istemez. 1.7.1 Tini'yi hızlandırır: model bir kez yüklenir ve bellekte kalır, ilk cevap birkaç kat çabuk gelir; Linux'taki Claude asistanı da hızlı modla daha çabuk yazar. 1.8.0 ile Tini telefonu, Linux asistanı da masaüstünü özelleştirebilir: tema, cam, simgeler, animasyonlar ve duvar kâğıdı.
 
 ## İndir
 
@@ -9,8 +9,8 @@ Hazır dosyalar [`downloads/`](downloads) klasöründe (SHA-256 özetleri `downl
 | Platform | Dosya |
 | --- | --- |
 | Android 8.0+ (Tini AI) | [LiquidGlassLauncher.apk](downloads/LiquidGlassLauncher.apk) |
-| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.7.1_amd64.deb](downloads/liquid-glass-launcher_1.7.1_amd64.deb) |
-| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.7.1-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.7.1-linux-x64.tar.gz) |
+| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.8.0_amd64.deb](downloads/liquid-glass-launcher_1.8.0_amd64.deb) |
+| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.8.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.8.0-linux-x64.tar.gz) |
 
 ## Sade ana ekran
 
@@ -44,6 +44,7 @@ Tini, [tini-ai](https://github.com/Denizstyy/tini-ai) projesindeki masaüstü ar
 - Ana ekranda sayfa noktalarının yanındaki **Tini AI** düğmesine dokunun. Aramada ✦ düğmesi ve **Tini AI'a sor** kartı da onu açar.
 - İlk açılışta modeli indirir (1,3 GB, Wi-Fi önerilir; indirme arka planda sürer ve SHA-256 özetiyle doğrulanır). Sonra internetsiz çalışır.
 - "Kamerayı aç" deyince uygulama açar, "kilit ekranımı gün batımı renklerine boya" deyince kilit ekranını düzenler, sohbet eder.
+- **Telefonu özelleştirir** (1.8.0): "Ana ekranımı koyu cam yap", "simgeleri büyüt, animasyonları azalt", "duvar kağıdımı mordan turuncuya geçir" gibi isteklerle cam temasını, bulanıklığı, camın yoğunluğunu, simge boyutunu, uygulama adlarını, ızgarayı, animasyonları, bildirim sayılarını ve telefonun duvar kâğıdını (düz renk ya da iki renkli geçiş; ana ekran ve kilit ekranı) değiştirir. Söylediğiniz renk adlarını ve açık seçimleri uygulama kendisi de okur, böylece küçük model bir şeyi atlasa da istediğiniz uygulanır. Beğenmezseniz "ana ekranı sıfırla" deyin; uygulamalarınızın yeri değişmez.
 - 64 bit ARM işlemci ister; 6 GB ve üstü bellek önerilir.
 - **Model bir kez yüklenir:** başlatıcı açıldıktan 10 saniye sonra arka planda yüklenir ve talimatlarını önceden okur; sonra başlatıcı açık kaldıkça bellekte kalır. Bir uygulama açıp dönmek onu boşaltmaz. Yalnızca Android'in belleği gerçekten tükenmek üzereyken bırakılır, sonraki soruda yeniden yüklenir.
 - Bunu Ayarlar › Tini AI › **Modeli bellekte tut** ile kapatabilirsiniz (yaklaşık 1,5 GB bellek kullanır); kapalıyken model ilk soruda yüklenir ve beş dakika kullanılmayınca boşaltılır.
@@ -66,6 +67,8 @@ Asistan yanıt vermiyorsa ekrandaki hata mesajına bakın; 1.5.1'den itibaren se
 - **"Claude'a bağlanılamadı":** internet bağlantısını kontrol edin.
 
 Hesabınız bir özelliği ya da modeli desteklemiyorsa asistan bunu kendisi fark eder ve isteği uygun biçimde yeniden gönderir.
+
+Masaüstünü özelleştirme (1.8.0): "masaüstünü açık tema yap", "duvar kâğıdını gece mavisinden mora geçir", "simgeleri küçült, 8 sütun olsun" deyin. Claude temayı, camı, bulanıklığı, simge boyutunu, ızgarayı, animasyonları, araç kartlarını ve duvar kâğıdını hemen değiştirir. Ürettiği duvar kâğıdı `~/.config/liquid-glass-launcher/wallpapers/` klasörüne kaydedilir; Ayarlar'daki **Sistemi kullan** ile eskisine dönersiniz.
 
 Hız:
 
@@ -103,11 +106,11 @@ Kurulumdan sonra ana ekran tuşuna basıp **Liquid Glass**'ı varsayılan başla
 
 ```sh
 # Ubuntu / Debian
-sudo apt install ./liquid-glass-launcher_1.7.1_amd64.deb
+sudo apt install ./liquid-glass-launcher_1.8.0_amd64.deb
 
 # Diğer dağıtımlar (yalnızca kendi kullanıcınız için, sudo gerekmez)
-tar xzf liquid-glass-launcher-1.7.1-linux-x64.tar.gz
-sh liquid-glass-launcher-1.7.1/install.sh
+tar xzf liquid-glass-launcher-1.8.0-linux-x64.tar.gz
+sh liquid-glass-launcher-1.8.0/install.sh
 ```
 
 ### Masaüstü oturumu

@@ -90,7 +90,8 @@ import kotlinx.coroutines.delay
 private val Suggestions = listOf(
     "Kamerayı aç",
     "Moralim biraz bozuk",
-    "Bu akşam için 3 maddelik bir plan yap",
+    "Duvar kağıdımı mordan turuncuya geçir",
+    "Ana ekranımı koyu cam yap, simgeler büyük olsun",
     "Kilit ekranımı gün batımı renklerine boya",
     "Telefonda ekran görüntüsü nasıl alınır?",
 )

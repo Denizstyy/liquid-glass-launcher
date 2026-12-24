@@ -89,6 +89,24 @@ data class LauncherSettings(
         )
     }
 
+    /** Every home screen look option back at its default; layout, apps and permissions are kept. */
+    fun withDefaultHomeLook(): LauncherSettings {
+        val d = LauncherSettings()
+        return copy(
+            blurIntensity = d.blurIntensity,
+            refractionStrength = d.refractionStrength,
+            glassAlpha = d.glassAlpha,
+            rimIntensity = d.rimIntensity,
+            iconScale = d.iconScale,
+            showLabels = d.showLabels,
+            themeMode = d.themeMode,
+            backdropSource = d.backdropSource,
+            enableNoise = d.enableNoise,
+            notificationBadges = d.notificationBadges,
+            motionLevel = d.motionLevel,
+        )
+    }
+
     companion object {
         const val MIN_ICON_SCALE = 0.8f
         const val MAX_ICON_SCALE = 1.15f

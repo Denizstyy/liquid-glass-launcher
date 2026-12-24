@@ -122,7 +122,8 @@ class AiEngine(
      * Runs one user turn. [onText] receives the full assistant text of this turn so far, each time
      * it grows. [onStatus] gets a short note ("Tini uyanıyor…") while the model is being loaded.
      * [openApp] launches an app by id and returns its display name, or null when the launch failed.
-     * [lockScreen], when given, lets Tini change the lock screen look. [isActive] is polled while
+     * [lockScreen], when given, lets Tini change the lock screen look; [phone] the home screen look
+     * and the wallpaper. [isActive] is polled while
      * streaming; returning false stops the turn and leaves the conversation as it was before it.
      */
     @Synchronized
@@ -134,6 +135,7 @@ class AiEngine(
         isActive: () -> Boolean,
         lockScreen: AiLockScreen? = null,
         onStatus: (String?) -> Unit = {},
+        phone: AiLockScreen? = null,
     ): AiReply {
         val text = userText.trim().take(MAX_USER_CHARS)
         if (text.isEmpty()) return AiReply.Cancelled
@@ -154,13 +156,17 @@ class AiEngine(
                 rollback(checkpoint)
                 return AiReply.Cancelled
             }
-            val lock = lockScreen?.takeIf { aboutLockScreen(text) }
+            val target = when {
+                lockScreen != null && aboutLockScreen(text) -> Target.LOCK to lockScreen
+                phone != null && aboutPhone(text) -> Target.PHONE to phone
+                else -> null
+            }
             // Different tools change the start of the prompt: the server's cache no longer fits it.
-            if (lock != null) {
+            if (target != null) {
                 warmedFor = null
                 promptCacheStale = true
             }
-            val offered = lock?.let { offeredOptions(text, it.options) }.orEmpty()
+            val offered = target?.let { (kind, c) -> if (kind == Target.LOCK) offeredOptions(text, c.options) else offeredPhoneOptions(text, c.options) }.orEmpty()
             val body = buildJsonObject {
                 put("model", "tini")
                 put("stream", true)
@@ -168,7 +174,7 @@ class AiEngine(
                 put("top_p", 0.9)
                 put("repeat_penalty", 1.1)
                 put("max_tokens", MAX_TOKENS)
-                put("tools", toolsFor(offered))
+                put("tools", toolsFor(offered, target?.first ?: Target.LOCK))
                 put("messages", JsonArray(listOf(message("system", SYSTEM_PROMPT)) + history))
             }
             val round = stream(ep, body, isActive, onText)
@@ -182,9 +188,14 @@ class AiEngine(
                 val input = readInput(call.arguments)
                 when {
                     call.name == OPEN_APP -> open(input, text, apps, openApp, opened)
-                    call.name == CUSTOMIZE_LOCK && lock != null -> customize(input, text, lock, offered.keys, changes)
+                    target != null && call.name == target.first.tool -> customize(input, text, target.first, target.second, offered.keys, changes)
                     else -> null
                 }
+            }.let { done ->
+                // The model only chatted, but the user plainly said what to change.
+                val missed = target != null && target.first == Target.PHONE && round.calls.none { it.name == CUSTOMIZE_PHONE } &&
+                    spokenPhoneChoices(text).keys.any { it in offered }
+                if (missed) done + customize(emptyMap(), text, Target.PHONE, target!!.second, offered.keys, changes) else done
             }
             val shown = if (results.isEmpty()) round.text else results.joinToString("\n")
             if (shown.isBlank()) {
@@ -299,7 +310,7 @@ class AiEngine(
      */
     private fun direct(text: String, apps: List<AiApp>, openApp: (String) -> String?, opened: MutableList<String>): String? {
         val t = fold(text)
-        if (aboutLockScreen(text)) return null
+        if (aboutLockScreen(text) || aboutPhone(text)) return null
         if (IMPOSSIBLE.containsMatchIn("$t ")) return CANNOT_DO
         if (CURRENT.containsMatchIn("$t ")) return NOT_ONLINE
         val now = ZonedDateTime.now()
@@ -342,6 +353,7 @@ class AiEngine(
     private fun customize(
         input: Map<String, Any?>?,
         userText: String,
+        kind: Target,
         lock: AiLockScreen,
         offered: Set<String>,
         changes: MutableList<String>,
@@ -349,6 +361,8 @@ class AiEngine(
         val wanted = input.orEmpty().filterKeys { it in offered }.mapValues { (k, v) ->
             if (k == "clock_color" && v is String && !DARK_WORDS.containsMatchIn(fold(userText))) readable(v) else v
         }
+            .let { if (kind == Target.PHONE) spokenPhoneChoices(userText).filterKeys { it in offered && it !in input.orEmpty() } + withNamedWallpaperColors(it, userText) else it }
+        val where = if (kind == Target.LOCK) "Kilit ekranın" else "Telefonun"
         val outcome = if (wanted.isEmpty()) {
             AiToolOutcome(false, "")
         } else {
@@ -362,16 +376,24 @@ class AiEngine(
         return when {
             outcome.ok && summary != null -> {
                 changes += summary
-                "Kilit ekranını değiştirdim. Beğenmezsen \"kilit ekranını sıfırla\" de."
+                if (kind == Target.LOCK) {
+                    "Kilit ekranını değiştirdim. Beğenmezsen \"kilit ekranını sıfırla\" de."
+                } else {
+                    "Telefonunu değiştirdim: " + summary.removePrefix("Telefon: ") + ". Beğenmezsen \"ana ekranı sıfırla\" de."
+                }
             }
-            outcome.ok -> "Kilit ekranın zaten böyle görünüyor."
-            else -> "Kilit ekranını değiştiremedim. Ne istediğini biraz daha açık yazar mısın?"
+            outcome.ok -> "$where zaten böyle görünüyor."
+            else -> "Bunu değiştiremedim. Ne istediğini biraz daha açık yazar mısın?"
         }
     }
+
+    /** What a customize tool changes, and the tool's name. */
+    internal enum class Target(val tool: String) { LOCK(CUSTOMIZE_LOCK), PHONE(CUSTOMIZE_PHONE) }
 
     companion object {
         const val OPEN_APP = "open_app"
         const val CUSTOMIZE_LOCK = "customize_lock_screen"
+        const val CUSTOMIZE_PHONE = "customize_phone"
         const val STATUS_WAKING = "Tini uyanıyor…"
         private const val MAX_TOKENS = 350
         private const val MAX_CALLS = 3
@@ -390,7 +412,7 @@ class AiEngine(
             Kurallar:
             - Doğru ve doğal Türkçe konuş, 'sen' de. En fazla iki üç kısa cümle yaz.
             - Önce kullanıcının son mesajını anla, yalnızca ona cevap ver.
-            - "... aç" derse open_app aracını kullan. Bunun dışında araç kullanma.
+            - "... aç" derse open_app aracını kullan. Telefonun ya da kilit ekranının görünümünü değiştirmek isterse customize aracını kullan. Bunun dışında araç kullanma.
             - Bilgi sorusuna doğrudan cevap ver. Emin değilsen emin olmadığını söyle, uydurma.
             - Üzgün ya da dertliyse önce onu anladığını söyle, sonra ne olduğunu sor.
             Örnekler:
@@ -412,7 +434,7 @@ class AiEngine(
                 "mesaj (at|gonder)|sms (at|gonder)|telefon et|(wifi|wi fi|bluetooth|mobil veri)\\w*( i| yi| u)? (ac|kapat)|parlaklig\\w* (ac|kis|artir|azalt))",
         )
         internal const val CANNOT_DO =
-            "Bunu ben yapamıyorum: uygulama açabilir, kilit ekranının görünümünü değiştirebilir ve seninle sohbet edebilirim. " +
+            "Bunu ben yapamıyorum: uygulama açabilir, ana ekranı, duvar kâğıdını ve kilit ekranını özelleştirebilir, seninle sohbet edebilirim. " +
                 "İstersen ilgili uygulamayı açayım, örneğin \"Saat'i aç\" ya da \"Ayarlar'ı aç\" de."
         private val ASKS_TIME = Regex("(simdi |su an )?saat kac( oldu)?|saati soyle( misin)?")
         private val ASKS_DATE = Regex("bugun (gunlerden ne|ayin kaci|tarih ne|hangi gun)|(bugunun )?tarih(i)? ne|gunlerden ne|ayin kaci")
@@ -468,6 +490,92 @@ class AiEngine(
 
         internal fun aboutLockScreen(text: String): Boolean = fold(text).let { "kilit" in it || "lock screen" in it }
 
+        private val PHONE_WORDS = Regex(
+            "ana ?ekran|home screen|duvar kag|arka ?plan|wallpaper|\\btema(yi|mi|sini|y[ia] )?\\b|\\bcam(i|in|imsi|lari)?\\b|bulanik|seffaf|" +
+                "\\b(simge|ikon)|\\bizgara|animasyon|aurora|rozet|bildirim sayi|" +
+                "telefon(u|umu)? (ozellestir|degistir|boya|guzellestir|duzenle|renklendir)|(koyu|acik|karanlik) (mod|tema|gorunum)",
+        )
+
+        /** The home screen look or the wallpaper; the lock screen has its own tool. */
+        internal fun aboutPhone(text: String): Boolean = PHONE_WORDS.containsMatchIn(fold(text))
+
+        /** As [OPTION_WORDS], for customize_phone: rarely touched options only when named. */
+        private val PHONE_OPTION_WORDS = mapOf(
+            "reset" to Regex("sifirla|varsayilan|eski hal|geri al|reset"),
+            "theme" to Regex("\\b(tema|koyu|acik|karanlik|aydinlik|dark|light|otomatik)"),
+            "background" to Regex("aurora|arka ?plan|hareketli|canli|duvar kag|wallpaper"),
+            "blur" to Regex("bulanik|net|buzlu|blur|cam"),
+            "glass_opacity" to Regex("seffaf|saydam|opak|yogun|cam"),
+            "grid" to Regex("izgara|sutun|satir|duzen|kac uygulama|grid"),
+            "motion" to Regex("animasyon|hareket|hizli|yavas|sade|motion"),
+            "badges" to Regex("bildirim|rozet|sayi|badge"),
+            "grain" to Regex("doku|kumlu|grain|puruz"),
+            "show_labels" to Regex("ad(i|lari|lar)|isim|yazi|etiket|label"),
+            "icon_size" to Regex("simge|ikon|buyu|kucu|boyut"),
+            "refraction" to Regex("kirilma|cam|lens|refraction"),
+            "shine" to Regex("parla|isilti|kenar|shine"),
+            "wallpaper_color" to Regex("duvar|arka ?plan|wallpaper|renk|boya|rengi|tonu"),
+            "wallpaper_color2" to Regex("duvar|arka ?plan|wallpaper|renk|boya|rengi|tonu|gecis|gradyan|gradient"),
+        )
+
+        /** Colour words a person uses, as wallpaper colours that look good behind glass. */
+        private val COLOR_WORDS = linkedMapOf(
+            "kirmizi" to "#E5243B", "bordo" to "#7A1730", "turuncu" to "#FF8A1F", "sari" to "#FFC93C", "yesil" to "#2FB36A",
+            "turkuaz" to "#2EC4C9", "mavi" to "#1E7BFF", "lacivert" to "#1B2A6B", "mor" to "#7B3FD1", "lila" to "#B89AE6",
+            "pembe" to "#FF5FA2", "siyah" to "#0A0A0F", "beyaz" to "#F4F4F7", "gri" to "#8A8F98", "kahverengi" to "#7A4E2D",
+            "altin" to "#D4A93C", "gumus" to "#C0C6CF",
+        )
+        private val COLOR_RE = Regex("\\b(" + COLOR_WORDS.keys.joinToString("|") + ")(dan|den|tan|ten|a|e|ya|ye|i|u|yi|yu|li|lu|ya)?\\b")
+
+        /** The colour words in [text], in the order they were said. */
+        internal fun namedColors(text: String): List<String> =
+            COLOR_RE.findAll(fold(text)).map { COLOR_WORDS.getValue(it.groupValues[1]) }.distinct().toList()
+
+        /**
+         * A small model often sends one colour where two were asked for ("mordan turuncuya"): when the
+         * user named two colours for the wallpaper, those two are used, in the order they were said.
+         */
+        internal fun withNamedWallpaperColors(input: Map<String, Any?>, userText: String): Map<String, Any?> {
+            if (!input.containsKey("wallpaper_color") && !input.containsKey("wallpaper_color2")) return input
+            val named = namedColors(userText)
+            return when {
+                named.size >= 2 -> input + mapOf("wallpaper_color" to named[0], "wallpaper_color2" to named[1])
+                named.size == 1 && input["wallpaper_color"] !is String -> input + ("wallpaper_color" to named[0])
+                else -> input
+            }
+        }
+
+        /**
+         * Choices said in plain words, which a small model sometimes leaves out of its tool call.
+         * Only the clear cases; anything subtler is left to the model.
+         */
+        internal fun spokenPhoneChoices(text: String): Map<String, Any?> {
+            val t = " " + fold(text) + " "
+            val out = LinkedHashMap<String, Any?>()
+            if (Regex("\\b(simge|ikon)").containsMatchIn(t)) {
+                when {
+                    Regex("\\bbuyu|\\bbuyuk").containsMatchIn(t) -> out["icon_size"] = "large"
+                    Regex("\\bkucu|\\bkucuk").containsMatchIn(t) -> out["icon_size"] = "small"
+                }
+            }
+            if ("animasyon" in t) {
+                when {
+                    Regex("\\b(azalt|az |kapat|kis|sadele|sade )").containsMatchIn(t) -> out["motion"] = "reduced"
+                    Regex("\\b(artir|cogalt|bol |fazla)").containsMatchIn(t) -> out["motion"] = "rich"
+                }
+            }
+            when {
+                Regex("\\b(koyu|karanlik) (cam|tema|mod|yap|olsun|gorunum)").containsMatchIn(t) -> out["theme"] = "dark"
+                Regex("\\b(acik|aydinlik) (cam|tema|mod|gorunum)").containsMatchIn(t) -> out["theme"] = "light"
+            }
+            return out
+        }
+
+        internal fun offeredPhoneOptions(text: String, options: Map<String, Map<String, Any>>): Map<String, Map<String, Any>> {
+            val t = fold(text) + " "
+            return options.filterKeys { k -> PHONE_OPTION_WORDS[k]?.containsMatchIn(t) ?: true }
+        }
+
         private val DARK_WORDS = Regex("siyah|koyu|lacivert|karanlik|black|dark")
 
         /** Options that change more than the look are offered only when the user's words are about them. */
@@ -507,10 +615,21 @@ class AiEngine(
             put("content", content)
         }
 
-        internal fun toolsFor(lockOptions: Map<String, Map<String, Any>>): JsonArray = buildJsonArray {
+        internal fun toolsFor(options: Map<String, Map<String, Any>>, target: Target = Target.LOCK): JsonArray = buildJsonArray {
             add(OPEN_APP_TOOL)
-            if (lockOptions.isNotEmpty()) add(buildLockTool(lockOptions))
+            if (options.isNotEmpty()) add(if (target == Target.LOCK) buildLockTool(options) else buildPhoneTool(options))
         }
+
+        /** customize_phone with the platform's options; none of them is required. */
+        internal fun buildPhoneTool(options: Map<String, Map<String, Any>>): JsonObject = tool(
+            CUSTOMIZE_PHONE,
+            "Telefonun ana ekranının görünümünü (cam teması, simgeler, animasyonlar) ve duvar kâğıdını değiştirir, kaydeder. " +
+                "Yalnızca değiştirmek istediğin alanları gönder; gönderilmeyenler olduğu gibi kalır.",
+            buildJsonObject {
+                put("type", "object")
+                put("properties", JsonObject(options.mapValues { (_, schema) -> toJson(schema) }))
+            },
+        )
 
         private val OPEN_APP_TOOL: JsonObject = tool(
             OPEN_APP,
