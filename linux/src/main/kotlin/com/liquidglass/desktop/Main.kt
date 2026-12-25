@@ -34,6 +34,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.liquidglass.desktop.ai.DesktopTiniParts
 import com.liquidglass.desktop.data.JsonFileStore
 import com.liquidglass.desktop.data.configDir
 import com.liquidglass.desktop.desktop.IconResolver
@@ -73,7 +74,7 @@ import com.liquidglass.desktop.x11.X11Events
 /** Set LIQUID_GLASS_DEBUG=1 to log focus and window events to stderr. */
 val DEBUG = System.getenv("LIQUID_GLASS_DEBUG") != null
 
-const val APP_VERSION = "1.8.0"
+const val APP_VERSION = "1.9.0"
 
 fun main(args: Array<String>) {
     if ("--version" in args) {
@@ -87,7 +88,7 @@ fun main(args: Array<String>) {
               (seçeneksiz)  Başlatıcıyı açar; zaten çalışıyorsa öne getirir
               --toggle      Açıksa gizler, kapalıysa açar (klavye kısayolu için)
               --search      Açar ve aramaya odaklanır
-              --assistant   Açar ve yapay zeka asistanını gösterir
+              --assistant   Açar ve Tini AI'ı gösterir
               --hide        Gizler
               --hidden      Arka planda gizli başlar (oturum açılışı için)
               --shell       Masaüstü kabuğu olarak çalışır: panel, görev çubuğu, masaüstü
@@ -136,11 +137,13 @@ private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: 
         }
         System.err.println("Uyarı: tek kopya soketi açılamadı; --toggle komutları çalışmayacak.")
     }
+    var running: LauncherViewModel? = null
     application {
         val scope = rememberCoroutineScope()
         val vm = remember {
-            LauncherViewModel(scope = scope, store = JsonFileStore(configDir()), startVisible = !startHidden, aiKeyStore = com.liquidglass.desktop.ai.AiKeyStore(configDir()), aiTuningFile = java.io.File(configDir(), "ai-tuning.txt")).also {
+            LauncherViewModel(scope = scope, store = JsonFileStore(configDir()), startVisible = !startHidden, tini = DesktopTiniParts(scope, DesktopTiniParts.dataDir()), wallpaperDir = File(configDir(), "wallpapers")).also {
                 it.start()
+                running = it
                 if (focusSearch) it.show(focusSearch = true)
                 if (openAssistant) it.askAssistant(null)
             }
@@ -167,6 +170,7 @@ private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: 
             ShellApp(vm, shellVm, x11, resolver)
         }
     }
+    running?.saveNow()
     exitProcess(0)
 }
 
@@ -324,6 +328,7 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
             ViewModelSettingsActions(vm, updater) {
                 if (shellMode) {
                     // The session script starts the shell again after a non-zero exit.
+                    vm.saveNow()
                     exitProcess(RESTART_EXIT_CODE)
                 }
                 if (relaunchSelf()) exitApplication() else message = "Yeniden başlatılamadı; başlatıcıyı kapatıp yeniden açın."
@@ -348,7 +353,8 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
                             actions = settingsActions,
                             toggleCommand = toggleCommand,
                             shellMode = shellMode,
-                            aiKeySource = assistantState?.keySource,
+                            assistant = assistantState,
+                            hasOldKey = remember(state.settingsOpen) { oldAssistantKey().isFile },
                             update = update,
                             appVersion = APP_VERSION,
                         )
@@ -471,14 +477,16 @@ private class ViewModelSettingsActions(
     override fun setAutostart(enabled: Boolean) = vm.setAutostart(enabled)
     override fun rescan() = vm.reloadApps()
     override fun quit() = vm.requestQuit()
-    override fun openAssistantKey() {
+    override fun openAssistant() {
         vm.openSettings(false)
         vm.askAssistant(null)
-        vm.assistant?.showKeyForm(true)
     }
 
-    override fun customizeLockWithAssistant() {
-        vm.openSettings(false)
-        vm.askAssistant(null)
-    }
+    override fun downloadModel() { vm.assistant?.downloadModel() }
+    override fun cancelModelDownload() { vm.assistant?.cancelDownload() }
+    override fun deleteModel() = vm.deleteAssistantModel()
+    override fun deleteOldKey() { oldAssistantKey().delete() }
 }
+
+/** Written by versions whose assistant needed a paid API key; Tini does not. */
+private fun oldAssistantKey() = File(configDir(), "anthropic-api-key")

@@ -1,6 +1,9 @@
 package com.liquidglass.launcher
 
-import com.liquidglass.launcher.ai.AiEngine
+import com.liquidglass.launcher.ai.PhoneTini
+import com.liquidglass.tini.AiEngine
+import com.liquidglass.tini.TiniDevice
+import com.liquidglass.tini.Words
 import com.liquidglass.launcher.customize.PhoneCustomizer
 import com.liquidglass.launcher.model.BackdropSource
 import com.liquidglass.launcher.model.GlassThemeMode
@@ -98,47 +101,56 @@ class PhoneCustomizerTest {
         listOf(
             "Ana ekranımı koyu yap", "duvar kağıdımı mor yap", "temayı değiştir", "simgeleri büyüt",
             "animasyonları azalt", "camı daha şeffaf yap", "telefonumu özelleştir",
-        ).forEach { assertTrue(it, AiEngine.aboutPhone(it)) }
-        listOf("Kamerayı aç", "sistematik düşün", "ekonomi nasıl", "merhaba", "camii nerede").forEach { assertFalse(it, AiEngine.aboutPhone(it)) }
+        ).forEach { assertTrue(it, PhoneTini.aboutLook(Words.fold(it))) }
+        listOf("Kamerayı aç", "sistematik düşün", "ekonomi nasıl", "merhaba", "camii nerede").forEach { assertFalse(it, PhoneTini.aboutLook(Words.fold(it))) }
     }
 
     @Test fun rarelyChangedOptionsOnlyWhenNamed() {
         val all = PhoneCustomizer(read = { LauncherSettings() }, update = {}, setWallpaper = { _, _ -> true }).options
-        val dark = AiEngine.offeredPhoneOptions("ana ekranı koyu yap", all).keys
+        val dark = PhoneTini.offered(TiniDevice.Look.LOOK, "ana ekranı koyu yap", all).keys
         assertTrue("theme" in dark)
         assertFalse("grid" in dark)
         assertFalse("reset" in dark)
-        assertTrue("grid" in AiEngine.offeredPhoneOptions("ana ekranda 5 sütun olsun", all))
-        assertTrue("wallpaper_color" in AiEngine.offeredPhoneOptions("duvar kağıdını mor yap", all))
+        assertTrue("grid" in PhoneTini.offered(TiniDevice.Look.LOOK, "ana ekranda 5 sütun olsun", all))
+        assertTrue("wallpaper_color" in PhoneTini.offered(TiniDevice.Look.LOOK, "duvar kağıdını mor yap", all))
     }
 
-    @Test fun namedWallpaperColoursWin() {
-        val fixed = AiEngine.withNamedWallpaperColors(mapOf("wallpaper_color" to "#FF8C00"), "Duvar kağıdımı mordan turuncuya geçir")
-        assertEquals("#7B3FD1", fixed["wallpaper_color"])
-        assertEquals("#FF8A1F", fixed["wallpaper_color2"])
-        // One colour said: the model's exact shade is kept.
-        assertEquals(mapOf<String, Any?>("wallpaper_color" to "#112233"), AiEngine.withNamedWallpaperColors(mapOf("wallpaper_color" to "#112233"), "duvar kağıdını mavi yap"))
+    @Test fun namedWallpaperColoursAreRead() {
+        fun said(t: String) = PhoneTini.choices(TiniDevice.Look.LOOK, t)
+        assertEquals(mapOf<String, Any?>("wallpaper_color" to "#7B3FD1", "wallpaper_color2" to "#FF8A1F"), said("Duvar kağıdımı mordan turuncuya geçir"))
+        assertEquals(mapOf<String, Any?>("wallpaper_color" to "#1E7BFF"), said("duvar kağıdımı değiştir, mavi olsun"))
         // No wallpaper asked: nothing is added.
-        assertEquals(mapOf<String, Any?>("theme" to "dark"), AiEngine.withNamedWallpaperColors(mapOf("theme" to "dark"), "kırmızıdan maviye"))
-        assertEquals(emptyList<String>(), AiEngine.namedColors("moralim bozuk, maviş"))
+        assertEquals(emptyMap<String, Any?>(), said("kırmızıdan maviye"))
+        assertEquals(emptyList<String>(), Words.colors("moralim bozuk, maviş"))
     }
 
     @Test fun themeIsOfferedOnlyWhenAsked() {
         val all = PhoneCustomizer(read = { LauncherSettings() }, update = {}, setWallpaper = { _, _ -> true }).options
-        assertFalse("theme" in AiEngine.offeredPhoneOptions("Duvar kağıdımı mordan turuncuya geçen bir renk yap", all))
-        assertTrue("theme" in AiEngine.offeredPhoneOptions("Ana ekranımı koyu cam yap", all))
+        assertFalse("theme" in PhoneTini.offered(TiniDevice.Look.LOOK, "Duvar kağıdımı mordan turuncuya geçen bir renk yap", all))
+        assertTrue("theme" in PhoneTini.offered(TiniDevice.Look.LOOK, "Ana ekranımı koyu cam yap", all))
     }
 
     @Test fun plainWordsAreReadToo() {
-        assertEquals(mapOf<String, Any?>("icon_size" to "large", "motion" to "reduced"), AiEngine.spokenPhoneChoices("Simgeleri büyüt, animasyonları azalt"))
-        assertEquals(mapOf<String, Any?>("theme" to "dark"), AiEngine.spokenPhoneChoices("Ana ekranımı koyu cam yap"))
-        assertEquals(mapOf<String, Any?>("icon_size" to "small", "theme" to "light"), AiEngine.spokenPhoneChoices("ikonlar küçük olsun, açık tema"))
-        assertTrue(AiEngine.spokenPhoneChoices("duvar kağıdını mor yap").isEmpty())
+        assertEquals(mapOf<String, Any?>("icon_size" to "large", "motion" to "reduced"), PhoneTini.choices(TiniDevice.Look.LOOK, "Simgeleri büyüt, animasyonları azalt"))
+        assertEquals(mapOf<String, Any?>("theme" to "dark"), PhoneTini.choices(TiniDevice.Look.LOOK, "Ana ekranımı koyu cam yap"))
+        assertEquals(mapOf<String, Any?>("icon_size" to "small", "theme" to "light"), PhoneTini.choices(TiniDevice.Look.LOOK, "ikonlar küçük olsun, açık tema"))
+        assertEquals(mapOf<String, Any?>("grid" to "5x6"), PhoneTini.choices(TiniDevice.Look.LOOK, "ızgarayı 5x6 yap"))
+        // "büyüt" belongs to the words, not to the icons.
+        assertEquals("small", PhoneTini.choices(TiniDevice.Look.LOOK, "simgeleri küçült, yazıları büyüt")["icon_size"])
+        assertTrue(PhoneTini.saidPlainly(TiniDevice.Look.LOOK, "Simgeleri büyüt, animasyonları azalt"))
+        // Something not understood: the model reads the whole sentence.
+        assertFalse(PhoneTini.saidPlainly(TiniDevice.Look.LOOK, "simgeleri küçült, yazıları büyüt"))
+        assertFalse(PhoneTini.saidPlainly(TiniDevice.Look.LOOK, "duvar kağıdımı en sevdiğim filmin mavisi yap"))
+        assertEquals(mapOf<String, Any?>("wallpaper_color" to "#3FB8E0", "wallpaper_color2" to "#0B3C6F"), PhoneTini.choices(TiniDevice.Look.LOOK, "duvar kağıdımı deniz gibi yap"))
+        val sunset = PhoneTini.choices(TiniDevice.Look.LOCK, "Kilit ekranımı gün batımı renklerine boya")
+        assertEquals("#FF7A3D", sunset["tint_color"])
+        assertEquals(setOf("tint_color", "clock_color"), sunset.keys)
+        assertTrue(PhoneTini.saidPlainly(TiniDevice.Look.LOCK, "Kilit ekranımı gün batımı renklerine boya"))
     }
 
     @Test fun toolIsWellFormed() {
         val all = PhoneCustomizer(read = { LauncherSettings() }, update = {}, setWallpaper = { _, _ -> true }).options
-        val tools = AiEngine.toolsFor(all, AiEngine.Target.PHONE).toString()
+        val tools = AiEngine(PhoneTini, { error("unused") }).toolsFor(all, TiniDevice.Look.LOOK).toString()
         assertTrue(tools.contains("\"name\":\"customize_phone\""))
         assertFalse(tools.contains("customize_lock_screen"))
         assertTrue(tools.contains("\"enum\":[\"auto\",\"dark\",\"light\"]"))

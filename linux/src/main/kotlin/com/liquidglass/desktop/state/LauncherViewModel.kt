@@ -1,9 +1,8 @@
 package com.liquidglass.desktop.state
 
 import androidx.compose.runtime.Immutable
-import com.liquidglass.desktop.ai.AiApp
-import com.liquidglass.desktop.ai.AiEngine
-import com.liquidglass.desktop.ai.AiKeyStore
+import com.liquidglass.desktop.ai.DesktopTini
+import com.liquidglass.desktop.ai.DesktopTiniParts
 import com.liquidglass.desktop.data.JsonFileStore
 import com.liquidglass.desktop.data.UsageData
 import com.liquidglass.desktop.desktop.AppLauncher
@@ -24,6 +23,11 @@ import com.liquidglass.desktop.system.WallpaperImages
 import com.liquidglass.desktop.system.WallpaperLocator
 import com.liquidglass.desktop.system.WallpaperProcessor
 import com.liquidglass.desktop.system.selfCommand
+import com.liquidglass.tini.AiApp
+import com.liquidglass.tini.AiEngine
+import com.liquidglass.tini.AssistantViewModel
+import com.liquidglass.tini.ModelState
+import com.liquidglass.tini.TiniServerException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -94,9 +98,10 @@ class LauncherViewModel(
     private val autostart: Autostart = Autostart(),
     private val io: CoroutineDispatcher = Dispatchers.IO,
     startVisible: Boolean = true,
-    aiKeyStore: AiKeyStore? = null,
-    /** Where the assistant remembers the model and features its key turned out to have. */
-    aiTuningFile: java.io.File? = null,
+    /** Tini's model, engine and controls; null where there is no assistant (tests). */
+    private val tini: DesktopTiniParts? = null,
+    /** Where wallpapers painted for the user go. */
+    private val wallpaperDir: java.io.File? = null,
 ) {
     private val _state = MutableStateFlow(LauncherUiState(visible = startVisible))
     val state: StateFlow<LauncherUiState> = _state.asStateFlow()
@@ -106,47 +111,78 @@ class LauncherViewModel(
 
     private var usage = UsageData()
     private var wallpaperJob: Job? = null
+    /** One writer, latest value only: quick changes in a row never save an older one last. */
+    private val settingsWrites = Channel<LauncherSettings>(Channel.CONFLATED)
 
-    /** Claude chat; null when no key store was given (tests). */
-    val assistant: AssistantViewModel? = aiKeyStore?.let { keys ->
+    init {
+        scope.launch { for (settings in settingsWrites) withContext(io) { store.saveSettings(settings) } }
+    }
+
+    /** Before the process ends: a change made a moment ago is not lost. */
+    fun saveNow() {
+        settingsWrites.tryReceive().getOrNull()?.let(store::saveSettings)
+    }
+
+    private fun LauncherSettings.keepsTini() = assistantEnabled && tiniKeepLoaded
+
+    /** Chat with Tini; null when there is no [tini]. */
+    val assistant: AssistantViewModel? = tini?.let { parts ->
+        parts.settings = { _state.value.settings }
         AssistantViewModel(
             scope = scope,
-            keyStore = keys,
+            model = parts.model,
             apps = { _state.value.apps.map { AiApp(it.id, it.name, it.comment ?: it.genericName) } },
             openApp = ::launchForAssistant,
+            onClose = {},
+            engine = AiEngine(
+                device = DesktopTini,
+                controls = parts.controls,
+                endpoint = { active ->
+                    if (parts.model.state.value != ModelState.Ready) throw TiniServerException("Tini'nin modeli henüz indirilmedi.")
+                    parts.server.ensureRunning(parts.model.file, active)
+                },
+                onTurnEnd = parts.server::done,
+            ),
+            io = io,
             lockScreen = LockerCustomizer(
                 read = { _state.value.settings },
                 update = { transform -> updateSettings(transform) },
                 locker = { PowerActions().lockerName() },
             ),
-            desktop = DesktopCustomizer(
+            look = DesktopCustomizer(
                 read = { _state.value.settings },
                 update = { transform -> updateSettings(transform) },
-                paintWallpaper = { top, bottom -> aiTuningFile?.parentFile?.let { WallpaperPainter(java.io.File(it, "wallpapers")).paint(top, bottom) } },
+                paintWallpaper = { top, bottom -> wallpaperDir?.let { WallpaperPainter(it).paint(top, bottom) } },
             ),
-            io = io,
-            engine = AiEngine(
-                platform = "Linux masaüstü",
-                loadTuning = { runCatching { aiTuningFile?.takeIf { it.isFile }?.readText() }.getOrNull() },
-                saveTuning = { value ->
-                    runCatching {
-                        aiTuningFile?.let { f ->
-                            f.parentFile?.mkdirs()
-                            f.writeText(value)
-                        }
-                    }
-                },
-            ),
-            fastMode = { _state.value.settings.assistantFast },
+            keepLoaded = { _state.value.settings.keepsTini() && parts.roomToPreload() },
         )
     }
 
+    /** Settings: stops the engine and frees the disk space the model takes. */
+    fun deleteAssistantModel() {
+        val parts = tini ?: return
+        scope.launch {
+            assistant?.stop()
+            withContext(io) {
+                parts.server.stop()
+                parts.model.delete()
+            }
+        }
+    }
+
     fun start() {
-        assistant?.start()
+        tini?.let { parts ->
+            scope.launch {
+                withContext(io) { parts.stopLeftover() }
+                parts.start()
+            }
+        }
         scope.launch {
             val (settings, savedUsage, auto) = withContext(io) { Triple(store.loadSettings(), store.loadUsage(), autostart.isEnabled()) }
             usage = savedUsage
             _state.update { it.copy(settings = settings, viewMode = settings.defaultView, autostart = auto, assistantAvailable = assistant != null && settings.assistantEnabled) }
+            // After the settings: they say whether the model is loaded at start.
+            assistant?.start()
             reloadApps()
             reloadWallpaper()
         }
@@ -172,6 +208,7 @@ class LauncherViewModel(
             while (isActive) {
                 val b = withContext(io) { battery.read() }
                 if (b != _state.value.battery) _state.update { it.copy(battery = b) }
+                withContext(io) { tini?.checkMemory() }
                 delay(30_000)
             }
         }
@@ -401,12 +438,19 @@ class LauncherViewModel(
         _state.update { it.copy(settingsOpen = open) }
     }
 
+    /** Safe from any thread: Tini changes settings while it answers. */
+    @Synchronized
     fun updateSettings(transform: (LauncherSettings) -> LauncherSettings) {
         val before = _state.value.settings
         val after = transform(before).sanitized()
         if (after == before) return
         _state.update { recompute(it.copy(settings = after, assistantAvailable = assistant != null && after.assistantEnabled)) }
-        scope.launch { withContext(io) { store.saveSettings(after) } }
+        settingsWrites.trySend(after)
+        val keep = after.keepsTini()
+        if (keep != before.keepsTini() && tini != null) {
+            scope.launch(io) { tini.server.onKeepLoadedChanged() }
+            if (keep) assistant?.warmUp()
+        }
         if (after.blurRadius != before.blurRadius || after.wallpaperPath != before.wallpaperPath || after.theme != before.theme) {
             reloadWallpaper()
         }

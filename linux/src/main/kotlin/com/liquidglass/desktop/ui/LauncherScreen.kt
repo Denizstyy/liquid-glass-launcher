@@ -10,8 +10,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.mutableStateMapOf
 import com.liquidglass.desktop.model.MotionLevel
-import com.liquidglass.desktop.state.AssistantActions
-import com.liquidglass.desktop.state.AssistantUiState
+import com.liquidglass.tini.AssistantActions
+import com.liquidglass.tini.AssistantUiState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut

@@ -59,8 +59,8 @@ data class LauncherSettings(
     val defaultView: ViewMode = ViewMode.HOME,
     val motion: MotionLevel = MotionLevel.RICH,
     val assistantEnabled: Boolean = true,
-    /** Asks Claude for its fast output mode (about twice as fast, billed at twice the rate). */
-    val assistantFast: Boolean = true,
+    /** Keeps Tini's model in memory between questions, so it is read from disk only once. */
+    val tiniKeepLoaded: Boolean = true,
     /** Looks for new releases on GitHub and installs them; a .deb install asks for the password. */
     val autoUpdate: Boolean = true,
     /** Background of the screen locker (swaylock, i3lock), "#RRGGBB". */
@@ -88,8 +88,10 @@ data class LauncherSettings(
     )
 
     /** Every screen locker option back at its default. */
-    fun withDefaultLockLook(): LauncherSettings {
-        val d = LauncherSettings()
+    fun withDefaultLockLook(): LauncherSettings = withLockLookOf(LauncherSettings())
+
+    /** The locker's look taken from [d], everything else kept. */
+    fun withLockLookOf(d: LauncherSettings): LauncherSettings {
         return copy(
             lockColor = d.lockColor,
             lockAccent = d.lockAccent,

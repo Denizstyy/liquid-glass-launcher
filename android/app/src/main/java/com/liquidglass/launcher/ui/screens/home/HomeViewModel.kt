@@ -8,11 +8,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.liquidglass.launcher.ai.PhoneTini
+import com.liquidglass.tini.AiApp
+import com.liquidglass.tini.AiEngine
+import com.liquidglass.tini.AssistantViewModel
+import com.liquidglass.tini.TiniServerException
 import com.liquidglass.launcher.AppContainer
-import com.liquidglass.launcher.ai.AiApp
-import com.liquidglass.launcher.ai.AiEngine
-import com.liquidglass.launcher.ai.TiniServerException
-import com.liquidglass.launcher.ui.screens.assistant.AssistantViewModel
 import com.liquidglass.launcher.customize.PhoneCustomizer
 import com.liquidglass.launcher.customize.WallpaperPainter
 import com.liquidglass.launcher.lock.LockScreenCustomizer
@@ -177,15 +178,17 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             _events.trySend(LauncherEvent.HideKeyboard)
         },
         engine = AiEngine(
+            device = PhoneTini,
+            controls = container.phoneControls,
             endpoint = { isActive ->
-                val file = container.tiniModel.file ?: throw TiniServerException("Model dosyası bulunamadı. Modeli yeniden indirin.")
+                val file = container.tiniModel.file ?: throw TiniServerException("Model dosyası bulunamadı. Modeli yeniden indir.")
                 container.tiniServer.ensureRunning(file, isActive)
             },
             onTurnEnd = container.tiniServer::done,
         ),
         // Settings state is a StateFlow updated atomically, so the engine thread may change it.
         lockScreen = LockScreenCustomizer(read = { _uiState.value.settings }, update = { transform -> updateSettings(transform) }),
-        phone = PhoneCustomizer(
+        look = PhoneCustomizer(
             read = { _uiState.value.settings },
             update = { transform -> updateSettings(transform) },
             setWallpaper = { top, bottom -> wallpaperPainter.paint(top, bottom) },
@@ -470,7 +473,6 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     /** Spotlight's "Asistana sor" row: the query becomes the first question. */
     fun askAssistantFromSearch() = openAssistant(_uiState.value.searchQuery)
 
-    /** Settings: opens the sheet on the key form. */
     /** Removes Tini's model from the phone (over a gigabyte); the assistant then offers to download it again. */
     fun deleteAssistantModel() {
         assistant.newChat()

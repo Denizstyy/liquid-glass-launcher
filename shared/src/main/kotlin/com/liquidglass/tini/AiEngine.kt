@@ -1,4 +1,4 @@
-package com.liquidglass.launcher.ai
+package com.liquidglass.tini
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -11,16 +11,14 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.Proxy
 import java.net.SocketTimeoutException
 import java.net.URL
-import java.text.Normalizer
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /** An installed application the assistant may open. */
 data class AiApp(val id: String, val name: String, val description: String?)
@@ -36,23 +34,43 @@ sealed interface AiReply {
         val opened: List<String>,
         val truncated: Boolean,
         val changes: List<String> = emptyList(),
+        /** Something to do next, shown as a button under the answer. */
+        val offer: Offer? = null,
     ) : AiReply
     data class Failure(val message: String) : AiReply
+    /** Only the language model can answer this, and it is not on the device yet. */
+    data object NeedsModel : AiReply
     data object Cancelled : AiReply
 }
 
 /**
- * Tini, running on the phone: talks to the local llama.cpp server that [endpoint] starts.
+ * Tini, running on the device: talks to the local llama.cpp server that [endpoint] starts.
  *
  * One instance holds one conversation. [send] is blocking (streams over HTTP) and must run off the
- * UI thread; it is not reentrant, callers serialize turns. Nothing leaves the phone.
+ * UI thread; it is not reentrant, callers serialize turns. Nothing leaves the device.
  */
 class AiEngine(
+    private val device: TiniDevice,
     /** Starts the model if needed and says where it listens; may block for a while, throws [TiniServerException]. */
     private val endpoint: (isActive: () -> Boolean) -> TiniEndpoint,
     /** Called when a turn is over, however it ended. */
     private val onTurnEnd: () -> Unit = {},
+    /** Alarms, volume, search and the like; null where there are none. */
+    private val controls: DeviceControls? = null,
 ) {
+    /** What one turn did besides its text. */
+    private class Turn {
+        val opened = ArrayList<String>()
+        val changes = ArrayList<String>()
+        var offer: Offer? = null
+    }
+
+    private class Undo(val change: Int, val kind: TiniDevice.Look, val run: () -> String?)
+
+    /** Also its own lock: a tap on "Geri al" does not wait for an answer being written. */
+    private val undos = ArrayDeque<Undo>()
+    private var changeCount = 0
+
     private val history = ArrayList<JsonObject>()
     /** The server run whose prompt cache already holds the system prompt and tools. */
     @Volatile private var warmedFor: TiniEndpoint? = null
@@ -65,8 +83,8 @@ class AiEngine(
 
     /**
      * Loads the model now and has it read the system prompt and tools, which every question starts
-     * with. The server keeps what it read, so the first question only reads itself: on a phone this
-     * saves most of the first answer's wait. Does nothing when this server run was already
+     * with. The server keeps what it read, so the first question only reads itself: this saves
+     * most of the first answer's wait. Does nothing when this server run was already
      * prepared. Blocking; never throws. Not synchronized with [send]: a question asked meanwhile
      * waits for the model in the server and is answered right after.
      */
@@ -86,9 +104,9 @@ class AiEngine(
                 put("max_tokens", 1)
                 put("tools", toolsFor(emptyMap()))
                 // The chat template needs a question; only the part before it is reused.
-                put("messages", JsonArray(listOf(message("system", SYSTEM_PROMPT), message("user", "."))))
+                put("messages", JsonArray(listOf(message("system", device.prompt), message("user", "."))))
             }
-            val c = URL(ep.baseUrl + "/v1/chat/completions").openConnection() as HttpURLConnection
+            val c = URL(ep.baseUrl + "/v1/chat/completions").openConnection(Proxy.NO_PROXY) as HttpURLConnection
             c.requestMethod = "POST"
             c.doOutput = true
             c.connectTimeout = 5_000
@@ -122,9 +140,10 @@ class AiEngine(
      * Runs one user turn. [onText] receives the full assistant text of this turn so far, each time
      * it grows. [onStatus] gets a short note ("Tini uyanıyor…") while the model is being loaded.
      * [openApp] launches an app by id and returns its display name, or null when the launch failed.
-     * [lockScreen], when given, lets Tini change the lock screen look; [phone] the home screen look
-     * and the wallpaper. [isActive] is polled while
-     * streaming; returning false stops the turn and leaves the conversation as it was before it.
+     * [lockScreen], when given, lets Tini change the lock screen; [look] the home screen or desktop
+     * and the wallpaper. Without the model ([modelReady] false) everything that has one right answer
+     * still works. [isActive] is polled while streaming; returning false stops the turn and
+     * leaves the conversation as it was before it.
      */
     @Synchronized
     fun send(
@@ -133,21 +152,37 @@ class AiEngine(
         onText: (String) -> Unit,
         openApp: (String) -> String?,
         isActive: () -> Boolean,
-        lockScreen: AiLockScreen? = null,
+        lockScreen: AiCustomizer? = null,
         onStatus: (String?) -> Unit = {},
-        phone: AiLockScreen? = null,
+        look: AiCustomizer? = null,
+        modelReady: Boolean = true,
     ): AiReply {
         val text = userText.trim().take(MAX_USER_CHARS)
         if (text.isEmpty()) return AiReply.Cancelled
         if (needsHelpNow(text)) return AiReply.Answer(HELP_NOW, emptyList(), truncated = false)
-        val opened = ArrayList<String>()
+        val turn = Turn()
+        val folded = fold(text)
+        if (UNDO.matches(folded)) return AiReply.Answer(undo(null).text, emptyList(), truncated = false)
+        val target = when {
+            lockScreen != null && device.aboutLock(folded) -> TiniDevice.Look.LOCK to lockScreen
+            look != null && device.aboutLook(folded) && !Commands.isCommand(text) -> TiniDevice.Look.LOOK to look
+            else -> null
+        }
         // Kept out of the history: a small model repeats such ready answers to unrelated questions.
-        direct(text, apps, openApp, opened)?.let { return AiReply.Answer(it, opened, truncated = false) }
+        if (target != null) {
+            spoken(text, target.first, target.second, turn)?.let { return AiReply.Answer(it, emptyList(), truncated = false, changes = turn.changes, offer = turn.offer) }
+        } else {
+            direct(text, apps, openApp, turn.opened)?.let { return AiReply.Answer(it.text, turn.opened, truncated = false, offer = it.offer) }
+        }
+        if (!modelReady) {
+            if (target == null || device.choices(target.first, text).isEmpty()) return AiReply.NeedsModel
+            val done = customize(emptyMap(), text, target.first, target.second, target.second.options.keys, turn)
+            return AiReply.Answer(done, emptyList(), truncated = false, changes = turn.changes, offer = turn.offer)
+        }
         trimHistory()
         val checkpoint = history.size
         history += message("user", text + hintFor(text))
 
-        val changes = ArrayList<String>()
         try {
             onStatus(STATUS_WAKING)
             val ep = endpoint(isActive)
@@ -156,17 +191,12 @@ class AiEngine(
                 rollback(checkpoint)
                 return AiReply.Cancelled
             }
-            val target = when {
-                lockScreen != null && aboutLockScreen(text) -> Target.LOCK to lockScreen
-                phone != null && aboutPhone(text) -> Target.PHONE to phone
-                else -> null
-            }
             // Different tools change the start of the prompt: the server's cache no longer fits it.
             if (target != null) {
                 warmedFor = null
                 promptCacheStale = true
             }
-            val offered = target?.let { (kind, c) -> if (kind == Target.LOCK) offeredOptions(text, c.options) else offeredPhoneOptions(text, c.options) }.orEmpty()
+            val offered = target?.let { (kind, c) -> device.offered(kind, text, c.options) }.orEmpty()
             val body = buildJsonObject {
                 put("model", "tini")
                 put("stream", true)
@@ -174,8 +204,8 @@ class AiEngine(
                 put("top_p", 0.9)
                 put("repeat_penalty", 1.1)
                 put("max_tokens", MAX_TOKENS)
-                put("tools", toolsFor(offered, target?.first ?: Target.LOCK))
-                put("messages", JsonArray(listOf(message("system", SYSTEM_PROMPT)) + history))
+                put("tools", toolsFor(offered, target?.first ?: TiniDevice.Look.LOCK))
+                put("messages", JsonArray(listOf(message("system", device.prompt)) + history))
             }
             val round = stream(ep, body, isActive, onText)
             if (round == null) {
@@ -187,15 +217,15 @@ class AiEngine(
             val results = round.calls.distinctBy { it.name to it.arguments }.take(MAX_CALLS).mapNotNull { call ->
                 val input = readInput(call.arguments)
                 when {
-                    call.name == OPEN_APP -> open(input, text, apps, openApp, opened)
-                    target != null && call.name == target.first.tool -> customize(input, text, target.first, target.second, offered.keys, changes)
+                    call.name == OPEN_APP -> open(input, text, apps, openApp, turn.opened)
+                    target != null && call.name == toolName(target.first) -> customize(input, text, target.first, target.second, offered.keys, turn)
                     else -> null
                 }
             }.let { done ->
                 // The model only chatted, but the user plainly said what to change.
-                val missed = target != null && target.first == Target.PHONE && round.calls.none { it.name == CUSTOMIZE_PHONE } &&
-                    spokenPhoneChoices(text).keys.any { it in offered }
-                if (missed) done + customize(emptyMap(), text, Target.PHONE, target!!.second, offered.keys, changes) else done
+                val missed = target != null && round.calls.none { it.name == toolName(target.first) } &&
+                    device.choices(target.first, text).keys.any { it in offered }
+                if (missed) done + customize(emptyMap(), text, target!!.first, target.second, offered.keys, turn) else done
             }
             val shown = if (results.isEmpty()) round.text else results.joinToString("\n")
             if (shown.isBlank()) {
@@ -203,7 +233,7 @@ class AiEngine(
                 return AiReply.Failure("Bunu anlayamadım. Biraz daha açık yazar mısın?")
             }
             history += message("assistant", shown)
-            return AiReply.Answer(shown, opened, truncated = results.isEmpty() && round.finish == "length", changes = changes)
+            return AiReply.Answer(shown, turn.opened, truncated = results.isEmpty() && round.finish == "length", changes = turn.changes, offer = turn.offer)
         } catch (e: TiniServerException) {
             rollback(checkpoint)
             return if (!isActive()) AiReply.Cancelled else AiReply.Failure(e.message ?: "Tini başlatılamadı.")
@@ -211,11 +241,11 @@ class AiEngine(
             rollback(checkpoint)
             if (!isActive()) return AiReply.Cancelled
             return AiReply.Failure(
-                if (e is SocketTimeoutException) "Tini çok uzun süre yanıt vermedi. Yeniden deneyin." else "Tini'ye ulaşılamadı. Yeniden deneyin.",
+                if (e is SocketTimeoutException) "Tini çok uzun süre yanıt vermedi. Yeniden dene." else "Tini'ye ulaşılamadı. Yeniden dene.",
             )
         } catch (e: RuntimeException) {
             rollback(checkpoint)
-            return AiReply.Failure("Tini'nin yanıtı okunamadı. Yeniden deneyin.")
+            return AiReply.Failure("Tini'nin yanıtı okunamadı. Yeniden dene.")
         } finally {
             onStatus(null)
             onTurnEnd()
@@ -226,7 +256,7 @@ class AiEngine(
         while (history.size > size) history.removeAt(history.lastIndex)
     }
 
-    /** Keeps the context small on a phone: drops the oldest whole turns. */
+    /** Keeps the context small: drops the oldest whole turns. */
     private fun trimHistory() {
         while (history.sumOf { it.toString().length } > MAX_HISTORY_CHARS) {
             val next = (1 until history.size).firstOrNull { (history[it]["role"] as? JsonPrimitive)?.contentOrNull == "user" }
@@ -248,7 +278,7 @@ class AiEngine(
 
     /** One streamed completion; null when [isActive] turned false. */
     private fun stream(ep: TiniEndpoint, body: JsonObject, isActive: () -> Boolean, onText: (String) -> Unit): Round? {
-        val c = URL(ep.baseUrl + "/v1/chat/completions").openConnection() as HttpURLConnection
+        val c = URL(ep.baseUrl + "/v1/chat/completions").openConnection(Proxy.NO_PROXY) as HttpURLConnection
         c.requestMethod = "POST"
         c.doOutput = true
         c.connectTimeout = 5_000
@@ -304,31 +334,80 @@ class AiEngine(
         }
     }
 
+    private fun toolName(kind: TiniDevice.Look) = if (kind == TiniDevice.Look.LOCK) CUSTOMIZE_LOCK else device.lookTool
+
+    /** A look described in words that are all understood is applied at once; null leaves it to the model. */
+    private fun spoken(text: String, kind: TiniDevice.Look, customizer: AiCustomizer, turn: Turn): String? {
+        if (!device.saidPlainly(kind, text)) return null
+        val wanted = device.choices(kind, text)
+        return customize(wanted, text, kind, customizer, customizer.options.keys, turn)
+    }
+
+    private class Direct(val text: String, val offer: Offer? = null)
+
     /**
      * Requests with one right answer, handled at once without waking the model: a small model gets
      * them wrong too often. Null when the model should answer.
      */
-    private fun direct(text: String, apps: List<AiApp>, openApp: (String) -> String?, opened: MutableList<String>): String? {
+    private fun direct(text: String, apps: List<AiApp>, openApp: (String) -> String?, opened: MutableList<String>): Direct? {
         val t = fold(text)
-        if (aboutLockScreen(text) || aboutPhone(text)) return null
-        if (IMPOSSIBLE.containsMatchIn("$t ")) return CANNOT_DO
-        if (CURRENT.containsMatchIn("$t ")) return NOT_ONLINE
-        val now = ZonedDateTime.now()
-        if (ASKS_TIME.matches(t)) return "Saat " + now.format(DateTimeFormatter.ofPattern("HH:mm", TR)) + "."
-        if (ASKS_DATE.matches(t)) return "Bugün " + now.format(DateTimeFormatter.ofPattern("d MMMM yyyy, EEEE", TR)) + "."
-        val wanted = askedApp(text) ?: return null
-        val app = wanted.names.firstNotNullOfOrNull { findNamed(it, apps) }
-        if (app != null) {
-            val name = openApp(app.id) ?: return "${app.name} açılamadı."
-            opened += name
-            return "$name açıldı."
+        Calculator.answer(text)?.let { return Direct(it) }
+        val wanted = askedApp(text)
+        // An app called "Fener" or "Ses Kaydedici" is meant when its whole name is said.
+        val named = wanted?.names?.firstNotNullOfOrNull { findNamed(it, apps) }
+        if (controls != null && (named == null || Commands.isSearch(text))) {
+            when (val p = Commands.parse(text)) {
+                is Commands.Parsed.Ask -> return Direct(p.question)
+                is Commands.Parsed.Run -> {
+                    val done = runCommand(p.command)
+                    return if (done == null) Direct(device.cannotDo) else Direct(done.text, done.offer)
+                }
+                null -> Unit
+            }
+            Commands.directions(text)?.let { where -> runCommand(where)?.let { return Direct(it.text, it.offer) } }
         }
-        return if (wanted.properName) notInstalled(wanted.shown, apps) else null
+        if (IMPOSSIBLE.containsMatchIn("$t ")) return Direct(device.cannotDo)
+        if (CURRENT.containsMatchIn("$t ")) {
+            val search = if (controls == null) null else Offer("Web'de ara", DeviceCommand.Search(DeviceCommand.Site.WEB, text.trimEnd('?', ' ', '.')))
+            return Direct(device.notOnline, search)
+        }
+        val now = ZonedDateTime.now()
+        if (ASKS_TIME.matches(t)) return Direct("Saat " + now.format(DateTimeFormatter.ofPattern("HH:mm", TR)) + ".")
+        if (ASKS_DATE.matches(t)) return Direct("Bugün " + now.format(DateTimeFormatter.ofPattern("d MMMM yyyy, EEEE", TR)) + ".")
+        if (wanted == null) return null
+        if (named != null) {
+            val name = openApp(named.id) ?: return Direct("${named.name} açılamadı.")
+            opened += name
+            return Direct("$name açıldı.")
+        }
+        return if (wanted.properName) Direct(notInstalled(wanted.shown, apps)) else null
+    }
+
+    private fun remember(kind: TiniDevice.Look, run: () -> String?): Int = synchronized(undos) {
+        undos += Undo(++changeCount, kind, run)
+        if (undos.size > MAX_UNDOS) undos.removeFirst()
+        changeCount
+    }
+
+    /** Goes back to before [change]; later changes of the same look go with it. */
+    private fun undo(change: Int?): ControlResult = synchronized(undos) {
+        val u = if (change == null) undos.lastOrNull() else undos.firstOrNull { it.change == change }
+        if (u == null) return ControlResult(if (change == null) "Geri alabileceğim bir değişiklik yok." else "Bunu zaten geri aldım.")
+        undos.removeAll { it.kind == u.kind && it.change >= u.change }
+        val left = u.run()
+        ControlResult(if (left == null) "Geri aldım, eskisi gibi." else "Geri aldım. $left")
+    }
+
+    /** Runs [command]; null when the device cannot. A failure inside it becomes an answer, not a crash. */
+    fun runCommand(command: DeviceCommand): ControlResult? = try {
+        if (command is DeviceCommand.UndoLook) undo(command.change) else controls?.run(command)
+    } catch (e: RuntimeException) {
+        ControlResult("Bunu yaparken bir sorun çıktı. Biraz sonra yeniden dene.")
     }
 
     private fun notInstalled(wanted: String, apps: List<AiApp>): String {
         val close = closeNames(wanted, apps)
-        return "Telefonunda $wanted adında bir uygulama yok." +
+        return "${device.here} $wanted adında bir uygulama yok." +
             if (close.isEmpty()) "" else " Şunu mu demek istedin: ${close.joinToString()}?"
     }
 
@@ -353,21 +432,20 @@ class AiEngine(
     private fun customize(
         input: Map<String, Any?>?,
         userText: String,
-        kind: Target,
-        lock: AiLockScreen,
+        kind: TiniDevice.Look,
+        customizer: AiCustomizer,
         offered: Set<String>,
-        changes: MutableList<String>,
+        turn: Turn,
     ): String {
-        val wanted = input.orEmpty().filterKeys { it in offered }.mapValues { (k, v) ->
-            if (k == "clock_color" && v is String && !DARK_WORDS.containsMatchIn(fold(userText))) readable(v) else v
-        }
-            .let { if (kind == Target.PHONE) spokenPhoneChoices(userText).filterKeys { it in offered && it !in input.orEmpty() } + withNamedWallpaperColors(it, userText) else it }
-        val where = if (kind == Target.LOCK) "Kilit ekranın" else "Telefonun"
+        // What the user plainly said wins over the model's guess at it.
+        val said = device.choices(kind, userText).filterKeys { it in offered }
+        val sent = input.orEmpty().filterKeys { it in offered }
+        val wanted = (sent + said).let { if (kind == TiniDevice.Look.LOCK) device.checkLock(it, userText) else it }
         val outcome = if (wanted.isEmpty()) {
             AiToolOutcome(false, "")
         } else {
             try {
-                lock.apply(wanted)
+                customizer.apply(wanted)
             } catch (e: RuntimeException) {
                 AiToolOutcome(false, "")
             }
@@ -375,67 +453,79 @@ class AiEngine(
         val summary = outcome.summary
         return when {
             outcome.ok && summary != null -> {
-                changes += summary
-                if (kind == Target.LOCK) {
-                    "Kilit ekranını değiştirdim. Beğenmezsen \"kilit ekranını sıfırla\" de."
-                } else {
-                    "Telefonunu değiştirdim: " + summary.removePrefix("Telefon: ") + ". Beğenmezsen \"ana ekranı sıfırla\" de."
-                }
+                turn.changes += summary
+                turn.offer = outcome.undo?.let { Offer("Geri al", DeviceCommand.UndoLook(remember(kind, it))) }
+                val what = summary.substringAfter(": ")
+                (if (kind == TiniDevice.Look.LOCK) device.lockChanged(what) else device.lookChanged(what)) + outcome.note?.let { " $it" }.orEmpty()
             }
-            outcome.ok -> "$where zaten böyle görünüyor."
+            outcome.ok -> if (kind == TiniDevice.Look.LOCK) device.lockSame else device.lookSame
             else -> "Bunu değiştiremedim. Ne istediğini biraz daha açık yazar mısın?"
         }
     }
 
-    /** What a customize tool changes, and the tool's name. */
-    internal enum class Target(val tool: String) { LOCK(CUSTOMIZE_LOCK), PHONE(CUSTOMIZE_PHONE) }
+    /** Settings the tools of one request offer; [TiniDevice.offered] picks them. */
+    internal fun toolsFor(options: Map<String, Map<String, Any>>, kind: TiniDevice.Look = TiniDevice.Look.LOCK): JsonArray = buildJsonArray {
+        add(openAppTool)
+        if (options.isNotEmpty()) {
+            val text = if (kind == TiniDevice.Look.LOCK) LOCK_TOOL_TEXT else device.lookToolText
+            add(
+                tool(
+                    toolName(kind),
+                    "$text Yalnızca değiştirmek istediğin alanları gönder; gönderilmeyenler olduğu gibi kalır.",
+                    buildJsonObject {
+                        put("type", "object")
+                        put("properties", JsonObject(options.mapValues { (_, schema) -> toJson(schema) }))
+                    },
+                ),
+            )
+        }
+    }
+
+    private val openAppTool: JsonObject = tool(
+        OPEN_APP,
+        device.openAppText,
+        buildJsonObject {
+            put("type", "object")
+            put("properties", buildJsonObject {
+                put("app", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Uygulamanın adı")
+                })
+            })
+            put("required", buildJsonArray { add(JsonPrimitive("app")) })
+        },
+    )
 
     companion object {
+        private const val MAX_UNDOS = 20
+        private val UNDO = Regex("(hayir |yok |tini )*((bunu|son degisikligi|degisikligi|yaptigini) )?(geri al(sana|ir misin)?|eski haline (getir|dondur))( lutfen)?")
+
         const val OPEN_APP = "open_app"
         const val CUSTOMIZE_LOCK = "customize_lock_screen"
-        const val CUSTOMIZE_PHONE = "customize_phone"
+        private const val LOCK_TOOL_TEXT = "Kilit ekranının görünümünü değiştirir ve kaydeder."
         const val STATUS_WAKING = "Tini uyanıyor…"
         private const val MAX_TOKENS = 350
         private const val MAX_CALLS = 3
         private const val MAX_USER_CHARS = 2_000
         /** Roughly 2 500 tokens of history, leaving room in the 4 096 context for tools and the answer. */
         private const val MAX_HISTORY_CHARS = 7_000
-        /** A slow phone may need minutes to read the first prompt. */
+        /** A slow device may need minutes to read the first prompt. */
         private const val READ_TIMEOUT_MS = 300_000
 
         private val JSON = Json { ignoreUnknownKeys = true }
-        private val TR = Locale.forLanguageTag("tr")
-
-        /** Never changes, so the server keeps it read; the time goes into the question instead ([hintFor]). */
-        internal val SYSTEM_PROMPT = """
-            Sen Tini'sin: kullanıcının telefonunda yaşayan sıcak, zeki ve biraz şakacı bir arkadaş.
-            Kurallar:
-            - Doğru ve doğal Türkçe konuş, 'sen' de. En fazla iki üç kısa cümle yaz.
-            - Önce kullanıcının son mesajını anla, yalnızca ona cevap ver.
-            - "... aç" derse open_app aracını kullan. Telefonun ya da kilit ekranının görünümünü değiştirmek isterse customize aracını kullan. Bunun dışında araç kullanma.
-            - Bilgi sorusuna doğrudan cevap ver. Emin değilsen emin olmadığını söyle, uydurma.
-            - Üzgün ya da dertliyse önce onu anladığını söyle, sonra ne olduğunu sor.
-            Örnekler:
-            Kullanıcı: İtalya'nın başkenti neresi? Tini: İtalya'nın başkenti Roma.
-            Kullanıcı: Teşekkürler! Tini: Rica ederim, ne zaman istersen buradayım! 😊
-            Kullanıcı: Çok yorgunum. Tini: Zor bir gün olmuş gibi, kendine biraz zaman ayır. Seni en çok ne yordu?
-        """.trimIndent()
+        private val TR = Words.TR
 
         private val CURRENT = Regex(
             "\\b(hava (durumu|nasil|kac)|havalar nasil|yagmur (yagacak|yagiyor|var)|kar yag(acak|iyor)|kac derece|" +
                 "(dolar|euro|sterlin|altin|bitcoin|gram altin|borsa) (ne kadar|kac|kuru|fiyat|ne oldu)|doviz|" +
                 "(son dakika|guncel) |haberler(de| ne|i oku)|mac (kac|sonuc|ne zaman|skor)|puan durumu)",
         )
-        internal const val NOT_ONLINE =
-            "Tamamen telefonunda çalıştığım ve internete bağlanmadığım için hava, kur, haber gibi güncel bilgilere bakamıyorum. " +
-                "İlgili uygulamayı açabilirim, \"… aç\" demen yeter."
+        /** Things no command covers. What the device can do is caught by [Commands] before this. */
         private val IMPOSSIBLE = Regex(
             "\\b(alarm(i|imi)? (kur|ayarla|ekle)|\\w+ alarm (kur|ayarla)|hatirlatici (kur|ekle)|bana hatirlat|zamanlayici (kur|baslat)|" +
-                "mesaj (at|gonder)|sms (at|gonder)|telefon et|(wifi|wi fi|bluetooth|mobil veri)\\w*( i| yi| u)? (ac|kapat)|parlaklig\\w* (ac|kis|artir|azalt))",
+                "mesaj (at|gonder|yaz)|sms (at|gonder)|(e posta|mail|eposta) (at|gonder|yaz)|telefon et|" +
+                "(wifi|wi fi|bluetooth|mobil veri)\\w*( i| yi| u)? (ac|kapat)|parlaklig\\w* (ac|kis|artir|azalt))",
         )
-        internal const val CANNOT_DO =
-            "Bunu ben yapamıyorum: uygulama açabilir, ana ekranı, duvar kâğıdını ve kilit ekranını özelleştirebilir, seninle sohbet edebilirim. " +
-                "İstersen ilgili uygulamayı açayım, örneğin \"Saat'i aç\" ya da \"Ayarlar'ı aç\" de."
         private val ASKS_TIME = Regex("(simdi |su an )?saat kac( oldu)?|saati soyle( misin)?")
         private val ASKS_DATE = Regex("bugun (gunlerden ne|ayin kaci|tarih ne|hangi gun)|(bugunun )?tarih(i)? ne|gunlerden ne|ayin kaci")
         private val ASKS_APP = Regex("(?:(?:tini|lutfen|hadi|bana|simdi) )*(.+?) (?:ac|acar misin|acsana|acin|acabilir misin|baslat|calistir)(?: lutfen)?")
@@ -488,173 +578,10 @@ class AiEngine(
             return OPEN_WORDS.containsMatchIn(t) || app != null && fold(app.name).let { it.length >= 3 && it in t }
         }
 
-        internal fun aboutLockScreen(text: String): Boolean = fold(text).let { "kilit" in it || "lock screen" in it }
-
-        private val PHONE_WORDS = Regex(
-            "ana ?ekran|home screen|duvar kag|arka ?plan|wallpaper|\\btema(yi|mi|sini|y[ia] )?\\b|\\bcam(i|in|imsi|lari)?\\b|bulanik|seffaf|" +
-                "\\b(simge|ikon)|\\bizgara|animasyon|aurora|rozet|bildirim sayi|" +
-                "telefon(u|umu)? (ozellestir|degistir|boya|guzellestir|duzenle|renklendir)|(koyu|acik|karanlik) (mod|tema|gorunum)",
-        )
-
-        /** The home screen look or the wallpaper; the lock screen has its own tool. */
-        internal fun aboutPhone(text: String): Boolean = PHONE_WORDS.containsMatchIn(fold(text))
-
-        /** As [OPTION_WORDS], for customize_phone: rarely touched options only when named. */
-        private val PHONE_OPTION_WORDS = mapOf(
-            "reset" to Regex("sifirla|varsayilan|eski hal|geri al|reset"),
-            "theme" to Regex("\\b(tema|koyu|acik|karanlik|aydinlik|dark|light|otomatik)"),
-            "background" to Regex("aurora|arka ?plan|hareketli|canli|duvar kag|wallpaper"),
-            "blur" to Regex("bulanik|net|buzlu|blur|cam"),
-            "glass_opacity" to Regex("seffaf|saydam|opak|yogun|cam"),
-            "grid" to Regex("izgara|sutun|satir|duzen|kac uygulama|grid"),
-            "motion" to Regex("animasyon|hareket|hizli|yavas|sade|motion"),
-            "badges" to Regex("bildirim|rozet|sayi|badge"),
-            "grain" to Regex("doku|kumlu|grain|puruz"),
-            "show_labels" to Regex("ad(i|lari|lar)|isim|yazi|etiket|label"),
-            "icon_size" to Regex("simge|ikon|buyu|kucu|boyut"),
-            "refraction" to Regex("kirilma|cam|lens|refraction"),
-            "shine" to Regex("parla|isilti|kenar|shine"),
-            "wallpaper_color" to Regex("duvar|arka ?plan|wallpaper|renk|boya|rengi|tonu"),
-            "wallpaper_color2" to Regex("duvar|arka ?plan|wallpaper|renk|boya|rengi|tonu|gecis|gradyan|gradient"),
-        )
-
-        /** Colour words a person uses, as wallpaper colours that look good behind glass. */
-        private val COLOR_WORDS = linkedMapOf(
-            "kirmizi" to "#E5243B", "bordo" to "#7A1730", "turuncu" to "#FF8A1F", "sari" to "#FFC93C", "yesil" to "#2FB36A",
-            "turkuaz" to "#2EC4C9", "mavi" to "#1E7BFF", "lacivert" to "#1B2A6B", "mor" to "#7B3FD1", "lila" to "#B89AE6",
-            "pembe" to "#FF5FA2", "siyah" to "#0A0A0F", "beyaz" to "#F4F4F7", "gri" to "#8A8F98", "kahverengi" to "#7A4E2D",
-            "altin" to "#D4A93C", "gumus" to "#C0C6CF",
-        )
-        private val COLOR_RE = Regex("\\b(" + COLOR_WORDS.keys.joinToString("|") + ")(dan|den|tan|ten|a|e|ya|ye|i|u|yi|yu|li|lu|ya)?\\b")
-
-        /** The colour words in [text], in the order they were said. */
-        internal fun namedColors(text: String): List<String> =
-            COLOR_RE.findAll(fold(text)).map { COLOR_WORDS.getValue(it.groupValues[1]) }.distinct().toList()
-
-        /**
-         * A small model often sends one colour where two were asked for ("mordan turuncuya"): when the
-         * user named two colours for the wallpaper, those two are used, in the order they were said.
-         */
-        internal fun withNamedWallpaperColors(input: Map<String, Any?>, userText: String): Map<String, Any?> {
-            if (!input.containsKey("wallpaper_color") && !input.containsKey("wallpaper_color2")) return input
-            val named = namedColors(userText)
-            return when {
-                named.size >= 2 -> input + mapOf("wallpaper_color" to named[0], "wallpaper_color2" to named[1])
-                named.size == 1 && input["wallpaper_color"] !is String -> input + ("wallpaper_color" to named[0])
-                else -> input
-            }
-        }
-
-        /**
-         * Choices said in plain words, which a small model sometimes leaves out of its tool call.
-         * Only the clear cases; anything subtler is left to the model.
-         */
-        internal fun spokenPhoneChoices(text: String): Map<String, Any?> {
-            val t = " " + fold(text) + " "
-            val out = LinkedHashMap<String, Any?>()
-            if (Regex("\\b(simge|ikon)").containsMatchIn(t)) {
-                when {
-                    Regex("\\bbuyu|\\bbuyuk").containsMatchIn(t) -> out["icon_size"] = "large"
-                    Regex("\\bkucu|\\bkucuk").containsMatchIn(t) -> out["icon_size"] = "small"
-                }
-            }
-            if ("animasyon" in t) {
-                when {
-                    Regex("\\b(azalt|az |kapat|kis|sadele|sade )").containsMatchIn(t) -> out["motion"] = "reduced"
-                    Regex("\\b(artir|cogalt|bol |fazla)").containsMatchIn(t) -> out["motion"] = "rich"
-                }
-            }
-            when {
-                Regex("\\b(koyu|karanlik) (cam|tema|mod|yap|olsun|gorunum)").containsMatchIn(t) -> out["theme"] = "dark"
-                Regex("\\b(acik|aydinlik) (cam|tema|mod|gorunum)").containsMatchIn(t) -> out["theme"] = "light"
-            }
-            return out
-        }
-
-        internal fun offeredPhoneOptions(text: String, options: Map<String, Map<String, Any>>): Map<String, Map<String, Any>> {
-            val t = fold(text) + " "
-            return options.filterKeys { k -> PHONE_OPTION_WORDS[k]?.containsMatchIn(t) ?: true }
-        }
-
-        private val DARK_WORDS = Regex("siyah|koyu|lacivert|karanlik|black|dark")
-
-        /** Options that change more than the look are offered only when the user's words are about them. */
-        private val OPTION_WORDS = mapOf(
-            "reset" to Regex("sifirla|varsayilan|eski hal|geri al|reset"),
-            "dim" to Regex("karart|koyu|karanlik|aydinlat|parlak|acik"),
-            "show_date" to Regex("tarih"),
-            "show_notifications" to Regex("bildirim"),
-            "show_media" to Regex("muzik|medya|calan"),
-            "show_status_chips" to Regex("sarj|pil|alarm|durum"),
-            "show_shortcuts" to Regex("fener|kamera|kisayol|dugme"),
-            "message" to Regex("yaz|mesaj|not "),
-            "clock_weight" to Regex("saat|yazi|ince|kalin|sade|font"),
-            "clock_font" to Regex("saat|yazi|font|klasik|dijital|sade"),
-            "clock_size" to Regex("saat|buyu|kucu|boyut"),
-            "clock_layout" to Regex("saat|alt alta|yan yana|tek satir|duzen"),
-        )
-
-        internal fun offeredOptions(text: String, options: Map<String, Map<String, Any>>): Map<String, Map<String, Any>> {
-            val t = fold(text) + " "
-            return options.filterKeys { k -> OPTION_WORDS[k]?.containsMatchIn(t) ?: true }
-        }
-
-        /** A clock colour that shows on a wallpaper: dark ones are mixed with white. */
-        internal fun readable(color: String): String {
-            val hex = AiInput.color(color)?.removePrefix("#") ?: return color
-            val rgb = hex.chunked(2).map { it.toInt(16) }
-            val luma = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255
-            if (luma >= MIN_LUMA) return "#$hex"
-            val mix = (MIN_LUMA - luma) / (1 - luma)
-            return "#" + rgb.joinToString("") { "%02X".format((it + (255 - it) * mix).toInt().coerceIn(0, 255)) }
-        }
-        private const val MIN_LUMA = 0.6
-
         private fun message(role: String, content: String) = buildJsonObject {
             put("role", role)
             put("content", content)
         }
-
-        internal fun toolsFor(options: Map<String, Map<String, Any>>, target: Target = Target.LOCK): JsonArray = buildJsonArray {
-            add(OPEN_APP_TOOL)
-            if (options.isNotEmpty()) add(if (target == Target.LOCK) buildLockTool(options) else buildPhoneTool(options))
-        }
-
-        /** customize_phone with the platform's options; none of them is required. */
-        internal fun buildPhoneTool(options: Map<String, Map<String, Any>>): JsonObject = tool(
-            CUSTOMIZE_PHONE,
-            "Telefonun ana ekranının görünümünü (cam teması, simgeler, animasyonlar) ve duvar kâğıdını değiştirir, kaydeder. " +
-                "Yalnızca değiştirmek istediğin alanları gönder; gönderilmeyenler olduğu gibi kalır.",
-            buildJsonObject {
-                put("type", "object")
-                put("properties", JsonObject(options.mapValues { (_, schema) -> toJson(schema) }))
-            },
-        )
-
-        private val OPEN_APP_TOOL: JsonObject = tool(
-            OPEN_APP,
-            "Telefonda kurulu bir uygulamayı adıyla açar (örnek: Kamera, WhatsApp, Ayarlar, Saat).",
-            buildJsonObject {
-                put("type", "object")
-                put("properties", buildJsonObject {
-                    put("app", buildJsonObject {
-                        put("type", "string")
-                        put("description", "Uygulamanın adı")
-                    })
-                })
-                put("required", buildJsonArray { add(JsonPrimitive("app")) })
-            },
-        )
-
-        /** customize_lock_screen with the platform's options; none of them is required. */
-        internal fun buildLockTool(options: Map<String, Map<String, Any>>): JsonObject = tool(
-            CUSTOMIZE_LOCK,
-            "Kilit ekranının görünümünü değiştirir ve kaydeder. Yalnızca değiştirmek istediğin alanları gönder; gönderilmeyenler olduğu gibi kalır.",
-            buildJsonObject {
-                put("type", "object")
-                put("properties", JsonObject(options.mapValues { (_, schema) -> toJson(schema) }))
-            },
-        )
 
         private fun tool(name: String, description: String, parameters: JsonObject) = buildJsonObject {
             put("type", "function")
@@ -693,12 +620,7 @@ class AiEngine(
             is JsonArray -> e.map { plain(it) }
         }
 
-        /** Lower case, Turkish letters folded, punctuation dropped: "Kameram!" -> "kameram". */
-        internal fun fold(s: String): String {
-            val lower = s.lowercase(TR).replace('ı', 'i')
-            val noMarks = Normalizer.normalize(lower, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
-            return noMarks.replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
-        }
+        internal fun fold(s: String): String = Words.fold(s)
 
         /** The installed app the model most likely means, or null. */
         internal fun findApp(wanted: String, apps: List<AiApp>): AiApp? {

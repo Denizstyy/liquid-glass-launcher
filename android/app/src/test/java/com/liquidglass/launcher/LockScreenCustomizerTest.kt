@@ -1,6 +1,7 @@
 package com.liquidglass.launcher
 
-import com.liquidglass.launcher.ai.AiEngine
+import com.liquidglass.tini.AiEngine
+import com.liquidglass.launcher.ai.PhoneTini
 import com.liquidglass.launcher.lock.LockScreenCustomizer
 import com.liquidglass.launcher.model.LauncherSettings
 import com.liquidglass.launcher.model.LockClockFont
@@ -93,7 +94,7 @@ class LockScreenCustomizerTest {
     }
 
     @Test fun toolSchemaHasEveryOption() {
-        val tool = AiEngine.buildLockTool(LockScreenCustomizer(read = { LauncherSettings() }, update = {}).options)
+        val tool = AiEngine(PhoneTini, { error("unused") }).toolsFor(LockScreenCustomizer(read = { LauncherSettings() }, update = {}).options)
         val json = tool.toString()
         assertTrue(json.contains("\"name\":\"customize_lock_screen\""))
         listOf("clock_weight", "clock_font", "clock_size", "clock_layout", "clock_color", "tint_color", "dim", "message", "reset")

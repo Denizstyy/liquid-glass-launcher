@@ -70,8 +70,10 @@ data class LauncherSettings(
     )
 
     /** Every lock screen look option back at its default; enabling and permissions are kept. */
-    fun withDefaultLockLook(): LauncherSettings {
-        val d = LauncherSettings()
+    fun withDefaultLockLook(): LauncherSettings = withLockLookOf(LauncherSettings())
+
+    /** The lock screen's look taken from [d], everything else kept. */
+    fun withLockLookOf(d: LauncherSettings): LauncherSettings {
         return copy(
             lockShowNotifications = d.lockShowNotifications,
             lockShowMedia = d.lockShowMedia,
@@ -90,8 +92,10 @@ data class LauncherSettings(
     }
 
     /** Every home screen look option back at its default; layout, apps and permissions are kept. */
-    fun withDefaultHomeLook(): LauncherSettings {
-        val d = LauncherSettings()
+    fun withDefaultHomeLook(): LauncherSettings = withHomeLookOf(LauncherSettings())
+
+    /** The home screen's look taken from [d], everything else kept. */
+    fun withHomeLookOf(d: LauncherSettings): LauncherSettings {
         return copy(
             blurIntensity = d.blurIntensity,
             refractionStrength = d.refractionStrength,

@@ -1,14 +1,14 @@
 package com.liquidglass.launcher.lock
 
-import com.liquidglass.launcher.ai.AiInput
-import com.liquidglass.launcher.ai.AiLockScreen
-import com.liquidglass.launcher.ai.AiToolOutcome
 import com.liquidglass.launcher.model.LauncherSettings
 import com.liquidglass.launcher.model.LockClockFont
 import com.liquidglass.launcher.model.LockClockLayout
 import com.liquidglass.launcher.model.LockClockSize
 import com.liquidglass.launcher.model.LockClockStyle
 import com.liquidglass.launcher.model.normalizeHexColor
+import com.liquidglass.tini.AiCustomizer
+import com.liquidglass.tini.AiInput
+import com.liquidglass.tini.AiToolOutcome
 import java.util.Locale
 
 /**
@@ -18,14 +18,15 @@ import java.util.Locale
 class LockScreenCustomizer(
     private val read: () -> LauncherSettings,
     private val update: ((LauncherSettings) -> LauncherSettings) -> Unit,
-) : AiLockScreen {
+) : AiCustomizer {
 
     override val options: Map<String, Map<String, Any>> get() = OPTIONS
 
     override fun current(): String = describe(read())
 
     override fun apply(changes: Map<String, Any?>): AiToolOutcome {
-        val result = applyChanges(read(), changes)
+        val before = read()
+        val result = applyChanges(before, changes)
         if (result.changed.isEmpty()) {
             val why = if (result.rejected.isEmpty()) "Değerler zaten böyleydi, bir şey değişmedi." else "Geçersiz değerler: ${result.rejected.joinToString()}."
             return AiToolOutcome(ok = result.rejected.isEmpty(), text = why + " Şu anki ayarlar: " + describe(read()))
@@ -38,7 +39,11 @@ class LockScreenCustomizer(
                 append(". Not: Liquid Glass kilit ekranı kapalı; kullanıcı Ayarlar › Kilit Ekranı bölümünden açmalı.")
             }
         }
-        return AiToolOutcome(ok = true, text = text, summary = "Kilit ekranı: " + result.changed.joinToString())
+        val note = if (result.settings.lockScreenEnabled) null else "Ama Liquid Glass kilit ekranı kapalı; Ayarlar › Kilit Ekranı bölümünden açınca görünür."
+        return AiToolOutcome(ok = true, text = text, summary = "Kilit ekranı: " + result.changed.joinToString(), note = note) {
+            update { it.withLockLookOf(before) }
+            null
+        }
     }
 
     /** [changed] and [rejected] are Turkish labels of the options. */

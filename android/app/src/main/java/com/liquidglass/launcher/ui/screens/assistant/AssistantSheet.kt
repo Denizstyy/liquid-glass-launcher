@@ -16,6 +16,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -67,9 +70,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.liquidglass.launcher.ai.ModelState
-import com.liquidglass.launcher.ai.TiniModelInfo
-import com.liquidglass.launcher.ai.TiniModelStore
 import com.liquidglass.launcher.model.MotionLevel
 import com.liquidglass.launcher.ui.components.AURORA
 import com.liquidglass.launcher.ui.components.GlassGlyph
@@ -85,15 +85,21 @@ import com.liquidglass.launcher.ui.components.shimmer
 import com.liquidglass.launcher.ui.components.staggeredEntrance
 import com.liquidglass.launcher.ui.glass.GlassSurface
 import com.liquidglass.launcher.ui.theme.LocalGlassStyle
+import com.liquidglass.tini.AssistantActions
+import com.liquidglass.tini.AssistantUiState
+import com.liquidglass.tini.ChatMessage
+import com.liquidglass.tini.ModelState
+import com.liquidglass.tini.TiniModelInfo
 import kotlinx.coroutines.delay
 
 private val Suggestions = listOf(
-    "Kamerayı aç",
-    "Moralim biraz bozuk",
+    "Yarın 7 buçuğa alarm kur",
+    "10 dakika sonra çayı hatırlat",
+    "Feneri aç",
     "Duvar kağıdımı mordan turuncuya geçir",
     "Ana ekranımı koyu cam yap, simgeler büyük olsun",
     "Kilit ekranımı gün batımı renklerine boya",
-    "Telefonda ekran görüntüsü nasıl alınır?",
+    "Moralim biraz bozuk",
 )
 
 /** Full-screen glass chat with Tini, which runs on the phone and can open installed apps. */
@@ -120,7 +126,7 @@ fun AssistantSheet(state: AssistantUiState, actions: AssistantActions) {
             Column(Modifier.fillMaxSize()) {
                 Header(state, actions)
                 AnimatedContent(
-                    targetState = !state.ready,
+                    targetState = !state.chatting,
                     transitionSpec = {
                         (fadeIn(tween(220)) + scaleIn(initialScale = 0.97f)) togetherWith (fadeOut(tween(160)) + scaleOut(targetScale = 1.02f))
                     },
@@ -133,6 +139,7 @@ fun AssistantSheet(state: AssistantUiState, actions: AssistantActions) {
                         ModelForm(state, actions)
                     } else {
                         Column(Modifier.fillMaxSize()) {
+                            if (!state.ready) ModelBar(state.model, actions)
                             Conversation(state, actions, Modifier.weight(1f))
                             InputBar(state, actions)
                         }
@@ -167,14 +174,14 @@ private fun Header(state: AssistantUiState, actions: AssistantActions) {
                 when {
                     state.status != null -> state.status
                     state.busy -> "Yanıt yazılıyor…"
-                    else -> "Telefonunda çalışır · sohbet et, uygulama açtır"
+                    else -> "Telefonunda çalışır · sohbet et, iş yaptır"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = style.secondaryContent,
                 maxLines = 1,
             )
         }
-        if (state.ready) {
+        if (state.chatting) {
             HeaderButton(Glyph.Plus, "Yeni sohbet", enabled = state.messages.isNotEmpty()) { actions.newChat() }
         }
         HeaderButton(Glyph.Close, "Kapat") { actions.close() }
@@ -246,12 +253,12 @@ private fun Conversation(state: AssistantUiState, actions: AssistantActions, mod
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(state.messages, key = { it.id }) { m -> Bubble(m, Modifier.animateItem()) }
+        items(state.messages, key = { it.id }) { m -> Bubble(m, Modifier.animateItem()) { actions.accept(m.id) } }
     }
 }
 
 @Composable
-private fun Bubble(m: ChatMessage, modifier: Modifier) {
+private fun Bubble(m: ChatMessage, modifier: Modifier, onOffer: () -> Unit) {
     val style = LocalGlassStyle.current
     val motion = LocalMotion.current
     val enter = remember(m.id) { Animatable(if (motion == MotionLevel.REDUCED) 1f else 0f) }
@@ -334,6 +341,10 @@ private fun Bubble(m: ChatMessage, modifier: Modifier) {
                     Spacer(Modifier.width(6.dp))
                     Text(change, color = style.content, fontSize = 13.sp)
                 }
+            }
+            m.offer?.let { offer ->
+                Spacer(Modifier.height(10.dp))
+                ActionPill(offer.label, primary = true, onClick = onOffer)
             }
             m.note?.let {
                 Spacer(Modifier.height(6.dp))
@@ -421,7 +432,7 @@ private fun InputBar(state: AssistantUiState, actions: AssistantActions) {
 
 @Composable
 private fun ModelForm(state: AssistantUiState, actions: AssistantActions) {
-    val size = TiniModelStore.gb(TiniModelInfo.SIZE)
+    val size = TiniModelInfo.gb(TiniModelInfo.SIZE)
     Column(
         Modifier
             .fillMaxSize()
@@ -429,26 +440,33 @@ private fun ModelForm(state: AssistantUiState, actions: AssistantActions) {
             .padding(horizontal = 22.dp, vertical = 6.dp),
     ) {
         Paragraph("$ASSISTANT_NAME tamamen bu telefonda çalışır: söylediklerin hiçbir yere gönderilmez, internet ya da hesap gerekmez.")
-        Paragraph("Başlamak için Tini'nin dil modelini (${TiniModelInfo.NAME}, $size) bir kez indirmesi gerekiyor. Wi-Fi'da indirmen iyi olur.")
+        Paragraph("Modelsiz de uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir. Sohbet etmek, soru sormak ve yazı yazdırmak için dil modelini (${TiniModelInfo.NAME}, $size) bir kez indirmesi gerekiyor. Wi-Fi'da indirmen iyi olur.")
         Spacer(Modifier.height(8.dp))
         when (val m = state.model) {
-            ModelState.Missing, ModelState.Ready -> Row(Modifier.padding(vertical = 6.dp)) {
+            ModelState.Missing, ModelState.Ready -> Choices {
                 ActionPill("Modeli indir ($size)", primary = true) { actions.downloadModel() }
+                ActionPill("Şimdilik modelsiz kullan") { actions.startWithoutModel() }
             }
             is ModelState.Failed -> {
                 Text(m.message, color = Color(0xFFFF6B60), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 6.dp))
-                Row(Modifier.padding(vertical = 6.dp)) { ActionPill("Yeniden dene", primary = true) { actions.downloadModel() } }
+                Choices {
+                    ActionPill("Yeniden dene", primary = true) { actions.downloadModel() }
+                    ActionPill("Şimdilik modelsiz kullan") { actions.startWithoutModel() }
+                }
             }
             is ModelState.Downloading -> {
                 ProgressBar(m.fraction)
                 val label = buildString {
-                    append(TiniModelStore.gb(m.done)).append(" / ").append(TiniModelStore.gb(m.total))
+                    append(TiniModelInfo.gb(m.done)).append(" / ").append(TiniModelInfo.gb(m.total))
                     m.fraction?.let { append("  ·  %").append((it * 100).toInt()) }
                     if (m.paused) append("  ·  bağlantı bekleniyor")
                 }
                 Note(label)
                 Note("İndirme arka planda sürer; bu ekranı kapatabilirsin.")
-                Row(Modifier.padding(vertical = 6.dp)) { ActionPill("İndirmeyi iptal et", destructive = true) { actions.cancelDownload() } }
+                Choices {
+                    ActionPill("İnerken kullanmaya başla", primary = true) { actions.startWithoutModel() }
+                    ActionPill("İndirmeyi iptal et", destructive = true) { actions.cancelDownload() }
+                }
             }
             ModelState.Verifying -> {
                 ProgressBar(null)
@@ -460,6 +478,52 @@ private fun ModelForm(state: AssistantUiState, actions: AssistantActions) {
             Note("Bu telefonun belleği az: Tini çalışır ama yavaş olabilir. Sohbetten önce diğer uygulamaları kapatmak hızlandırır.")
         }
         Note("Tini küçük bir model kullandığı için bazen yanılabilir ve güncel bilgilere (haber, hava durumu) ulaşamaz. Modeli Ayarlar › Tini AI bölümünden silebilirsin.")
+    }
+}
+
+/** Buttons side by side, or below each other on narrow screens and with large text. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Choices(buttons: @Composable () -> Unit) {
+    FlowRow(
+        Modifier.padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) { buttons() }
+}
+
+/** Above a conversation that has no model yet: where it stands, in one line. */
+@Composable
+private fun ModelBar(model: ModelState, actions: AssistantActions) {
+    val style = LocalGlassStyle.current
+    Column(
+        Modifier
+            .padding(horizontal = 14.dp, vertical = 4.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(style.content.copy(alpha = 0.07f))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when (model) {
+                    is ModelState.Downloading ->
+                        "Dil modeli iniyor" + (model.fraction?.let { " · %${(it * 100).toInt()}" } ?: "") + if (model.paused) " · bağlantı bekleniyor" else ""
+                    ModelState.Verifying -> "Dil modeli kontrol ediliyor…"
+                    is ModelState.Failed -> model.message
+                    else -> "Sohbet için dil modeli gerekiyor"
+                },
+                color = style.secondaryContent,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.weight(1f).padding(vertical = 4.dp),
+            )
+            if (model == ModelState.Missing || model is ModelState.Failed) {
+                Spacer(Modifier.width(10.dp))
+                ActionPill(if (model is ModelState.Failed) "Yeniden dene" else "İndir (${TiniModelInfo.gb(TiniModelInfo.SIZE)})", primary = true) { actions.downloadModel() }
+            }
+        }
+        if (model is ModelState.Downloading) ProgressBar(model.fraction)
     }
 }
 
@@ -502,7 +566,7 @@ private fun ActionPill(text: String, primary: Boolean = false, destructive: Bool
         text,
         color = when {
             primary -> Color.White
-            destructive -> Color(0xFFFF6B60)
+            destructive -> if (style.content.luminance() > 0.5f) Color(0xFFFF8A80) else Color(0xFFB3261E)
             else -> style.content
         },
         fontSize = 14.sp,

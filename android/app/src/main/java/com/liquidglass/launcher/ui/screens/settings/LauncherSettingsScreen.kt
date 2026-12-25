@@ -299,20 +299,20 @@ fun LauncherSettingsScreen(
                                 label = "Modeli sil",
                                 onClick = onDeleteAssistantModel,
                                 glyph = Glyph.Trash,
-                                trailing = com.liquidglass.launcher.ai.TiniModelStore.gb(com.liquidglass.launcher.ai.TiniModelInfo.SIZE),
+                                trailing = com.liquidglass.tini.TiniModelInfo.gb(com.liquidglass.tini.TiniModelInfo.SIZE),
                             )
                         } else {
                             GlassActionRow(
                                 label = "Modeli indir…",
                                 onClick = onAssistantModel,
                                 glyph = Glyph.Sparkle,
-                                trailing = com.liquidglass.launcher.ai.TiniModelStore.gb(com.liquidglass.launcher.ai.TiniModelInfo.SIZE),
+                                trailing = com.liquidglass.tini.TiniModelInfo.gb(com.liquidglass.tini.TiniModelInfo.SIZE),
                             )
                         }
                     }
                     Text(
-                        text = "Tini tamamen bu telefonda çalışır: sorularınız ve uygulamalarınız hiçbir yere gönderilmez, ücret yok. " +
-                            "Bir kez ${com.liquidglass.launcher.ai.TiniModelInfo.NAME} dil modelini indirir; sonra internetsiz de çalışır.",
+                        text = "Tini tamamen bu telefonda çalışır: soruların ve uygulamaların hiçbir yere gönderilmez, ücret yok. " +
+                            "Bir kez ${com.liquidglass.tini.TiniModelInfo.NAME} dil modelini indirir; sonra internetsiz de çalışır.",
                         style = MaterialTheme.typography.bodySmall,
                         color = style.secondaryContent,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),

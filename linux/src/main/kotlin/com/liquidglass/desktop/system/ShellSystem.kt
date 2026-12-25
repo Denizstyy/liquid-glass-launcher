@@ -1,7 +1,6 @@
 package com.liquidglass.desktop.system
 
 import androidx.compose.runtime.Immutable
-import com.liquidglass.desktop.desktop.runCommand
 import com.liquidglass.desktop.model.LauncherSettings
 import com.liquidglass.desktop.model.normalizeHexColor
 import java.io.File
@@ -15,23 +14,20 @@ data class NetworkStatus(val kind: Kind, val name: String?, val signal: Int?, va
     enum class Kind { WIFI, WIRED, NONE }
 }
 
-private fun available(tool: String): Boolean =
-    System.getenv("PATH").orEmpty().split(':').any { it.isNotEmpty() && File(it, tool).canExecute() }
-
 /** Default audio output through PipeWire (`wpctl`) or PulseAudio (`pactl`). */
-class VolumeControl {
-    private val wpctl by lazy { available("wpctl") }
-    private val pactl by lazy { available("pactl") }
+class VolumeControl(private val shell: Shell = Shell.System) {
+    private val wpctl by lazy { shell.has("wpctl") }
+    private val pactl by lazy { shell.has("pactl") }
 
     fun read(): VolumeStatus? {
         if (wpctl) {
             // "Volume: 0.45" or "Volume: 0.45 [MUTED]"
-            val out = runCommand(listOf("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"))?.trim()
+            val out = shell.run(listOf("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"))?.trim()
             if (out != null) parseWpctl(out)?.let { return it }
         }
         if (pactl) {
-            val volume = runCommand(listOf("pactl", "get-sink-volume", "@DEFAULT_SINK@"))
-            val mute = runCommand(listOf("pactl", "get-sink-mute", "@DEFAULT_SINK@"))
+            val volume = shell.run(listOf("pactl", "get-sink-volume", "@DEFAULT_SINK@"))
+            val mute = shell.run(listOf("pactl", "get-sink-mute", "@DEFAULT_SINK@"))
             if (volume != null) return parsePactl(volume, mute.orEmpty())
         }
         return null
@@ -40,8 +36,8 @@ class VolumeControl {
     fun set(percent: Int) {
         val p = percent.coerceIn(0, 150)
         when {
-            wpctl -> runCommand(listOf("wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", String.format(Locale.ROOT, "%.2f", p / 100f)))
-            pactl -> runCommand(listOf("pactl", "set-sink-volume", "@DEFAULT_SINK@", "$p%"))
+            wpctl -> shell.run(listOf("wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", String.format(Locale.ROOT, "%.2f", p / 100f)))
+            pactl -> shell.run(listOf("pactl", "set-sink-volume", "@DEFAULT_SINK@", "$p%"))
         }
     }
 
@@ -57,8 +53,16 @@ class VolumeControl {
 
     fun toggleMute() {
         when {
-            wpctl -> runCommand(listOf("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"))
-            pactl -> runCommand(listOf("pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"))
+            wpctl -> shell.run(listOf("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"))
+            pactl -> shell.run(listOf("pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"))
+        }
+    }
+
+    fun setMuted(muted: Boolean) {
+        val value = if (muted) "1" else "0"
+        when {
+            wpctl -> shell.run(listOf("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", value))
+            pactl -> shell.run(listOf("pactl", "set-sink-mute", "@DEFAULT_SINK@", value))
         }
     }
 
@@ -77,8 +81,8 @@ class VolumeControl {
 }
 
 /** Screen backlight from sysfs; changed through `brightnessctl` (works without root via logind). */
-class BrightnessControl(private val root: File = File("/sys/class/backlight")) {
-    private val tool by lazy { available("brightnessctl") }
+class BrightnessControl(private val root: File = File("/sys/class/backlight"), private val shell: Shell = Shell.System) {
+    private val tool by lazy { shell.has("brightnessctl") }
 
     private fun device(): File? = root.listFiles()?.sortedBy { it.name }?.firstOrNull { File(it, "max_brightness").isFile }
 
@@ -93,22 +97,22 @@ class BrightnessControl(private val root: File = File("/sys/class/backlight")) {
     fun canSet(): Boolean = tool && device() != null
 
     fun set(percent: Int) {
-        if (canSet()) runCommand(listOf("brightnessctl", "-q", "set", "${percent.coerceIn(1, 100)}%"))
+        if (canSet()) shell.run(listOf("brightnessctl", "-q", "set", "${percent.coerceIn(1, 100)}%"))
     }
 }
 
 /** Network state through NetworkManager (`nmcli`), falling back to sysfs link state. */
-class NetworkMonitor(private val netRoot: File = File("/sys/class/net")) {
-    private val nmcli by lazy { available("nmcli") }
+class NetworkMonitor(private val netRoot: File = File("/sys/class/net"), private val shell: Shell = Shell.System) {
+    private val nmcli by lazy { shell.has("nmcli") }
 
     fun read(): NetworkStatus {
         if (nmcli) {
-            val devices = runCommand(listOf("nmcli", "-t", "-f", "TYPE,STATE,CONNECTION", "device"))
-            val radio = runCommand(listOf("nmcli", "-t", "radio", "wifi"))?.trim()
+            val devices = shell.run(listOf("nmcli", "-t", "-f", "TYPE,STATE,CONNECTION", "device"))
+            val radio = shell.run(listOf("nmcli", "-t", "radio", "wifi"))?.trim()
             val wifiEnabled = radio?.let { it == "enabled" }
             if (devices != null) {
                 val wifiSignal = if (devices.lines().any { it.startsWith("wifi:connected") }) {
-                    runCommand(listOf("nmcli", "-t", "-f", "ACTIVE,SIGNAL", "device", "wifi"))
+                    shell.run(listOf("nmcli", "-t", "-f", "ACTIVE,SIGNAL", "device", "wifi"))
                         ?.lines()?.firstOrNull { it.startsWith("yes:") }?.substringAfter(':')?.toIntOrNull()
                 } else {
                     null
@@ -131,7 +135,7 @@ class NetworkMonitor(private val netRoot: File = File("/sys/class/net")) {
     fun watcher(): LineWatcher? = if (nmcli) LineWatcher(listOf("nmcli", "monitor")) else null
 
     fun setWifi(enabled: Boolean) {
-        if (nmcli) runCommand(listOf("nmcli", "radio", "wifi", if (enabled) "on" else "off"), timeoutMs = 5_000)
+        if (nmcli) shell.run(listOf("nmcli", "radio", "wifi", if (enabled) "on" else "off"), 5_000)
     }
 
     companion object {
@@ -153,27 +157,27 @@ class NetworkMonitor(private val netRoot: File = File("/sys/class/net")) {
 }
 
 /** Session actions; each returns an error message, or null on success. */
-class PowerActions(private val wayland: Boolean = System.getenv("WAYLAND_DISPLAY") != null) {
+class PowerActions(private val wayland: Boolean = System.getenv("WAYLAND_DISPLAY") != null, private val shell: Shell = Shell.System) {
     /** The locker [lock] would start, or null when none is installed. */
     fun lockerName(): String? = when {
-        wayland && available("swaylock") -> "swaylock"
-        wayland && available("gtklock") -> "gtklock"
-        available("light-locker-command") -> "light-locker"
-        available("xscreensaver-command") -> "xscreensaver"
-        available("xdg-screensaver") -> "xdg-screensaver"
-        available("i3lock") -> "i3lock"
+        wayland && shell.has("swaylock") -> "swaylock"
+        wayland && shell.has("gtklock") -> "gtklock"
+        shell.has("light-locker-command") -> "light-locker"
+        shell.has("xscreensaver-command") -> "xscreensaver"
+        shell.has("xdg-screensaver") -> "xdg-screensaver"
+        shell.has("i3lock") -> "i3lock"
         else -> null
     }
 
     /** Locks with the first locker found; swaylock and i3lock follow [look], the others keep their own style. */
     fun lock(look: LockLook = LockLook()): String? = when {
         // Under Wayland only a Wayland locker (ext-session-lock) can cover the screen.
-        wayland && available("swaylock") && detach(swaylockCommand(look)) -> null
-        wayland && available("gtklock") && detach(listOf("gtklock", "-d")) -> null
-        available("light-locker-command") && runCommand(listOf("light-locker-command", "-l"), 3_000) != null -> null
-        available("xscreensaver-command") && runCommand(listOf("xscreensaver-command", "-lock"), 3_000) != null -> null
-        available("xdg-screensaver") && runCommand(listOf("xdg-screensaver", "lock"), 5_000) != null -> null
-        available("i3lock") && detach(i3lockCommand(look)) -> null
+        wayland && shell.has("swaylock") && shell.detach(swaylockCommand(look)) -> null
+        wayland && shell.has("gtklock") && shell.detach(listOf("gtklock", "-d")) -> null
+        shell.has("light-locker-command") && shell.run(listOf("light-locker-command", "-l"), 3_000) != null -> null
+        shell.has("xscreensaver-command") && shell.run(listOf("xscreensaver-command", "-lock"), 3_000) != null -> null
+        shell.has("xdg-screensaver") && shell.run(listOf("xdg-screensaver", "lock"), 5_000) != null -> null
+        shell.has("i3lock") && shell.detach(i3lockCommand(look)) -> null
         else -> if (wayland) "Ekran kilitleyici bulunamadı (swaylock kurun)" else "Ekran kilitleyici bulunamadı (light-locker, xscreensaver veya i3lock kurun)"
     }
 
@@ -182,30 +186,18 @@ class PowerActions(private val wayland: Boolean = System.getenv("WAYLAND_DISPLAY
     fun powerOff(): String? = systemctl("poweroff")
 
     private fun systemctl(action: String): String? =
-        if (runCommand(listOf("systemctl", action), 10_000) != null) null else "İşlem yapılamadı: systemctl $action"
-
-    private fun detach(command: List<String>): Boolean = try {
-        ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()
-        true
-    } catch (e: java.io.IOException) {
-        false
-    }
+        if (shell.run(listOf("systemctl", action), 10_000) != null) null else "İşlem yapılamadı: systemctl $action"
 }
 
 /** Opens files and folders with the user's default application. */
 object FileOpener {
     fun open(file: File): Boolean {
         val command = when {
-            available("gio") -> listOf("gio", "open", file.absolutePath)
-            available("xdg-open") -> listOf("xdg-open", file.absolutePath)
+            Shell.System.has("gio") -> listOf("gio", "open", file.absolutePath)
+            Shell.System.has("xdg-open") -> listOf("xdg-open", file.absolutePath)
             else -> return false
         }
-        return try {
-            ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()
-            true
-        } catch (e: java.io.IOException) {
-            false
-        }
+        return Shell.System.detach(command)
     }
 }
 

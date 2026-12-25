@@ -38,6 +38,8 @@ install -D -m 0644 "$here/liquid-glass.xsession.desktop" "$work/pkg/usr/share/xs
 install -D -m 0755 "$here/liquid-glass-wayland-session" "$work/pkg/usr/bin/liquid-glass-wayland-session"
 install -D -m 0644 "$here/liquid-glass-wayland.session.desktop" "$work/pkg/usr/share/wayland-sessions/liquid-glass-wayland.desktop"
 rm -f "$work/pkg/opt/liquid-glass-launcher/lib/liquid-glass-launcher-liquid-glass-launcher.desktop"
+# jpackage copies resources without their permissions; Tini's engine is a program.
+chmod 0755 "$work/pkg/opt/liquid-glass-launcher/lib/app/resources/tini/llama-server"
 
 for script in postinst postrm; do
     cat > "$work/pkg/DEBIAN/$script" <<'SCRIPT'

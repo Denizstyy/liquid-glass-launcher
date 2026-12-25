@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,12 +45,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.liquidglass.desktop.ai.AiKeySource
 import com.liquidglass.desktop.model.LauncherSettings
 import com.liquidglass.desktop.model.MotionLevel
 import com.liquidglass.desktop.model.ThemeMode
 import com.liquidglass.desktop.model.ViewMode
 import com.liquidglass.desktop.system.UpdateState
+import com.liquidglass.tini.AssistantUiState
+import com.liquidglass.tini.ModelState
+import com.liquidglass.tini.TiniModelInfo
 import kotlin.math.roundToInt
 
 interface SettingsActions {
@@ -60,9 +63,12 @@ interface SettingsActions {
     fun setAutostart(enabled: Boolean)
     fun rescan()
     fun quit()
-    fun openAssistantKey()
-    /** Closes settings and opens the assistant, to describe the lock screen in words. */
-    fun customizeLockWithAssistant() = Unit
+    /** Closes settings and opens Tini, e.g. to describe a look in words. */
+    fun openAssistant() = Unit
+    fun downloadModel() = Unit
+    fun cancelModelDownload() = Unit
+    fun deleteModel() = Unit
+    fun deleteOldKey() = Unit
     fun checkUpdate() = Unit
     fun installUpdate() = Unit
     fun restartForUpdate() = Unit
@@ -89,7 +95,10 @@ fun SettingsPanel(
     actions: SettingsActions,
     toggleCommand: String,
     shellMode: Boolean = false,
-    aiKeySource: AiKeySource? = null,
+    /** Tini's state; null where there is no assistant. */
+    assistant: AssistantUiState? = null,
+    /** An API key saved by a version before Tini is still on disk. */
+    hasOldKey: Boolean = false,
     update: UpdateState? = null,
     appVersion: String = "",
 ) {
@@ -132,25 +141,48 @@ fun SettingsPanel(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
-                    if (aiKeySource != null) {
-                        Section("Yapay Zeka Asistanı") {
-                            SwitchRow("Asistanı göster", "Arama sonuçlarında ve sağ üstte Claude asistanı", settings.assistantEnabled) { v -> actions.update { it.copy(assistantEnabled = v) } }
-                            SwitchRow("Hızlı yanıt", "Claude'un hızlı modu: yaklaşık iki kat hızlı yazar, Anthropic bu modda iki kat ücret alır", settings.assistantFast) { v -> actions.update { it.copy(assistantFast = v) } }
+                    if (assistant != null) {
+                        Section("Tini AI") {
+                            SwitchRow("Tini'yi göster", "Arama sonuçlarında ve sağ üstte; aramada Tab ya da Ctrl+Boşluk da açar", settings.assistantEnabled) { v -> actions.update { it.copy(assistantEnabled = v) } }
+                            SwitchRow("Modeli bellekte tut", "Bir kez yüklenir, sorular beklemeden cevaplanır; yaklaşık 2 GB bellek kullanır", settings.tiniKeepLoaded) { v -> actions.update { it.copy(tiniKeepLoaded = v) } }
+                            val size = TiniModelInfo.gb(TiniModelInfo.SIZE)
+                            val model = assistant.model
                             Text(
-                                when (aiKeySource) {
-                                    AiKeySource.STORED -> "API anahtarı kayıtlı."
-                                    AiKeySource.ENVIRONMENT -> "ANTHROPIC_API_KEY ya da `ant auth login` oturumu kullanılıyor."
-                                    AiKeySource.NONE -> "Henüz API anahtarı girilmedi."
+                                when (model) {
+                                    ModelState.Ready -> "Dil modeli hazır: ${TiniModelInfo.NAME}, $size."
+                                    ModelState.Missing -> "Dil modeli henüz indirilmedi (${TiniModelInfo.NAME}, $size)."
+                                    is ModelState.Downloading -> "Model indiriliyor" + (model.fraction?.let { ": %${(it * 100).toInt()}" } ?: "") + if (model.paused) " (bağlantı bekleniyor)" else ""
+                                    ModelState.Verifying -> "İndirilen model kontrol ediliyor…"
+                                    is ModelState.Failed -> model.message
                                 },
                                 color = palette.secondary,
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(8.dp)) {
-                                PillButton(if (aiKeySource == AiKeySource.NONE) "API anahtarı gir…" else "Anahtarı değiştir…", actions::openAssistantKey)
+                                when (model) {
+                                    ModelState.Ready -> {
+                                        if (settings.assistantEnabled) PillButton("Tini'yi aç", actions::openAssistant)
+                                        PillButton("Modeli sil ($size)", actions::deleteModel)
+                                    }
+                                    ModelState.Missing, is ModelState.Failed -> PillButton("Modeli indir ($size)", actions::downloadModel)
+                                    is ModelState.Downloading -> PillButton("İndirmeyi iptal et", actions::cancelModelDownload)
+                                    ModelState.Verifying -> Unit
+                                }
+                                if (hasOldKey) {
+                                    var deleted by remember { mutableStateOf(false) }
+                                    if (!deleted) {
+                                        PillButton("Eski API anahtarını sil", {
+                                            actions.deleteOldKey()
+                                            deleted = true
+                                        })
+                                    }
+                                }
                             }
                             Text(
-                                "Asistan sorularınızı ve kurulu uygulama listenizi yanıt için Anthropic'e gönderir. Arama alanında Tab ya da Ctrl+Boşluk asistanı açar.",
+                                "Tini tamamen bu bilgisayarda çalışır: soruların ve uygulamaların hiçbir yere gönderilmez, hesap ya da ücret yok. " +
+                                    "Modeli bir kez indirir; sonra internetsiz de çalışır." +
+                                    if (hasOldKey) " Önceki sürümün istediği API anahtarı artık kullanılmıyor." else "",
                                 color = palette.secondary,
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -187,7 +219,7 @@ fun SettingsPanel(
                             actions.update { it.copy(lockIgnoreEmptyPassword = v) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(8.dp)) {
-                            if (aiKeySource != null && settings.assistantEnabled) PillButton("Claude ile tarif ederek özelleştir", actions::customizeLockWithAssistant)
+                            if (assistant != null && settings.assistantEnabled) PillButton("Tini'ye tarif ederek özelleştir", actions::openAssistant)
                             PillButton("Varsayılana döndür", { actions.update { it.withDefaultLockLook() } })
                         }
                     }
@@ -332,7 +364,7 @@ private val LockAccents = listOf(
     "Beyaz" to "#FFFFFF",
 )
 
-/** Color dots; a custom [selected] color (e.g. one Claude picked) is shown as an extra dot. */
+/** Color dots; a custom [selected] color (e.g. one Tini picked) is shown as an extra dot. */
 @Composable
 private fun ColorRow(label: String, swatches: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
     val palette = LocalPalette.current

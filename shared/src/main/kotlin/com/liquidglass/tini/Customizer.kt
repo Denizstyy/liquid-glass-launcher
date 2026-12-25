@@ -1,25 +1,26 @@
-package com.liquidglass.desktop.ai
+package com.liquidglass.tini
 
 /**
- * The lock screen look the assistant may change through the customize_lock_screen tool. Each
- * platform lists its own options; the engine only forwards what the model sends.
+ * A look Tini may change through a customize tool: the lock screen, or the home screen and
+ * wallpaper. Each platform lists its own options; the engine only forwards what was asked for.
  */
-interface AiLockScreen {
-    /**
-     * JSON Schema of each option by name. Every option is optional in a call. Must return the
-     * same map on every call: it is part of the cached request prefix.
-     */
+interface AiCustomizer {
+    /** JSON Schema of each option by name. Every option is optional in a call. */
     val options: Map<String, Map<String, Any>>
 
-    /** One line describing the current values; the model sees it at the start of every turn. */
+    /** One line describing the current values. */
     fun current(): String
 
-    /** Applies [changes] (option name to the value the model sent). Called on a background thread. */
+    /** Applies [changes] (option name to the requested value). Called on a background thread. */
     fun apply(changes: Map<String, Any?>): AiToolOutcome
 }
 
-/** [text] goes back to the model; [summary] (when [ok]) is shown to the user under the reply. */
-data class AiToolOutcome(val ok: Boolean, val text: String, val summary: String? = null)
+/**
+ * [text] describes what happened; [summary] (when [ok]) is shown to the user under the reply.
+ * [note] is something the user should know besides, e.g. why the change is not visible yet.
+ * [undo] puts back what was there before and returns what it could not put back, if anything.
+ */
+data class AiToolOutcome(val ok: Boolean, val text: String, val summary: String? = null, val note: String? = null, val undo: (() -> String?)? = null)
 
 /** Readers for loosely typed tool input; each returns null for a missing or wrongly typed value. */
 object AiInput {

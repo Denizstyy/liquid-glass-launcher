@@ -18,8 +18,8 @@ android {
         applicationId = "com.liquidglass.launcher"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10
-        versionName = "1.8.0"
+        versionCode = 11
+        versionName = "1.9.0"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -39,6 +39,10 @@ android {
     // Tini's model server is built from the llama.cpp submodule (see buildLlamaServer below).
     ndkVersion = "29.0.14206865"
     sourceSets["main"].jniLibs.directories += layout.buildDirectory.dir("llama/jniLibs").get().asFile.path
+
+    // Tini itself is the same on Android and Linux; both apps compile it from here.
+    sourceSets["main"].kotlin.directories += rootProject.file("../shared/src/main/kotlin").path
+    sourceSets["test"].kotlin.directories += rootProject.file("../shared/src/test/kotlin").path
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

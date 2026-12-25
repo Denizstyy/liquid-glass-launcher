@@ -1,10 +1,10 @@
 package com.liquidglass.desktop.state
 
-import com.liquidglass.desktop.ai.AiInput
-import com.liquidglass.desktop.ai.AiLockScreen
-import com.liquidglass.desktop.ai.AiToolOutcome
 import com.liquidglass.desktop.model.LauncherSettings
 import com.liquidglass.desktop.model.normalizeHexColor
+import com.liquidglass.tini.AiCustomizer
+import com.liquidglass.tini.AiInput
+import com.liquidglass.tini.AiToolOutcome
 
 /**
  * Lets the assistant restyle the screen locker the desktop session starts. [locker] names the
@@ -14,14 +14,15 @@ class LockerCustomizer(
     private val read: () -> LauncherSettings,
     private val update: ((LauncherSettings) -> LauncherSettings) -> Unit,
     private val locker: () -> String?,
-) : AiLockScreen {
+) : AiCustomizer {
 
     override val options: Map<String, Map<String, Any>> get() = OPTIONS
 
     override fun current(): String = describe(read(), locker())
 
     override fun apply(changes: Map<String, Any?>): AiToolOutcome {
-        val result = applyChanges(read(), changes)
+        val before = read()
+        val result = applyChanges(before, changes)
         if (result.changed.isEmpty()) {
             val why = if (result.rejected.isEmpty()) "Değerler zaten böyleydi, bir şey değişmedi." else "Geçersiz değerler: ${result.rejected.joinToString()}."
             return AiToolOutcome(ok = result.rejected.isEmpty(), text = why + " Şu anki ayarlar: " + current())
@@ -36,7 +37,11 @@ class LockerCustomizer(
                 append(" Not: kurulu kilitleyici ${name ?: "yok"}; bu ayarlar yalnızca swaylock ve i3lock'ta görünür, kullanıcıya swaylock kurmasını öner.")
             }
         }
-        return AiToolOutcome(ok = true, text = text, summary = "Ekran kilidi: " + result.changed.joinToString())
+        val note = if (name in STYLED) null else "Ama bu görünümü yalnız swaylock ve i3lock gösterebiliyor; görmek için birini kur (örnek: sudo apt install swaylock)."
+        return AiToolOutcome(ok = true, text = text, summary = "Ekran kilidi: " + result.changed.joinToString(), note = note) {
+            update { it.withLockLookOf(before) }
+            null
+        }
     }
 
     data class Result(val settings: LauncherSettings, val changed: List<String>, val rejected: List<String>)

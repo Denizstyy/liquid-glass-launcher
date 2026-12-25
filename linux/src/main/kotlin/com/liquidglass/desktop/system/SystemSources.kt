@@ -21,14 +21,14 @@ class BatteryReader(private val root: File = File("/sys/class/power_supply")) {
 }
 
 /** MPRIS media players through `playerctl`, when installed. */
-class MediaSource {
-    private val available: Boolean by lazy { runCommand(listOf("playerctl", "--version")) != null }
+class MediaSource(private val shell: Shell = Shell.System) {
+    private val available: Boolean by lazy { shell.has("playerctl") }
 
     fun isAvailable(): Boolean = available
 
     fun read(): MediaInfo? {
         if (!available) return null
-        val out = runCommand(
+        val out = shell.run(
             listOf("playerctl", "metadata", "--format", "{{playerName}}\u001f{{status}}\u001f{{title}}\u001f{{artist}}"),
         )?.trim() ?: return null
         val parts = out.split('\u001f')
@@ -44,7 +44,7 @@ class MediaSource {
     fun previous() = command("previous")
 
     private fun command(action: String) {
-        if (available) runCommand(listOf("playerctl", action))
+        if (available) shell.run(listOf("playerctl", action))
     }
 }
 

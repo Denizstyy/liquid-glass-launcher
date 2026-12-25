@@ -1,7 +1,4 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
-import java.util.zip.ZipFile
-import java.util.zip.ZipOutputStream
-import java.util.zip.ZipEntry
 
 plugins {
     kotlin("jvm") version "2.5.0"
@@ -11,21 +8,14 @@ plugins {
 }
 
 val composeVersion = "1.13.0"
-val anthropicVersion = "3.25.0"
-
-val anthropicCore: Configuration by configurations.creating
-val r8Tool: Configuration by configurations.creating
-val shrunkSdk = layout.buildDirectory.file("sdk/anthropic-java-core-min.jar")
-
-listOf("runtimeClasspath", "testRuntimeClasspath").forEach { name ->
-    configurations.named(name) { exclude(group = "com.anthropic", module = "anthropic-java-core") }
-}
-
 group = "com.liquidglass"
-version = "1.8.0"
+version = "1.9.0"
 
 kotlin {
     jvmToolchain(21)
+    // Tini itself is the same on Android and Linux; both apps compile it from here.
+    sourceSets["main"].kotlin.srcDir("../shared/src/main/kotlin")
+    sourceSets["test"].kotlin.srcDir("../shared/src/test/kotlin")
 }
 
 dependencies {
@@ -36,107 +26,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("net.java.dev.jna:jna:5.19.1")
     implementation("net.java.dev.jna:jna-platform:5.19.1")
-    implementation("com.anthropic:anthropic-java:$anthropicVersion")
-    // At runtime the SDK core is replaced by a copy shrunk to what the assistant uses (see shrinkAnthropicSdk);
-    // these are the core's own runtime dependencies, which the exclusion below would otherwise drop.
-    runtimeOnly("com.fasterxml.jackson.core:jackson-databind:2.18.13")
-    runtimeOnly("com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.18.13")
-    runtimeOnly("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.18.13")
-    runtimeOnly("com.fasterxml.jackson.module:jackson-module-kotlin:2.18.13")
-    runtimeOnly("org.jetbrains.kotlin:kotlin-reflect:1.9.0")
-    runtimeOnly("io.opentelemetry:opentelemetry-api:1.62.0")
-    runtimeOnly(files(shrunkSdk).builtBy("shrinkAnthropicSdk"))
-    anthropicCore("com.anthropic:anthropic-java-core:$anthropicVersion") { isTransitive = false }
-    r8Tool("com.android.tools:r8:9.6.3")
 
     testImplementation(kotlin("test"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.compose.ui:ui-test-junit4:$composeVersion")
-}
-
-/**
- * The SDK core jar holds every API model (about 56 MB); the assistant needs a small part of it.
- * R8 keeps only what the classes in com.liquidglass.desktop.ai reach, plus what the SDK's own
- * rules keep for Jackson. Nothing is renamed or optimized, so reflection still sees the original
- * names. AiTest runs against this shrunk jar.
- */
-val shrinkAnthropicSdk = tasks.register<JavaExec>("shrinkAnthropicSdk") {
-    dependsOn("compileKotlin")
-    val rules = layout.buildDirectory.file("sdk/rules.pro")
-    val aiClasses = layout.buildDirectory.dir("classes/kotlin/main")
-    inputs.files(anthropicCore)
-    inputs.dir(aiClasses)
-    outputs.file(shrunkSdk)
-    classpath = r8Tool
-    mainClass.set("com.android.tools.r8.R8")
-    val javaHome = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }.map { it.metadata.installationPath.asFile }
-    val libraries = configurations.named("runtimeClasspath")
-    val work = layout.buildDirectory.dir("sdk/work")
-    doFirst {
-        val core = anthropicCore.singleFile
-        val jar = ZipFile(core)
-        val entry: ZipEntry? = jar.getEntry("META-INF/proguard/anthropic-java-core.pro")
-        val sdkRules: String = if (entry == null) "" else String(jar.getInputStream(entry).readAllBytes())
-        jar.close()
-        val dir = work.get().asFile.apply { deleteRecursively(); mkdirs() }
-        // Only the assistant's own classes act as roots; the rest of the app is not needed here.
-        val roots = dir.resolve("roots.jar")
-        ZipOutputStream(roots.outputStream()).use { out ->
-            val base = aiClasses.get().asFile
-            base.resolve("com/liquidglass/desktop/ai").walkTopDown().filter { it.isFile && it.name.endsWith(".class") }.forEach { f ->
-                out.putNextEntry(ZipEntry(f.relativeTo(base).invariantSeparatorsPath))
-                out.write(f.readBytes())
-                out.closeEntry()
-            }
-        }
-        rules.get().asFile.writeText(
-            buildString {
-                appendLine("-keep class com.liquidglass.desktop.ai.** { *; }")
-                // The OkHttp client module builds on core classes too; it stays a separate jar.
-                appendLine("-keep class com.anthropic.client.okhttp.** { *; }")
-                appendLine("-dontobfuscate")
-                appendLine("-dontoptimize")
-                appendLine("-dontwarn **")
-                appendLine("-ignorewarnings")
-                appendLine("-keepattributes *")
-                appendLine(sdkRules)
-            },
-        )
-        val all = libraries.get().files.filter { it.name.endsWith(".jar") && !it.name.startsWith("anthropic-java-core-min") }
-        val (clientJars, libs) = all.partition { it.name.startsWith("anthropic-java-client-okhttp") }
-        args(
-            buildList {
-                add("--classfile"); add("--release")
-                add("--output"); add(dir.resolve("out.jar").absolutePath)
-                add("--lib"); add(javaHome.get().absolutePath)
-                libs.forEach { add("--lib"); add(it.absolutePath) }
-                add("--pg-conf"); add(rules.get().asFile.absolutePath)
-                add(core.absolutePath)
-                add(roots.absolutePath)
-                clientJars.forEach { add(it.absolutePath) }
-            },
-        )
-    }
-    doLast {
-        // Drop the root classes again: the app jar and the client jar already have them.
-        val src = ZipFile(work.get().asFile.resolve("out.jar"))
-        ZipOutputStream(shrunkSdk.get().asFile.outputStream()).use { out ->
-            src.entries().asSequence().filter { !it.name.startsWith("com/liquidglass/") && !it.name.startsWith("com/anthropic/client/okhttp/") && !it.name.startsWith("META-INF/versions/") && !it.isDirectory }.forEach { e ->
-                out.putNextEntry(ZipEntry(e.name))
-                out.write(src.getInputStream(e).readAllBytes())
-                out.closeEntry()
-            }
-            // R8 does not carry the Kotlin module file over; kotlin-reflect reads it.
-            val original = ZipFile(anthropicCore.singleFile)
-            original.entries().asSequence().filter { it.name.endsWith(".kotlin_module") }.forEach { e ->
-                out.putNextEntry(ZipEntry(e.name))
-                out.write(original.getInputStream(e).readAllBytes())
-                out.closeEntry()
-            }
-            original.close()
-        }
-        src.close()
-    }
 }
 
 tasks.test {
@@ -145,9 +38,21 @@ tasks.test {
     systemProperty("liquidglass.screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
 }
 
+/** Tini's engine as packaging/build-llama-server.sh leaves it: -PtiniEngine=DIR or TINI_ENGINE. */
+val tiniEngine = providers.gradleProperty("tiniEngine").orElse(providers.environmentVariable("TINI_ENGINE"))
+/** The Java that goes into the packages, see packaging/fetch-jdk.sh: -PpackagingJdk=DIR or PACKAGING_JDK. */
+val packagingJdk = providers.gradleProperty("packagingJdk").orElse(providers.environmentVariable("PACKAGING_JDK"))
+
+val engineResources = tasks.register<Sync>("engineResources") {
+    into(layout.buildDirectory.dir("appResources"))
+    if (tiniEngine.isPresent) from(tiniEngine) { into("linux-x64/tini") }
+}
+tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(engineResources) }
+
 compose.desktop {
     application {
         mainClass = "com.liquidglass.desktop.MainKt"
+        packagingJdk.orNull?.let { javaHome = it }
         jvmArgs += listOf("-Xmx512m", "-Dsun.java2d.uiScale.enabled=true", "-Dskiko.renderApi=OPENGL")
         nativeDistributions {
             targetFormats(TargetFormat.Deb)
@@ -156,7 +61,8 @@ compose.desktop {
             description = "Liquid Glass görünümlü uygulama başlatıcı"
             vendor = "Liquid Glass Launcher"
             licenseFile.set(rootProject.file("../LICENSE"))
-            modules("java.instrument", "jdk.unsupported", "java.management", "jdk.localedata", "jdk.charsets")
+            modules("java.instrument", "jdk.unsupported", "java.management", "jdk.localedata", "jdk.charsets", "java.net.http")
+            appResourcesRootDir.set(layout.buildDirectory.dir("appResources"))
             linux {
                 iconFile.set(project.file("packaging/liquid-glass-launcher.png"))
                 shortcut = true
@@ -174,10 +80,23 @@ compose.desktop {
 
 val distDir = layout.buildDirectory.dir("dist")
 
+// jpackage copies resources without their permissions; the engine is a program.
+tasks.matching { it.name == "createDistributable" }.configureEach {
+    val server = layout.buildDirectory.file("compose/binaries/main/app/liquid-glass-launcher/lib/app/resources/tini/llama-server")
+    doLast { server.get().asFile.let { if (it.isFile) it.setExecutable(true, false) } }
+}
+
+/** The packages must start on every distribution the site lists, and carry the engine. */
+val checkPortable = tasks.register<Exec>("checkPortable") {
+    group = "verification"
+    dependsOn("createDistributable")
+    commandLine("sh", "packaging/check-portable.sh", layout.buildDirectory.dir("compose/binaries/main/app/liquid-glass-launcher").get().asFile.absolutePath)
+}
+
 /** Final .deb with portable dependencies and plain-file desktop integration. */
 val finalDeb = tasks.register<Exec>("finalDeb") {
     group = "distribution"
-    dependsOn("packageDeb")
+    dependsOn("packageDeb", checkPortable)
     val input = layout.buildDirectory.file("compose/binaries/main/deb/liquid-glass-launcher_${project.version}_amd64.deb")
     val output = distDir.map { it.file("liquid-glass-launcher_${project.version}_amd64.deb") }
     inputs.file(input)
@@ -190,7 +109,7 @@ val finalDeb = tasks.register<Exec>("finalDeb") {
 /** Distribution-independent archive: bundled runtime plus per-user install script. */
 val portableTar = tasks.register<Tar>("portableTar") {
     group = "distribution"
-    dependsOn("createDistributable")
+    dependsOn("createDistributable", checkPortable)
     archiveFileName.set("liquid-glass-launcher-${project.version}-linux-x64.tar.gz")
     destinationDirectory.set(distDir)
     compression = Compression.GZIP

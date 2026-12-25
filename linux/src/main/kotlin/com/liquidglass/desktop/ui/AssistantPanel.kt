@@ -14,7 +14,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,7 +31,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicSecureTextField
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
@@ -59,25 +60,26 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.liquidglass.desktop.ai.AiKeySource
 import com.liquidglass.desktop.model.MotionLevel
-import com.liquidglass.desktop.state.AssistantActions
-import com.liquidglass.desktop.state.AssistantUiState
-import com.liquidglass.desktop.state.ChatMessage
+import com.liquidglass.tini.AssistantActions
+import com.liquidglass.tini.AssistantUiState
+import com.liquidglass.tini.ChatMessage
+import com.liquidglass.tini.ModelState
+import com.liquidglass.tini.TiniModelInfo
 
 private val Suggestions = listOf(
-    "Bir metin düzenleyici aç",
-    "Bu akşam için 3 maddelik bir çalışma planı yap",
-    "Fotoğraf düzenlemek için hangi uygulamam var?",
-    "Kilit ekranımı mor ve sade yap",
-    "Linux'ta ekran görüntüsü nasıl alırım?",
+    "Masaüstümü koyu yap, simgeleri büyüt",
+    "Duvar kağıdımı mordan turuncuya geçir",
+    "10 dakika sonra çayı hatırlat",
+    "Sesi %40 yap",
+    "250'nin yüzde 18'i kaç?",
+    "Bana kısa bir hikâye anlat",
 )
 
-/** Full-window assistant overlay: chat with Claude, which can also open installed apps. */
+/** Full-window overlay: chat with Tini, which runs on this computer and can also work it. */
 @Composable
 fun AssistantPanel(state: AssistantUiState, actions: AssistantActions) {
     Box(
@@ -95,15 +97,16 @@ fun AssistantPanel(state: AssistantUiState, actions: AssistantActions) {
             Column(Modifier.fillMaxSize()) {
                 Header(state, actions)
                 AnimatedContent(
-                    targetState = state.keyFormOpen || !state.ready,
+                    targetState = !state.chatting,
                     transitionSpec = { (fadeIn(tween(220)) + scaleIn(initialScale = 0.97f)) togetherWith (fadeOut(tween(160)) + scaleOut(targetScale = 1.02f)) },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     label = "assistantBody",
-                ) { keyForm ->
-                    if (keyForm) {
-                        KeyForm(state, actions)
+                ) { noModel ->
+                    if (noModel) {
+                        ModelForm(state, actions)
                     } else {
                         Column(Modifier.fillMaxSize()) {
+                            if (!state.ready) ModelBar(state.model, actions)
                             Conversation(state, actions, Modifier.weight(1f))
                             InputBar(state, actions)
                         }
@@ -125,17 +128,14 @@ private fun Header(state: AssistantUiState, actions: AssistantActions) {
         ) { GlyphIcon(Glyph.Sparkle, Color.White, size = 20.dp) }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text("Asistan", color = palette.content, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text("Tini AI", color = palette.content, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                if (state.busy) "Yanıt yazılıyor…" else "Claude ile sohbet edin, uygulama açtırın",
+                state.status ?: if (state.busy) "Yanıt yazılıyor…" else "Bilgisayarında çalışır · sohbet et, iş yaptır",
                 color = palette.secondary,
                 fontSize = 12.sp,
             )
         }
-        if (state.ready && !state.keyFormOpen) {
-            HeaderButton(Glyph.Plus, "Yeni sohbet", enabled = state.messages.isNotEmpty()) { actions.newChat() }
-            HeaderButton(Glyph.Key, "API anahtarı") { actions.showKeyForm(true) }
-        }
+        if (state.chatting) HeaderButton(Glyph.Plus, "Yeni sohbet", enabled = state.messages.isNotEmpty()) { actions.newChat() }
         HeaderButton(Glyph.Close, "Kapat") { actions.close() }
     }
 }
@@ -162,7 +162,7 @@ private fun Conversation(state: AssistantUiState, actions: AssistantActions, mod
     }
     if (state.messages.isEmpty()) {
         Column(modifier.fillMaxWidth().padding(horizontal = 32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Ne yapmak istersiniz?", color = palette.content, fontSize = 26.sp, fontWeight = FontWeight.Light, modifier = Modifier.staggeredEntrance(0))
+            Text("Ne yapalım?", color = palette.content, fontSize = 26.sp, fontWeight = FontWeight.Light, modifier = Modifier.staggeredEntrance(0))
             Spacer(Modifier.height(18.dp))
             Suggestions.forEachIndexed { i, s ->
                 val interaction = remember { MutableInteractionSource() }
@@ -183,12 +183,12 @@ private fun Conversation(state: AssistantUiState, actions: AssistantActions, mod
         return
     }
     LazyColumn(modifier.fillMaxWidth(), state = listState, contentPadding = PaddingValues(horizontal = 22.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(state.messages, key = { it.id }) { m -> Bubble(m, Modifier.animateItem()) }
+        items(state.messages, key = { it.id }) { m -> Bubble(m, Modifier.animateItem()) { actions.accept(m.id) } }
     }
 }
 
 @Composable
-private fun Bubble(m: ChatMessage, modifier: Modifier) {
+private fun Bubble(m: ChatMessage, modifier: Modifier, onOffer: () -> Unit) {
     val palette = LocalPalette.current
     val motion = LocalMotion.current
     val enter = remember(m.id) { androidx.compose.animation.core.Animatable(if (motion == MotionLevel.REDUCED) 1f else 0f) }
@@ -261,6 +261,10 @@ private fun Bubble(m: ChatMessage, modifier: Modifier) {
                     Text(change, color = palette.content, fontSize = 13.sp)
                 }
             }
+            m.offer?.let { offer ->
+                Spacer(Modifier.height(10.dp))
+                ActionPill(offer.label, primary = true, onClick = onOffer)
+            }
             m.note?.let {
                 Spacer(Modifier.height(6.dp))
                 Text(it, color = palette.secondary, fontSize = 11.sp)
@@ -294,7 +298,7 @@ private fun InputBar(state: AssistantUiState, actions: AssistantActions) {
                 .background(palette.content.copy(alpha = 0.08f))
                 .padding(horizontal = 18.dp, vertical = 13.dp),
         ) {
-            if (field.text.isEmpty()) Text("Bir şey sorun ya da \"… aç\" deyin", color = palette.secondary, fontSize = 15.sp)
+            if (field.text.isEmpty()) Text("Bir şey sor ya da \"… aç\" de", color = palette.secondary, fontSize = 15.sp)
             BasicTextField(
                 state = field,
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 5),
@@ -330,60 +334,89 @@ private fun InputBar(state: AssistantUiState, actions: AssistantActions) {
 }
 
 @Composable
-private fun KeyForm(state: AssistantUiState, actions: AssistantActions) {
-    val palette = LocalPalette.current
-    val field = rememberTextFieldState()
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(120)
-        try {
-            focus.requestFocus()
-        } catch (e: IllegalStateException) {
-            // Ignored: user can click the field.
-        }
-    }
-    Column(Modifier.fillMaxSize().padding(horizontal = 30.dp, vertical = 8.dp)) {
-        Paragraph("Asistan, Anthropic'in Claude modelini kullanır. Kullanmak için bir Anthropic API anahtarı gerekir:")
-        Paragraph("1. console.anthropic.com adresinde oturum açın ve API Keys bölümünden yeni bir anahtar oluşturun.\n2. Anahtarı aşağıya yapıştırıp Kaydet'e basın.")
+private fun ModelForm(state: AssistantUiState, actions: AssistantActions) {
+    val size = TiniModelInfo.gb(TiniModelInfo.SIZE)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 30.dp, vertical = 8.dp)) {
+        Paragraph("Tini AI tamamen bu bilgisayarda çalışır: söylediklerin hiçbir yere gönderilmez, internet ya da hesap gerekmez.")
+        Paragraph("Modelsiz de uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir. Sohbet etmek, soru sormak ve yazı yazdırmak için dil modelini (${TiniModelInfo.NAME}, $size) bir kez indirmesi gerekiyor.")
         Spacer(Modifier.height(8.dp))
-        Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(palette.content.copy(alpha = 0.08f)).padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            if (field.text.isEmpty()) Text("sk-ant-…", color = palette.secondary, fontSize = 15.sp, fontFamily = FontFamily.Monospace)
-            BasicSecureTextField(
-                state = field,
-                textStyle = TextStyle(color = palette.content, fontSize = 15.sp, fontFamily = FontFamily.Monospace),
-                cursorBrush = SolidColor(palette.accent),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus).onPreviewKeyEvent { e ->
-                    if (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)) {
-                        actions.saveKey(field.text.toString())
-                        true
-                    } else {
-                        false
-                    }
+        when (val m = state.model) {
+            ModelState.Missing, ModelState.Ready -> Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ActionPill("Modeli indir ($size)", primary = true) { actions.downloadModel() }
+                ActionPill("Şimdilik modelsiz kullan") { actions.startWithoutModel() }
+            }
+            is ModelState.Failed -> {
+                Text(m.message, color = Color(0xFFFF6B60), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 6.dp))
+                Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ActionPill("Yeniden dene", primary = true) { actions.downloadModel() }
+                    ActionPill("Şimdilik modelsiz kullan") { actions.startWithoutModel() }
+                }
+            }
+            is ModelState.Downloading -> {
+                ProgressBar(m.fraction)
+                Note(
+                    buildString {
+                        append(TiniModelInfo.gb(m.done)).append(" / ").append(TiniModelInfo.gb(m.total))
+                        m.fraction?.let { append("  ·  %").append((it * 100).toInt()) }
+                        if (m.paused) append("  ·  bağlantı bekleniyor")
+                    },
+                )
+                Note("Bu ekranı kapatabilirsin; indirme arka planda sürer. Başlatıcı kapanırsa sonra kaldığı yerden devam eder.")
+                Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ActionPill("İnerken kullanmaya başla", primary = true) { actions.startWithoutModel() }
+                    ActionPill("İndirmeyi iptal et", destructive = true) { actions.cancelDownload() }
+                }
+            }
+            ModelState.Verifying -> {
+                ProgressBar(null)
+                Note("İndirilen dosya kontrol ediliyor…")
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        if (state.lowMemory) Note("Bu bilgisayarın belleği az: Tini çalışır ama yavaş olabilir. Sohbetten önce diğer uygulamaları kapatmak hızlandırır.")
+        Note("Tini küçük bir model kullandığı için bazen yanılabilir ve güncel bilgilere (haber, hava durumu) ulaşamaz. Modeli Ayarlar › Tini AI bölümünden silebilirsin.")
+    }
+}
+
+/** Above a conversation that has no model yet: where it stands, in one line. */
+@Composable
+private fun ModelBar(model: ModelState, actions: AssistantActions) {
+    val palette = LocalPalette.current
+    Column(Modifier.padding(horizontal = 22.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(palette.content.copy(alpha = 0.07f)).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when (model) {
+                    is ModelState.Downloading -> "Dil modeli iniyor" + (model.fraction?.let { " · %${(it * 100).toInt()}" } ?: "") + if (model.paused) " · bağlantı bekleniyor" else ""
+                    ModelState.Verifying -> "Dil modeli kontrol ediliyor…"
+                    is ModelState.Failed -> model.message
+                    else -> "Sohbet için dil modeli gerekiyor"
                 },
+                color = palette.secondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f).padding(vertical = 4.dp),
             )
+            if (model == ModelState.Missing || model is ModelState.Failed) {
+                Spacer(Modifier.width(10.dp))
+                ActionPill(if (model is ModelState.Failed) "Yeniden dene" else "İndir (${TiniModelInfo.gb(TiniModelInfo.SIZE)})", primary = true) { actions.downloadModel() }
+            }
         }
-        state.keyError?.let { Text(it, color = Color(0xFFFF6B60), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, start = 4.dp)) }
-        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ActionPill("Kaydet", primary = true) { actions.saveKey(field.text.toString()) }
-            if (state.keySource == AiKeySource.STORED) ActionPill("Kayıtlı anahtarı sil", destructive = true) { actions.removeKey() }
-            if (state.ready) ActionPill("Vazgeç") { actions.showKeyForm(false) }
-        }
-        Spacer(Modifier.height(18.dp))
-        Note(
-            when (state.keySource) {
-                AiKeySource.STORED -> "Kayıtlı bir anahtar var. Yeni anahtar girerseniz eskisinin yerine geçer."
-                AiKeySource.ENVIRONMENT -> "Şu an ANTHROPIC_API_KEY ortam değişkeni ya da `ant auth login` oturumu kullanılıyor. Buraya anahtar girerseniz o kullanılır."
-                AiKeySource.NONE -> "Alternatif: ANTHROPIC_API_KEY ortam değişkenini ayarlayın ya da terminalde `ant auth login` ile giriş yapın."
-            },
-        )
-        Note("Anahtar yalnızca bu bilgisayarda, sadece sizin okuyabileceğiniz bir dosyada saklanır (~/.config/liquid-glass-launcher). Sorularınız ve kurulu uygulamalarınızın listesi yanıt üretmek için Anthropic'e gönderilir; kullanım API hesabınızdan ücretlendirilir.")
+        if (model is ModelState.Downloading) ProgressBar(model.fraction)
     }
 }
 
 @Composable
-private fun ColumnScope.Paragraph(text: String) {
+private fun ProgressBar(fraction: Float?) {
+    Box(
+        Modifier.padding(vertical = 8.dp).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+            .background(LocalPalette.current.content.copy(alpha = 0.1f)),
+    ) {
+        Box(
+            Modifier.fillMaxWidth(fraction ?: 1f).height(8.dp).clip(RoundedCornerShape(4.dp))
+                .background(Brush.linearGradient(AURORA)).shimmer(fraction == null),
+        )
+    }
+}
+
+@Composable
+private fun Paragraph(text: String) {
     Text(text, color = LocalPalette.current.content, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(vertical = 4.dp))
 }
 
@@ -400,7 +433,7 @@ private fun ActionPill(text: String, primary: Boolean = false, destructive: Bool
         text,
         color = when {
             primary -> Color.White
-            destructive -> Color(0xFFFF6B60)
+            destructive -> if (palette.content.luminance() > 0.5f) Color(0xFFFF8A80) else Color(0xFFB3261E)
             else -> palette.content
         },
         fontSize = 14.sp,

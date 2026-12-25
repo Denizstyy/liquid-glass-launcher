@@ -54,10 +54,13 @@ class TorchController(context: Context) {
         registered = false
     }
 
-    fun toggle(): Boolean {
+    fun toggle(): Boolean = set(!_isOn.value)
+
+    /** False when there is no torch or another app holds the camera. */
+    fun set(on: Boolean): Boolean {
         val id = cameraId ?: return false
         return try {
-            manager?.setTorchMode(id, !_isOn.value)
+            manager?.setTorchMode(id, on)
             true
         } catch (e: CameraAccessException) {
             // Camera in use by another app.

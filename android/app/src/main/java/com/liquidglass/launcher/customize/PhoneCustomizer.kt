@@ -1,14 +1,14 @@
 package com.liquidglass.launcher.customize
 
-import com.liquidglass.launcher.ai.AiInput
-import com.liquidglass.launcher.ai.AiLockScreen
-import com.liquidglass.launcher.ai.AiToolOutcome
 import com.liquidglass.launcher.model.BackdropSource
 import com.liquidglass.launcher.model.GlassThemeMode
 import com.liquidglass.launcher.model.GridPreset
 import com.liquidglass.launcher.model.LauncherSettings
 import com.liquidglass.launcher.model.MotionLevel
 import com.liquidglass.launcher.model.normalizeHexColor
+import com.liquidglass.tini.AiCustomizer
+import com.liquidglass.tini.AiInput
+import com.liquidglass.tini.AiToolOutcome
 import java.util.Locale
 import kotlin.math.abs
 
@@ -22,14 +22,15 @@ class PhoneCustomizer(
     private val read: () -> LauncherSettings,
     private val update: ((LauncherSettings) -> LauncherSettings) -> Unit,
     private val setWallpaper: (top: Int, bottom: Int) -> Boolean,
-) : AiLockScreen {
+) : AiCustomizer {
 
     override val options: Map<String, Map<String, Any>> get() = OPTIONS
 
     override fun current(): String = describe(read())
 
     override fun apply(changes: Map<String, Any?>): AiToolOutcome {
-        val result = applyChanges(read(), changes)
+        val before = read()
+        val result = applyChanges(before, changes)
         val changed = result.changed.toMutableList()
         val rejected = result.rejected.toMutableList()
         var settings = result.settings
@@ -59,7 +60,11 @@ class PhoneCustomizer(
             append("Kaydedildi: ").append(changed.joinToString())
             if (rejected.isNotEmpty()) append(". Uygulanmayan: ").append(rejected.joinToString())
         }
-        return AiToolOutcome(ok = true, text = text, summary = "Telefon: " + changed.joinToString())
+        return AiToolOutcome(ok = true, text = text, summary = "Telefon: " + changed.joinToString()) {
+            update { it.withHomeLookOf(before).copy(gridPreset = before.gridPreset) }
+            // Android does not let apps read the wallpaper that was there.
+            if ("duvar kâğıdı" in changed) "Yalnız eski duvar kâğıdını geri getiremiyorum, Android onu okumama izin vermiyor; galeriden yeniden seçebilirsin." else null
+        }
     }
 
     /** [changed] and [rejected] are Turkish labels; [wallpaper] is the gradient to paint, if asked. */

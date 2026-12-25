@@ -1,9 +1,9 @@
-package com.liquidglass.launcher.ai
+package com.liquidglass.tini
 
-import android.content.Context
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.Proxy
 import java.net.ServerSocket
 import java.net.URL
 import java.security.SecureRandom
@@ -11,29 +11,33 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
-/** Where a running model answers: an OpenAI-style chat API on this phone only. */
+/** Where a running model answers: an OpenAI-style chat API on this device only. */
 data class TiniEndpoint(val baseUrl: String, val apiKey: String)
 
 class TiniServerException(message: String) : Exception(message)
 
 /**
- * Runs llama.cpp's server (shipped in the APK as libllama-server.so) as a child process with the
- * downloaded model. It listens on 127.0.0.1 with a random key, so other apps on the phone cannot
- * use it. The process holds the model in memory. While [keepLoaded] is true (the default) it stays
- * loaded for as long as the launcher runs, so the model is read from storage only once; it is
- * stopped only when Android is about to run out of memory ([onMemoryShort]). Otherwise it is
- * stopped after [IDLE_MINUTES] without use and the next question starts it again.
+ * Runs llama.cpp's server ([binary], shipped with the app) as a child process with the downloaded
+ * model. It listens on 127.0.0.1 with a random key, so other programs on the device cannot use it.
+ * The process holds the model in memory. While [keepLoaded] is true (the default) it stays loaded
+ * for as long as the launcher runs, so the model is read from storage only once; it is stopped
+ * only when the system is about to run out of memory ([onMemoryShort]). Otherwise it is stopped
+ * after [IDLE_MINUTES] without use and the next question starts it again.
  */
 class TiniServer(
-    context: Context,
-    private val libDir: File = File(context.applicationInfo.nativeLibraryDir.orEmpty()),
-    private val binary: File = File(libDir, "libllama-server.so"),
-    private val logFile: File = File(context.cacheDir, "tini-server.log"),
+    /** Holds the engine's libraries; it is searched for them, and for the CPU variants. */
+    private val libDir: File,
+    private val binary: File,
+    private val logFile: File,
     private val threads: Int = defaultThreads(),
     /** The "keep Tini loaded" setting, read whenever a turn ends. */
     private val keepLoaded: () -> Boolean = { true },
+    /** Said when the engine is not there for this processor. */
+    private val unsupported: String = "Tini'nin motoru bu işlemciye uygun değil.",
+    /** Told about every engine process started, so the platform can clean up after a crash. */
+    private val onStarted: (Process) -> Unit = {},
 ) {
-    private var process: Process? = null
+    @Volatile private var process: Process? = null
     private var endpoint: TiniEndpoint? = null
     private var model: File? = null
     private val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "tini-idle").apply { isDaemon = true } }
@@ -58,8 +62,8 @@ class TiniServer(
             return current
         }
         stopLocked()
-        if (!binary.isFile) throw TiniServerException("Tini'nin motoru bu telefonun işlemcisine uygun değil (yalnızca 64 bit ARM destekleniyor).")
-        if (!modelFile.isFile) throw TiniServerException("Model dosyası bulunamadı. Modeli yeniden indirin.")
+        if (!binary.isFile) throw TiniServerException(unsupported)
+        if (!modelFile.isFile) throw TiniServerException("Model dosyası bulunamadı. Modeli yeniden indir.")
         val port = ServerSocket(0).use { it.localPort }
         val key = randomKey()
         val command = listOf(
@@ -76,6 +80,7 @@ class TiniServer(
             "--cache-ram", "0",
             "--no-webui",
         )
+        logFile.parentFile?.mkdirs()
         val builder = ProcessBuilder(command)
             .redirectErrorStream(true)
             .redirectOutput(logFile)
@@ -87,6 +92,7 @@ class TiniServer(
         }
         process = p
         model = modelFile
+        onStarted(p)
         val ep = TiniEndpoint("http://127.0.0.1:$port", key)
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(START_TIMEOUT_S)
         while (true) {
@@ -101,7 +107,7 @@ class TiniServer(
             if (healthy(ep)) break
             if (System.nanoTime() > deadline) {
                 stopLocked()
-                throw TiniServerException("Model zamanında yüklenemedi. Diğer uygulamaları kapatıp yeniden deneyin.")
+                throw TiniServerException("Model zamanında yüklenemedi. Diğer uygulamaları kapatıp yeniden dene.")
             }
             Thread.sleep(250)
         }
@@ -132,9 +138,8 @@ class TiniServer(
     }
 
     /**
-     * Android is short of memory, or the launcher went to the background: stop soon, but let a
-     * running turn finish (opening an app also sends the launcher to the background). Returns at
-     * once, so it is safe on the main thread.
+     * The system is short of memory: stop soon, but let a running turn finish. Returns at once, so
+     * it is safe on the main thread.
      */
     fun onMemoryShort() {
         timer.execute {
@@ -152,6 +157,11 @@ class TiniServer(
 
     @Synchronized
     fun stop() = stopLocked()
+
+    /** The launcher itself is ending: no waiting, not even for a model that is still loading. */
+    fun kill() {
+        process?.destroyForcibly()
+    }
 
     private fun stopLocked() {
         idleStop?.cancel(false)
@@ -178,7 +188,7 @@ class TiniServer(
     }
 
     private fun healthy(ep: TiniEndpoint): Boolean = try {
-        val c = URL(ep.baseUrl + "/health").openConnection() as HttpURLConnection
+        val c = URL(ep.baseUrl + "/health").openConnection(Proxy.NO_PROXY) as HttpURLConnection
         c.connectTimeout = 500
         c.readTimeout = 1000
         c.setRequestProperty("Authorization", "Bearer ${ep.apiKey}")
@@ -199,9 +209,9 @@ class TiniServer(
         }
         return when {
             "failed to allocate" in tail || "out of memory" in tail.lowercase() || "bad_alloc" in tail ->
-                "Telefonda model için yeterli bellek yok. Diğer uygulamaları kapatıp yeniden deneyin."
+                "Model için yeterli bellek yok. Diğer uygulamaları kapatıp yeniden dene."
             "failed to load model" in tail || "gguf" in tail.lowercase() && "error" in tail.lowercase() ->
-                "Model dosyası okunamadı. Ayarlardan modeli silip yeniden indirin."
+                "Model dosyası okunamadı. Ayarlardan modeli silip yeniden indir."
             else -> "Tini'nin motoru beklenmedik biçimde kapandı."
         }
     }

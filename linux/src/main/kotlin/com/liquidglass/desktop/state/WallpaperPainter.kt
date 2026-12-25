@@ -9,7 +9,7 @@ import javax.imageio.ImageIO
 
 /**
  * Writes a top-to-bottom gradient PNG into [dir] for the assistant's wallpaper colours. A new file
- * name each time, so the launcher's image cache sees the change; older ones are removed.
+ * name each time, so the launcher's image cache sees the change; only the one before it is kept.
  */
 class WallpaperPainter(private val dir: File, private val width: Int = 1920, private val height: Int = 1080) {
 
@@ -24,7 +24,8 @@ class WallpaperPainter(private val dir: File, private val width: Int = 1920, pri
             if (!dir.isDirectory && !dir.mkdirs()) return null
             val file = File(dir, "tini-wallpaper-${System.currentTimeMillis()}.png")
             if (!ImageIO.write(image, "png", file)) return null
-            dir.listFiles { f -> f.name.startsWith("tini-wallpaper-") && f.name.endsWith(".png") && f != file }?.forEach { it.delete() }
+            // The one before stays, for "geri al".
+            dir.listFiles { f -> isPainted(f.path) }?.sortedByDescending { it.name }?.drop(2)?.forEach { it.delete() }
             file.absolutePath
         } catch (e: IOException) {
             null
@@ -33,5 +34,10 @@ class WallpaperPainter(private val dir: File, private val width: Int = 1920, pri
         } finally {
             g.dispose()
         }
+    }
+
+    companion object {
+        /** Whether [path] is a file this class wrote. */
+        fun isPainted(path: String): Boolean = File(path).name.let { it.startsWith("tini-wallpaper-") && it.endsWith(".png") }
     }
 }

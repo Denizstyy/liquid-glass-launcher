@@ -3,8 +3,8 @@ package com.liquidglass.launcher
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.util.Log
+import com.liquidglass.launcher.ai.PhoneControls
 import com.liquidglass.launcher.ai.TiniModelStore
-import com.liquidglass.launcher.ai.TiniServer
 import com.liquidglass.launcher.update.UpdateManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -22,6 +22,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
+import com.liquidglass.tini.TiniServer
+import java.io.File
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -87,7 +89,17 @@ class AppContainer(val application: Application) {
     val lockScreenController = LockScreenController(application)
     /** Tini's model file and the llama.cpp server that runs it on the phone. */
     val tiniModel = TiniModelStore(application, appScope)
-    val tiniServer = TiniServer(application, keepLoaded = { keepTiniLoaded })
+    val tiniServer = File(application.applicationInfo.nativeLibraryDir.orEmpty()).let { libs ->
+        TiniServer(
+            libDir = libs,
+            // Named like a library so that Android installs it where programs may run.
+            binary = File(libs, "libllama-server.so"),
+            logFile = File(application.cacheDir, "tini-server.log"),
+            keepLoaded = { keepTiniLoaded },
+            unsupported = "Tini'nin motoru bu telefonun işlemcisine uygun değil (yalnızca 64 bit ARM destekleniyor).",
+        )
+    }
+    val phoneControls = PhoneControls(application)
 
     /** Mirror of the "keep Tini loaded" setting, written by the home screen when settings change. */
     @Volatile var keepTiniLoaded: Boolean = true

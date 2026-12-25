@@ -1,14 +1,14 @@
 package com.liquidglass.launcher
 
-import androidx.test.core.app.ApplicationProvider
-import com.liquidglass.launcher.ai.AiApp
-import com.liquidglass.launcher.ai.AiEngine
-import com.liquidglass.launcher.ai.AiReply
-import com.liquidglass.launcher.ai.TiniServer
+import com.liquidglass.launcher.ai.PhoneTini
 import com.liquidglass.launcher.customize.PhoneCustomizer
 import com.liquidglass.launcher.lock.LockScreenCustomizer
 import com.liquidglass.launcher.model.GlassThemeMode
 import com.liquidglass.launcher.model.LauncherSettings
+import com.liquidglass.tini.AiApp
+import com.liquidglass.tini.AiEngine
+import com.liquidglass.tini.AiReply
+import com.liquidglass.tini.TiniServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -30,7 +30,6 @@ class TiniRealModelTest {
         val model = File(System.getenv("TINI_MODEL").orEmpty())
         assumeTrue(binary.isFile && model.isFile)
         val server = TiniServer(
-            ApplicationProvider.getApplicationContext(),
             binary = binary, libDir = binary.parentFile!!, logFile = File.createTempFile("tini", ".log"), threads = 4,
         )
         var settings = LauncherSettings(lockScreenEnabled = true)
@@ -40,10 +39,10 @@ class TiniRealModelTest {
         val apps = listOf("Kamera", "Saat", "WhatsApp", "Ayarlar", "Chrome", "YouTube", "Takvim", "Hesap Makinesi")
             .mapIndexed { i, n -> AiApp("com.example.app$i/.Main", n, null) }
         val launched = ArrayList<String>()
-        val engine = AiEngine({ server.ensureRunning(model, it) }, server::done)
+        val engine = AiEngine(PhoneTini, { server.ensureRunning(model, it) }, server::done)
         fun ask(q: String): AiReply.Answer {
             val t = System.nanoTime()
-            val r = engine.send(q, apps, {}, { id -> apps.first { it.id == id }.name.also { launched += it } }, { true }, lock, phone = phone)
+            val r = engine.send(q, apps, {}, { id -> apps.first { it.id == id }.name.also { launched += it } }, { true }, lock, look = phone)
             println("TINI> $q\n  [${(System.nanoTime() - t) / 1_000_000} ms] $r")
             return r as AiReply.Answer
         }

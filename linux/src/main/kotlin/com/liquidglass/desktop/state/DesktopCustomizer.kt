@@ -1,12 +1,12 @@
 package com.liquidglass.desktop.state
 
-import com.liquidglass.desktop.ai.AiInput
-import com.liquidglass.desktop.ai.AiLockScreen
-import com.liquidglass.desktop.ai.AiToolOutcome
 import com.liquidglass.desktop.model.LauncherSettings
 import com.liquidglass.desktop.model.MotionLevel
 import com.liquidglass.desktop.model.ThemeMode
 import com.liquidglass.desktop.model.normalizeHexColor
+import com.liquidglass.tini.AiCustomizer
+import com.liquidglass.tini.AiInput
+import com.liquidglass.tini.AiToolOutcome
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -20,14 +20,15 @@ class DesktopCustomizer(
     private val read: () -> LauncherSettings,
     private val update: ((LauncherSettings) -> LauncherSettings) -> Unit,
     private val paintWallpaper: (top: Int, bottom: Int) -> String?,
-) : AiLockScreen {
+) : AiCustomizer {
 
     override val options: Map<String, Map<String, Any>> get() = OPTIONS
 
     override fun current(): String = describe(read())
 
     override fun apply(changes: Map<String, Any?>): AiToolOutcome {
-        val result = applyChanges(read(), changes)
+        val before = read()
+        val result = applyChanges(before, changes)
         var settings = result.settings
         val changed = result.changed.toMutableList()
         val rejected = result.rejected.toMutableList()
@@ -39,7 +40,7 @@ class DesktopCustomizer(
             }
             if (path != null) {
                 settings = settings.copy(wallpaperPath = path)
-                changed += "duvar kâğıdı"
+                if ("duvar kâğıdı" !in changed) changed += "duvar kâğıdı"
             } else {
                 rejected += "duvar kâğıdı (dosya yazılamadı)"
             }
@@ -53,7 +54,10 @@ class DesktopCustomizer(
             append("Kaydedildi ve hemen uygulandı: ").append(changed.joinToString())
             if (rejected.isNotEmpty()) append(". Uygulanmayan: ").append(rejected.joinToString())
         }
-        return AiToolOutcome(ok = true, text = text, summary = "Masaüstü: " + changed.joinToString())
+        return AiToolOutcome(ok = true, text = text, summary = "Masaüstü: " + changed.joinToString()) {
+            update { it.withLookOf(before).copy(wallpaperPath = before.wallpaperPath) }
+            null
+        }
     }
 
     data class Result(
@@ -104,12 +108,9 @@ class DesktopCustomizer(
 
         /** Pure: what [changes] would make of [start]. Unknown keys are ignored. */
         fun applyChanges(start: LauncherSettings, changes: Map<String, Any?>): Result {
-            val d = LauncherSettings()
             var s = if (AiInput.bool(changes, "reset") == true) {
-                start.copy(
-                    theme = d.theme, glassIntensity = d.glassIntensity, blurRadius = d.blurRadius, iconSize = d.iconSize,
-                    columns = d.columns, rows = d.rows, motion = d.motion, showWidgets = d.showWidgets, showSuggestions = d.showSuggestions,
-                )
+                // A wallpaper Tini painted goes too; an image the user picked stays.
+                start.withLookOf(LauncherSettings()).copy(wallpaperPath = start.wallpaperPath?.takeUnless(WallpaperPainter::isPainted))
             } else {
                 start
             }
@@ -147,6 +148,12 @@ class DesktopCustomizer(
             return Result(end, changedLabels(start, end), rejected, wallpaper)
         }
 
+        /** The desktop's look taken from [d]; apps, wallpaper and the rest are kept. */
+        private fun LauncherSettings.withLookOf(d: LauncherSettings) = copy(
+            theme = d.theme, glassIntensity = d.glassIntensity, blurRadius = d.blurRadius, iconSize = d.iconSize,
+            columns = d.columns, rows = d.rows, motion = d.motion, showWidgets = d.showWidgets, showSuggestions = d.showSuggestions,
+        )
+
         private fun rgb(hex: String): Int = hex.removePrefix("#").toInt(16)
 
         private fun changedLabels(a: LauncherSettings, b: LauncherSettings): List<String> = buildList {
@@ -159,6 +166,7 @@ class DesktopCustomizer(
             if (a.motion != b.motion) add("animasyon")
             if (a.showWidgets != b.showWidgets) add("araç kartları")
             if (a.showSuggestions != b.showSuggestions) add("öneriler")
+            if (a.wallpaperPath != b.wallpaperPath) add("duvar kâğıdı")
         }
     }
 }

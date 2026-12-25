@@ -1,12 +1,6 @@
-package com.liquidglass.launcher.ui.screens.assistant
+package com.liquidglass.tini
 
 import androidx.compose.runtime.Immutable
-import com.liquidglass.launcher.ai.AiApp
-import com.liquidglass.launcher.ai.AiEngine
-import com.liquidglass.launcher.ai.AiLockScreen
-import com.liquidglass.launcher.ai.AiReply
-import com.liquidglass.launcher.ai.ModelSource
-import com.liquidglass.launcher.ai.ModelState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +26,8 @@ data class ChatMessage(
     val error: Boolean = false,
     val streaming: Boolean = false,
     val note: String? = null,
+    /** A next step the user can tap, e.g. "Web'de ara"; gone once tapped. */
+    val offer: Offer? = null,
 )
 
 @Immutable
@@ -39,16 +35,20 @@ data class AssistantUiState(
     val open: Boolean = false,
     val messages: List<ChatMessage> = emptyList(),
     val busy: Boolean = false,
-    /** Whether Tini's model is on the phone, being downloaded, or missing. */
+    /** Whether Tini's model is on the device, being downloaded, or missing. */
     val model: ModelState = ModelState.Missing,
-    /** The phone has less memory than the model is comfortable with. */
+    /** The device has less memory than the model is comfortable with. */
     val lowMemory: Boolean = false,
     /** A short note while nothing is written yet, e.g. "Tini uyanıyor…". */
     val status: String? = null,
     /** Bumped whenever the input should take focus. */
     val focusTick: Int = 0,
+    /** The user went on without the model: commands work, conversation does not yet. */
+    val early: Boolean = false,
 ) {
     val ready: Boolean get() = model == ModelState.Ready
+    /** Whether the conversation is shown rather than the introduction with the download. */
+    val chatting: Boolean get() = ready || early
 }
 
 interface AssistantActions {
@@ -58,10 +58,14 @@ interface AssistantActions {
     fun close()
     fun downloadModel()
     fun cancelDownload()
+    /** Shows the conversation although the model is not there yet. */
+    fun startWithoutModel()
+    /** The button under the answer [messageId] was tapped. */
+    fun accept(messageId: Long)
 }
 
 /**
- * Chat with Tini, which runs on the phone (UDF): the sheet renders [state] and calls the actions;
+ * Chat with Tini, which runs on the device (UDF): the chat view renders [state] and calls the actions;
  * the engine runs on [io] and reports back through state updates only. App launches requested by
  * the model go through [openApp], which must be safe to call from a background thread.
  */
@@ -74,9 +78,9 @@ class AssistantViewModel(
     private val engine: AiEngine,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** Lock screen options the assistant may change; null where there are none. */
-    private val lockScreen: AiLockScreen? = null,
-    /** Home screen and wallpaper options the assistant may change; null where there are none. */
-    private val phone: AiLockScreen? = null,
+    private val lockScreen: AiCustomizer? = null,
+    /** Home screen or desktop options the assistant may change; null where there are none. */
+    private val look: AiCustomizer? = null,
     /** The "keep Tini loaded" setting: when on, the model is loaded soon after start. */
     private val keepLoaded: () -> Boolean = { true },
     /** How long after start the model is loaded, so the launcher itself starts first. */
@@ -137,16 +141,13 @@ class AssistantViewModel(
     override fun ask(text: String) {
         val question = text.trim()
         if (question.isEmpty() || _state.value.busy) return
-        if (!_state.value.ready) {
-            _state.update { it.copy(open = true) }
-            return
-        }
         val userMsg = ChatMessage(ids.incrementAndGet(), fromUser = true, text = question)
         val replyId = ids.incrementAndGet()
         activeTurn.set(replyId)
         _state.update {
             it.copy(
                 open = true,
+                early = true,
                 busy = true,
                 messages = (it.messages + userMsg + ChatMessage(replyId, fromUser = false, text = "", streaming = true)).takeLast(MAX_MESSAGES),
             )
@@ -161,7 +162,8 @@ class AssistantViewModel(
                     openApp = openApp,
                     isActive = { activeTurn.get() == replyId },
                     lockScreen = lockScreen,
-                    phone = phone,
+                    look = look,
+                    modelReady = _state.value.ready,
                     onStatus = { note -> if (activeTurn.get() == replyId) _state.update { it.copy(status = note) } },
                 )
             }
@@ -179,11 +181,22 @@ class AssistantViewModel(
                         },
                         opened = reply.opened,
                         changes = reply.changes,
+                        offer = reply.offer,
                         streaming = false,
                         note = if (reply.truncated) "Yanıt uzunluk sınırında kesildi." else null,
                     )
                 }
                 is AiReply.Failure -> updateMessage(replyId) { it.copy(text = reply.message, error = true, streaming = false) }
+                AiReply.NeedsModel -> {
+                    val coming = _state.value.model.let { m -> m is ModelState.Downloading || m == ModelState.Verifying }
+                    updateMessage(replyId) {
+                        it.copy(
+                            text = if (coming) "Bunu konuşmak için dil modelim gerekiyor, o da şu an iniyor. $WITHOUT_MODEL" else "Bunu konuşmak için dil modelim gerekiyor. $WITHOUT_MODEL",
+                            offer = if (coming) null else Offer("Modeli indir (${TiniModelInfo.gb(TiniModelInfo.SIZE)})", DeviceCommand.DownloadModel),
+                            streaming = false,
+                        )
+                    }
+                }
                 AiReply.Cancelled -> removeMessage(replyId)
             }
             _state.update { it.copy(busy = false, status = null, focusTick = it.focusTick + 1) }
@@ -206,6 +219,22 @@ class AssistantViewModel(
         _state.update { it.copy(messages = emptyList(), focusTick = it.focusTick + 1) }
     }
 
+    override fun accept(messageId: Long) {
+        val offer = _state.value.messages.firstOrNull { it.id == messageId }?.offer ?: return
+        updateMessage(messageId) { it.copy(offer = null) }
+        if (offer.command == DeviceCommand.DownloadModel) {
+            model.download()
+            return
+        }
+        scope.launch {
+            val done = withContext(io) { engine.runCommand(offer.command) }
+            val text = done?.text ?: "Bunu burada yapamıyorum."
+            _state.update { it.copy(messages = (it.messages + ChatMessage(ids.incrementAndGet(), fromUser = false, text = text, offer = done?.offer)).takeLast(MAX_MESSAGES)) }
+        }
+    }
+
+    override fun startWithoutModel() = _state.update { it.copy(early = true, focusTick = it.focusTick + 1) }
+
     override fun downloadModel() = model.download()
 
     override fun cancelDownload() = model.cancel()
@@ -226,5 +255,6 @@ class AssistantViewModel(
     companion object {
         const val PRELOAD_DELAY_MS = 10_000L
         const val MAX_MESSAGES = 80
+        private const val WITHOUT_MODEL = "Onsuz da uygulama açabilir, alarm kurabilir, hesap yapabilir, sesi ve görünümü değiştirebilirim."
     }
 }

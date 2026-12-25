@@ -15,10 +15,13 @@ import com.liquidglass.desktop.model.MediaInfo
 import com.liquidglass.desktop.model.ThemeMode
 import com.liquidglass.desktop.model.ViewMode
 import com.liquidglass.desktop.state.LauncherUiState
-import com.liquidglass.desktop.state.AssistantUiState
-import com.liquidglass.desktop.state.AssistantActions
-import com.liquidglass.desktop.state.ChatMessage
-import com.liquidglass.desktop.ai.AiKeySource
+import com.liquidglass.tini.AssistantActions
+import com.liquidglass.tini.AssistantUiState
+import com.liquidglass.tini.ChatMessage
+import com.liquidglass.tini.DeviceCommand
+import com.liquidglass.tini.ModelState
+import com.liquidglass.tini.Offer
+import com.liquidglass.tini.TiniModelInfo
 import com.liquidglass.desktop.state.Search
 import com.liquidglass.desktop.system.WallpaperProcessor
 import com.liquidglass.desktop.ui.LauncherActions
@@ -150,7 +153,6 @@ class ScreenshotTest {
         override fun setAutostart(enabled: Boolean) = Unit
         override fun rescan() = Unit
         override fun quit() = Unit
-        override fun openAssistantKey() = Unit
     }
 
     private fun baseState(theme: ThemeMode, blur: Int = 48): LauncherUiState {
@@ -174,9 +176,10 @@ class ScreenshotTest {
         override fun stop() = Unit
         override fun newChat() = Unit
         override fun close() = Unit
-        override fun showKeyForm(show: Boolean) = Unit
-        override fun saveKey(key: String) = Unit
-        override fun removeKey() = Unit
+        override fun downloadModel() = Unit
+        override fun cancelDownload() = Unit
+        override fun startWithoutModel() = Unit
+        override fun accept(messageId: Long) = Unit
     }
 
     private fun render(name: String, state: LauncherUiState, assistant: AssistantUiState? = null) {
@@ -193,7 +196,7 @@ class ScreenshotTest {
                         searchFocus = FocusRequester(),
                         onSearchFocusChanged = {},
                         message = null,
-                        settingsContent = { SettingsPanel(state.settings, autostart = true, hasBattery = true, actions = noSettings, toggleCommand = "liquid-glass-launcher") },
+                        settingsContent = { SettingsPanel(state.settings, autostart = true, hasBattery = true, actions = noSettings, toggleCommand = "liquid-glass-launcher", assistant = AssistantUiState(model = ModelState.Ready)) },
                         assistant = assistant,
                         assistantActions = noAssistant,
                     )
@@ -229,18 +232,36 @@ class ScreenshotTest {
     @Test fun assistantChat() = render(
         "linux-assistant", baseState(ThemeMode.DARK),
         AssistantUiState(
-            open = true, busy = true, keySource = AiKeySource.STORED,
+            open = true, busy = true, model = ModelState.Ready,
             messages = listOf(
-                ChatMessage(1, fromUser = true, text = "Fotoğraf düzenlemek için hangi uygulamam var? Aç onu."),
-                ChatMessage(2, fromUser = false, text = "GIMP yüklü; katmanlar ve rötuş için ideal. Senin için açtım.", opened = listOf("GIMP")),
-                ChatMessage(3, fromUser = true, text = "Peki not almak için?"),
-                ChatMessage(4, fromUser = false, text = "Metin Düzenleyici hızlı notlar için", streaming = true),
+                ChatMessage(1, fromUser = true, text = "Masaüstümü koyu yap, simgeleri büyüt"),
+                ChatMessage(
+                    2, fromUser = false, text = "Masaüstünü değiştirdim: tema, simge boyutu. Beğenmezsen \"geri al\" de.",
+                    changes = listOf("Masaüstü: tema, simge boyutu"),
+                ),
+                ChatMessage(3, fromUser = true, text = "10 dakika sonra çayı hatırlat"),
+                ChatMessage(4, fromUser = false, text = "10 dakika sonra hatırlatacağım: Çayı."),
+                ChatMessage(5, fromUser = true, text = "Dolar kaç lira?"),
+                ChatMessage(
+                    6, fromUser = false, text = com.liquidglass.desktop.ai.DesktopTini.notOnline,
+                    offer = Offer("Web'de ara", DeviceCommand.Search(DeviceCommand.Site.WEB, "Dolar kaç lira")),
+                ),
+                ChatMessage(7, fromUser = true, text = "Bana kısa bir hikâye anlat"),
+                ChatMessage(8, fromUser = false, text = "Bir zamanlar camdan bir şehir varmış;", streaming = true),
             ),
         ),
     )
 
-    @Test fun assistantKeyForm() = render(
-        "linux-assistant-key", baseState(ThemeMode.LIGHT),
-        AssistantUiState(open = true, keySource = AiKeySource.NONE, keyFormOpen = true),
+    @Test fun assistantModelForm() = render(
+        "linux-assistant-model", baseState(ThemeMode.LIGHT),
+        AssistantUiState(open = true, model = ModelState.Downloading(512_000_000, TiniModelInfo.SIZE)),
+    )
+
+    @Test fun assistantWithoutModel() = render(
+        "linux-assistant-early", baseState(ThemeMode.LIGHT),
+        AssistantUiState(
+            open = true, early = true, model = ModelState.Downloading(512_000_000, TiniModelInfo.SIZE),
+            messages = listOf(ChatMessage(1, fromUser = true, text = "250'nin yüzde 18'i kaç?"), ChatMessage(2, fromUser = false, text = "250'nin %18'i = 45")),
+        ),
     )
 }
