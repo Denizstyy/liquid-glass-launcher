@@ -108,7 +108,7 @@ class DesktopControlsTest {
 
     @Test fun alarmsBecomeSystemdTimers() {
         val text = controls(mapOf("DISPLAY" to ":0")).run(DeviceCommand.Alarm(7, 0, "Ekmek al \$HOME", inDays = 1))!!.text
-        assertTrue(text, text.startsWith("Yarın 07:00 için hatırlatıcı kurdum: Ekmek al"))
+        assertTrue(text, text.startsWith("Yarın 07:00 için hatırlatıcı kurdum: \"Ekmek al"))
         val run = shell.ran.single()
         assertTrue(run, "--on-calendar=2026-07-16 07:00:00" in run && "--setenv=DISPLAY=:0" in run)
         assertEquals("Hatırlatma\nEkmek al \$HOME\n", File(run.substringAfterLast(' ')).readText())

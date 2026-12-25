@@ -70,6 +70,7 @@ class AiEngine(
     /** Also its own lock: a tap on "Geri al" does not wait for an answer being written. */
     private val undos = ArrayDeque<Undo>()
     private var changeCount = 0
+    private val jokes = Jokes()
 
     private val history = ArrayList<JsonObject>()
     /** The server run whose prompt cache already holds the system prompt and tools. */
@@ -351,6 +352,7 @@ class AiEngine(
      */
     private fun direct(text: String, apps: List<AiApp>, openApp: (String) -> String?, opened: MutableList<String>): Direct? {
         val t = fold(text)
+        jokes.answer(t)?.let { return Direct(it) }
         Calculator.answer(text)?.let { return Direct(it) }
         val wanted = askedApp(text)
         // An app called "Fener" or "Ses Kaydedici" is meant when its whole name is said.

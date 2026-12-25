@@ -10,6 +10,7 @@ import com.liquidglass.tini.AiEngine
 import com.liquidglass.tini.AiReply
 import com.liquidglass.tini.TiniServer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -58,7 +59,12 @@ class TiniRealModelTest {
             ask("Spotify'ı aç")
             assertTrue("Spotify" !in launched)
             engine.reset()
-            val look = ask("Kilit ekranımı gün batımı renklerine boya")
+            // Said plainly: applied at once, the model and what it has read stay as they were.
+            assertTrue(ask("Kilit ekranımı gün batımı renklerine boya").changes.isNotEmpty())
+            assertFalse(engine.promptCacheStale)
+            settings = LauncherSettings(lockScreenEnabled = true)
+            engine.reset()
+            val look = ask("Kilit ekranımı bal rengi gibi sıcak bir renge boya")
             assertTrue(engine.promptCacheStale)
             val w = System.nanoTime()
             assertTrue(engine.warmUp())

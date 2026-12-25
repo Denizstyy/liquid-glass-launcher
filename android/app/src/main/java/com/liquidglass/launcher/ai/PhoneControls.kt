@@ -81,7 +81,7 @@ class PhoneControls(
                 !start(intent) -> "Telefonunda alarm kurabileceğim bir saat uygulaması yok."
                 later -> "$day $time alarmını saat uygulamasında açtım. Her hafta tekrarlar; bir kez çalması için günü oradan kaldır."
                 c.every.isNotEmpty() -> "Tekrarlayan alarmı $time için kurdum."
-                c.label != null -> "$day $time için hatırlatıcı kurdum: ${c.label}."
+                c.label != null -> "$day $time için hatırlatıcı kurdum: \"${c.label}\"."
                 else -> "Alarmı $day $time için kurdum."
             }.replaceFirstChar { it.titlecase(Words.TR) },
         )
@@ -94,7 +94,7 @@ class PhoneControls(
         return ControlResult(
             when {
                 !start(intent) -> "Telefonunda zamanlayıcı kurabileceğim bir saat uygulaması yok."
-                c.label != null -> "$length sonra hatırlatacağım: ${c.label}."
+                c.label != null -> "$length sonra hatırlatacağım: \"${c.label}\"."
                 else -> "$length için zamanlayıcı kurdum."
             },
         )

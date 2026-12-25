@@ -41,7 +41,7 @@ class DesktopControls(
             val at = now().plusSeconds(command.seconds.toLong())
             val length = spoken(command.seconds)
             remind(at, if (command.label == null) "Süre doldu" else "Hatırlatma", command.label ?: "$length tamamlandı.") {
-                if (command.label == null) "$length için zamanlayıcı kurdum." else "$length sonra hatırlatacağım: ${command.label}."
+                if (command.label == null) "$length için zamanlayıcı kurdum." else "$length sonra hatırlatacağım: \"${command.label}\"."
             }
         }
         is DeviceCommand.CancelAlarms -> {
@@ -91,7 +91,7 @@ class DesktopControls(
             if (c.label == null) {
                 "Alarmı $day $time için kurdum. Bilgisayar açık ve oturumun sürüyor olmalı."
             } else {
-                "${day.replaceFirstChar { it.titlecase(Words.TR) }} $time için hatırlatıcı kurdum: ${c.label}. Bilgisayar açık olmalı."
+                "${day.replaceFirstChar { it.titlecase(Words.TR) }} $time için hatırlatıcı kurdum: \"${c.label}\". Bilgisayar açık olmalı."
             }
         }
     }

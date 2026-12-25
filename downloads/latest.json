@@ -1,12 +1,12 @@
 {
-  "versionCode": 10,
-  "versionName": "1.8.0",
+  "versionCode": 11,
+  "versionName": "1.9.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "73d2a24e6e008ec4dabffce77c09c0a541d58cb35410b2efadb924b835983bf8",
-  "linuxVersion": "1.8.0",
-  "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.8.0_amd64.deb",
-  "debSha256": "4e98f62f1d4c30c7005504365838ce3d5ec6e4e58829014724cc57e754338438",
-  "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.8.0-linux-x64.tar.gz",
-  "tarSha256": "df6da012ff0249da1693d3d125d1a1201947fe6fa599f63008a05ab94765e1d8",
-  "notes": "Tini artık telefonunu özelleştirebiliyor: \"Ana ekranımı koyu cam yap\", \"Duvar kağıdımı mordan turuncuya geçir\" ya da \"Simgeleri büyüt\" de. Linux'ta Claude masaüstünün temasını, camını, simgelerini ve duvar kâğıdını değiştirebiliyor."
+  "apkSha256": "abc4bbe8f0a896237f4b241f7c7ee5f5aa9d2f7c25d3d2aedb4960b3eec733bb",
+  "linuxVersion": "1.9.0",
+  "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.9.0_amd64.deb",
+  "debSha256": "c97a94f3bd5d482acbeec356dec57c66991409c2c39d6c1e7933482d6f7ef742",
+  "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.9.0-linux-x64.tar.gz",
+  "tarSha256": "a1bd682d746c5007d3b8e0ca0bff815a6de973c33f8ff8201aa3eb91e4c3d132",
+  "notes": "Tini artık iş yapıyor: \"Yarın 7 buçuğa alarm kur\", \"Sesi 40 yap\", \"250'nin yüzde 18'i\" de; beklemeden yapar, model inmeden de çalışır. Görünüm değişikliklerini \"geri al\" diyerek geri alabilirsin. Linux'ta da artık Claude yerine Tini var: tamamen bilgisayarında, API anahtarı ve ücret olmadan."
 }

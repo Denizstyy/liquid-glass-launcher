@@ -11,6 +11,7 @@ import com.liquidglass.tini.AiApp
 import com.liquidglass.tini.AiEngine
 import com.liquidglass.tini.AiReply
 import com.liquidglass.tini.DeviceCommand
+import com.liquidglass.tini.Words
 import com.liquidglass.tini.TiniDevice.Look
 import com.liquidglass.tini.TiniEndpoint
 import com.liquidglass.tini.TiniServerException
@@ -67,6 +68,16 @@ class TiniTest {
 
     private fun ask(q: String, openApp: (String) -> String? = { null }): AiReply.Answer =
         engine.send(q, apps, {}, openApp, { true }, lockScreen = lock, look = desktop) as AiReply.Answer
+
+    /** The README's and the site's looks need no model. */
+    @Test fun documentedLooksAreSaidPlainly() {
+        for (
+            said in listOf(
+                "Koyu cam yap", "duvar kağıdımı mordan turuncuya geçir", "duvar kağıdımı deniz gibi yap", "simgeleri büyüt, animasyonları azalt",
+                "duvar kağıdımı gün batımı gibi yap",
+            )
+        ) assertTrue(said, DesktopTini.aboutLook(Words.fold(said)) && DesktopTini.saidPlainly(Look.LOOK, said))
+    }
 
     @Test fun chatsAsTheComputersTini() {
         responses += text("Selam! Ben Tini.")

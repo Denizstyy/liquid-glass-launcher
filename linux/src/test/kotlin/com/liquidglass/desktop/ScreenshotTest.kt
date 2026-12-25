@@ -240,7 +240,7 @@ class ScreenshotTest {
                     changes = listOf("Masaüstü: tema, simge boyutu"),
                 ),
                 ChatMessage(3, fromUser = true, text = "10 dakika sonra çayı hatırlat"),
-                ChatMessage(4, fromUser = false, text = "10 dakika sonra hatırlatacağım: Çayı."),
+                ChatMessage(4, fromUser = false, text = "10 dakika sonra hatırlatacağım: \"Çayı\"."),
                 ChatMessage(5, fromUser = true, text = "Dolar kaç lira?"),
                 ChatMessage(
                     6, fromUser = false, text = com.liquidglass.desktop.ai.DesktopTini.notOnline,

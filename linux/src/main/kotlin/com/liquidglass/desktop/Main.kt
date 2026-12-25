@@ -230,7 +230,7 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
                     vm.askAssistant(null)
                 }
                 Command.HIDE -> vm.hide()
-                Command.QUIT -> exitApplication()
+                Command.QUIT -> AppExit.exit(0)
             }
         }
     }
@@ -303,7 +303,7 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
             vm.events.collect { event ->
                 when (event) {
                     is LauncherEvent.Message -> message = event.text
-                    LauncherEvent.Quit -> exitApplication()
+                    LauncherEvent.Quit -> AppExit.exit(0)
                     LauncherEvent.PickWallpaper -> {
                         modalOpen = true
                         val path = try {
@@ -331,7 +331,7 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
                     // The session script starts the shell again after a non-zero exit.
                     AppExit.exit(RESTART_EXIT_CODE)
                 }
-                if (relaunchSelf()) exitApplication() else message = "Yeniden başlatılamadı; başlatıcıyı kapatıp yeniden aç."
+                if (relaunchSelf()) AppExit.exit(0) else message = "Yeniden başlatılamadı; başlatıcıyı kapatıp yeniden aç."
             }
         }
         val dark = state.settings.theme == ThemeMode.DARK

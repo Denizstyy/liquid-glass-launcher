@@ -81,7 +81,7 @@ compose.desktop {
 val distDir = layout.buildDirectory.dir("dist")
 
 // jpackage copies resources without their permissions; the engine is a program.
-tasks.matching { it.name == "createDistributable" }.configureEach {
+tasks.matching { it.name == "createDistributableImpl" }.configureEach {
     val server = layout.buildDirectory.file("compose/binaries/main/app/liquid-glass-launcher/lib/app/resources/tini/llama-server")
     doLast { server.get().asFile.let { if (it.isFile) it.setExecutable(true, false) } }
 }

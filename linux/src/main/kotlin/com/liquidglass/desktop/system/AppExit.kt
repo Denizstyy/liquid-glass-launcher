@@ -42,6 +42,7 @@ object AppExit {
         install()
     }
 
+    /** Ends at once, also while Tini is writing; closing the windows first would wait for the answer. */
     fun exit(code: Int): Nothing {
         status = code
         exitProcess(code)

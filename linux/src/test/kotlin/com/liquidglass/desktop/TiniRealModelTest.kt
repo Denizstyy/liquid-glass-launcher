@@ -41,7 +41,7 @@ class TiniRealModelTest {
             println("TINI> warm-up [${(System.nanoTime() - t) / 1_000_000} ms]")
             assertTrue(ask("Selam, sen kimsin?").text.isNotBlank())
             assertTrue(ask("Fransa'nın başkenti neresi?").text.contains("Paris"))
-            ask("Bana iki cümlelik bir fıkra anlat")
+            ask("Bana iki cümlelik bir masal anlat")
             ask("Linux'ta gizli dosyaları nasıl görürüm?")
             engine.reset()
             ask("Duvar kağıdımı gün batımı gibi yap")

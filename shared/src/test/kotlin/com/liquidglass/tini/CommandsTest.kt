@@ -19,6 +19,7 @@ import com.liquidglass.tini.DeviceCommand.Volume
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 import java.time.DayOfWeek
 import java.time.LocalDateTime
@@ -34,6 +35,18 @@ class CommandsTest {
             if (got == Commands.Parsed.Run(wanted)) null else "$text\n    wanted $wanted\n    got    $got"
         }
         assertTrue(wrong.joinToString("\n", "\n"), wrong.isEmpty())
+    }
+
+    /** What the README and the site tell people to say. */
+    @Test fun documentedExamplesAreUnderstood() {
+        for (
+            said in listOf(
+                "Yarın 7 buçuğa alarm kur", "hafta içi her gün 8'e alarm kur", "10 dakika sonra çayı hatırlat", "alarmları iptal et", "Sesi 40 yap",
+                "parlaklığı azalt", "Wi-Fi'ı kapat", "Sonraki şarkı", "YouTube'da lo-fi ara", "yarın 7'ye alarm kur", "feneri yak",
+            )
+        ) assertTrue(said, Commands.parse(said) is Commands.Parsed.Run)
+        assertNotNull(Commands.directions("eve yol tarifi"))
+        for (said in listOf("144 bölü 12 kaç eder", "250'nin yüzde 18'i")) assertNotNull(said, Calculator.answer(said))
     }
 
     @Test fun alarms() = check(

@@ -1,6 +1,15 @@
 # Liquid Glass Launcher
 
-Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. 1.3.0 ile bir yapay zeka asistanı ve daha zengin animasyonlar geldi. 1.4.0'dan itibaren ana ekran sade başlar: yalnızca beş sistem uygulaması; diğerlerini istediğiniz zaman eklersiniz. 1.5.0 ile kilit ekranı özelleştirilebilir oldu; görünümünü ayarlardan ya da asistana tarif ederek değiştirirsiniz. 1.5.1 asistanı sağlamlaştırır: bazı hesaplarda yanıt vermeme sorunu giderildi ve hatalar artık sebebiyle gösteriliyor. 1.6.0 ile uygulama kendini güncelliyor; asistan Android'de ana ekranda bir dokunuş uzağınızda. 1.7.0 ile Android'de Claude'un yerini Tini aldı: tamamen telefonda çalışır, API anahtarı ve ücret istemez. 1.7.1 Tini'yi hızlandırır: model bir kez yüklenir ve bellekte kalır, ilk cevap birkaç kat çabuk gelir; Linux'taki Claude asistanı da hızlı modla daha çabuk yazar. 1.8.0 ile Tini telefonu, Linux asistanı da masaüstünü özelleştirebilir: tema, cam, simgeler, animasyonlar ve duvar kâğıdı.
+Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
+
+## 1.9.0 ile gelenler
+
+- **Tini Linux'ta da var.** Claude'un ve API anahtarının yerini aldı: aynı Qwen3.5 2B modeli, llama.cpp ile bilgisayarınızda çalışır. İki uygulama Tini'nin kodunu ortak kullanır.
+- **Tini iş yapar:** alarm, hatırlatıcı, zamanlayıcı, ses, parlaklık, Wi-Fi, Bluetooth, müzik, arama ve hesap. Bunlar modele sorulmadan, beklemeden yapılır.
+- **Model inmeden de kullanılır.** Yalnızca sohbet için model gerekir; komutlar ilk dakikadan çalışır.
+- **Geri al.** Tini'nin yaptığı her görünüm değişikliği "geri al" diyerek ya da düğmeyle geri alınır.
+- **Eski dağıtımlarda da açılır.** Linux paketinin içindeki Java ve Tini'nin motoru artık glibc 2.35 için yapılıyor (Ubuntu 22.04, Debian 12, Mint 21 ve sonrası); önceki paketler daha yenisini istiyordu.
+- **Kapanırken takılmaz.** Linux'ta başlatıcı kapatılınca bazen bellekte asılı kalıyordu; düzeltildi. Kapatmadan hemen önce yapılan ayar değişikliği de artık kaydedilir.
 
 ## İndir
 
@@ -9,8 +18,8 @@ Hazır dosyalar [`downloads/`](downloads) klasöründe (SHA-256 özetleri `downl
 | Platform | Dosya |
 | --- | --- |
 | Android 8.0+ (Tini AI) | [LiquidGlassLauncher.apk](downloads/LiquidGlassLauncher.apk) |
-| Ubuntu, Debian, Mint (x86-64) | [liquid-glass-launcher_1.8.0_amd64.deb](downloads/liquid-glass-launcher_1.8.0_amd64.deb) |
-| Diğer Linux dağıtımları (x86-64) | [liquid-glass-launcher-1.8.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.8.0-linux-x64.tar.gz) |
+| Ubuntu 22.04+, Debian 12+, Mint 21+ (x86-64) | [liquid-glass-launcher_1.9.0_amd64.deb](downloads/liquid-glass-launcher_1.9.0_amd64.deb) |
+| Diğer Linux dağıtımları (x86-64, glibc 2.35+) | [liquid-glass-launcher-1.9.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.9.0-linux-x64.tar.gz) |
 
 ## Sade ana ekran
 
@@ -23,60 +32,56 @@ Ana ekran yalnızca **beş sistem uygulamasıyla** başlar; diğer her şey Küt
 
 ## Özelleştirilebilir kilit ekranı
 
-Kilit ekranını ayarlardan tek tek ya da asistana tarif ederek değiştirebilirsiniz: "kilit ekranımı gün batımı renklerine boya", "saati büyük ve alt alta yap, tarihi gizle", "altına 'Bulursanız lütfen arayın' yaz", "eski haline döndür". Asistan ayarları sizin yerinize değiştirir ve yanıtın altında neyin değiştiğini gösterir.
+Kilit ekranını ayarlardan tek tek ya da Tini'ye tarif ederek değiştirebilirsiniz: "kilit ekranımı gün batımı renklerine boya", "saati büyük ve alt alta yap, tarihi gizle", "altına 'Bulursanız lütfen arayın' yaz", "eski haline döndür". Tini ayarları sizin yerinize değiştirir, yanıtın altında neyin değiştiğini gösterir ve beğenmezseniz geri alır.
 
 - **Android** (Ayarlar › Kilit Ekranı): saatin kalınlığı, yazı tipi (Sistem, Klasik, Dijital, El yazısı), boyutu ve düzeni (yan yana ya da alt alta), saat rengi, duvar kağıdına sürülen renk tonu, karartma, saatin altındaki yazı; tarih, şarj ve alarm bilgisi, bildirimler, çalan müzik, fener ve kamera düğmeleri tek tek açılıp kapanır.
 - **Linux** (Ayarlar › Ekran Kilidi): masaüstü oturumundaki Kilitle düğmesi swaylock ya da i3lock'u sizin seçtiğiniz arka plan rengiyle veya duvar kağıdınızla açar; yazarken parlayan halkanın rengi, halkanın kendisi, hatalı deneme sayısı ve boş parolayı yok sayma ayarlanır. light-locker ve xscreensaver kendi görünümlerini kullanır.
 
-Asistan kilit ekranında yalnızca görünümü değiştirebilir; kilidi kapatamaz, parolaya ya da izinlere dokunamaz.
+Tini kilit ekranında yalnızca görünümü değiştirebilir; kilidi kapatamaz, parolaya ya da izinlere dokunamaz.
 
 ## Hız ve pil
 
-- Asistanın altyapısı ancak ilk kullanıldığında yüklenir: başlatıcının açılışında yarım saniyelik bir yük kalktı (ölçüm: 512 ms yerine 6 ms).
+- Tini'nin modeli başlatıcı açıldıktan 10 saniye sonra, arka planda ve yalnızca yeterli boş bellek varsa yüklenir; açılışı yavaşlatmaz. Bellek azalırsa bırakılır.
 - Linux masaüstü oturumu ses, ağ ve uygulama klasörlerini sürekli yoklamak yerine değişiklikleri dinler (`pactl subscribe`, `nmcli monitor`, dosya sistemi bildirimleri). Boşta 75 saniyede çalıştırılan komut sayısı 59'dan 10'a indi. Bu araçlar yoksa eski yoklama yöntemi kullanılır.
 
-## Yapay zeka asistanı
+## Tini AI
 
-### Android: Tini AI
+Tini, [tini-ai](https://github.com/Denizstyy/tini-ai) projesindeki masaüstü arkadaşın başlatıcıda yaşayan hâli. Dil modeli (Qwen3.5 2B, [llama.cpp](https://github.com/ggml-org/llama.cpp) ile) doğrudan telefonunuzda ya da bilgisayarınızda çalışır: yazdıklarınız hiçbir yere gönderilmez; hesap, API anahtarı ve ücret yoktur.
 
-Tini, [tini-ai](https://github.com/Denizstyy/tini-ai) projesindeki masaüstü arkadaşın telefonda yaşayan hâli. Dil modeli (Qwen3.5 2B, [llama.cpp](https://github.com/ggml-org/llama.cpp) ile) doğrudan telefonda çalışır: yazdıklarınız hiçbir yere gönderilmez, hesap, API anahtarı ve ücret yoktur.
+**Nasıl açılır**
 
-- Ana ekranda sayfa noktalarının yanındaki **Tini AI** düğmesine dokunun. Aramada ✦ düğmesi ve **Tini AI'a sor** kartı da onu açar.
-- İlk açılışta modeli indirir (1,3 GB, Wi-Fi önerilir; indirme arka planda sürer ve SHA-256 özetiyle doğrulanır). Sonra internetsiz çalışır.
-- "Kamerayı aç" deyince uygulama açar, "kilit ekranımı gün batımı renklerine boya" deyince kilit ekranını düzenler, sohbet eder.
-- **Telefonu özelleştirir** (1.8.0): "Ana ekranımı koyu cam yap", "simgeleri büyüt, animasyonları azalt", "duvar kağıdımı mordan turuncuya geçir" gibi isteklerle cam temasını, bulanıklığı, camın yoğunluğunu, simge boyutunu, uygulama adlarını, ızgarayı, animasyonları, bildirim sayılarını ve telefonun duvar kâğıdını (düz renk ya da iki renkli geçiş; ana ekran ve kilit ekranı) değiştirir. Söylediğiniz renk adlarını ve açık seçimleri uygulama kendisi de okur, böylece küçük model bir şeyi atlasa da istediğiniz uygulanır. Beğenmezseniz "ana ekranı sıfırla" deyin; uygulamalarınızın yeri değişmez.
-- 64 bit ARM işlemci ister; 6 GB ve üstü bellek önerilir.
-- **Model bir kez yüklenir:** başlatıcı açıldıktan 10 saniye sonra arka planda yüklenir ve talimatlarını önceden okur; sonra başlatıcı açık kaldıkça bellekte kalır. Bir uygulama açıp dönmek onu boşaltmaz. Yalnızca Android'in belleği gerçekten tükenmek üzereyken bırakılır, sonraki soruda yeniden yüklenir.
-- Bunu Ayarlar › Tini AI › **Modeli bellekte tut** ile kapatabilirsiniz (yaklaşık 1,5 GB bellek kullanır); kapalıyken model ilk soruda yüklenir ve beş dakika kullanılmayınca boşaltılır.
-- Ölçüm (aynı sunucu ayarlarıyla, 4 çekirdekli bir bilgisayarda): önceden okuma sayesinde ilk soruda işlenen metin 534 token'dan 20 token'a indi; ilk cevap 6,9 saniye yerine 2,3 saniyede geldi. Telefonda süreler daha uzundur ama oran benzerdir.
-- Küçük bir modeldir: yanlış bilgi verebilir, fıkra gibi yaratıcı işlerde zayıftır, hava durumu ve haber gibi güncel bilgilere ulaşamaz.
-- Modeli Ayarlar › Tini AI › **Modeli sil** ile kaldırabilirsiniz.
+- **Android:** ana ekranda sayfa noktalarının yanındaki **Tini AI** düğmesi; aramada ✦ düğmesi ve **Tini AI'a sor** kartı.
+- **Linux:** Ctrl+Boşluk, aramada Tab, sağ üstteki ve paneldeki ✦ düğmesi, `liquid-glass-launcher --assistant` ya da Wayland oturumunda Super+A.
 
-### Linux: Claude
+**Neler yapar**
 
-Anthropic'in Claude modeliyle çalışan bir asistan. Soru sorun ya da "hesap makinesini aç" deyin: yanıt yazılırken akarak gelir ve asistan kurulu uygulamaları sizin yerinize açabilir.
+| | Örnek |
+| --- | --- |
+| Uygulama açar | "Kamerayı aç", "Firefox'u aç" |
+| Alarm, hatırlatıcı, zamanlayıcı | "Yarın 7 buçuğa alarm kur", "hafta içi her gün 8'e alarm kur", "10 dakika sonra çayı hatırlat", "alarmları iptal et" |
+| Ses, parlaklık, bağlantılar | "Sesi 40 yap", "parlaklığı azalt", "Wi-Fi'ı kapat" |
+| Müzik ve arama | "Sonraki şarkı", "YouTube'da lo-fi ara", "eve yol tarifi" |
+| Hesap | "144 bölü 12 kaç eder", "250'nin yüzde 18'i" |
+| Görünüm | "Koyu cam yap", "duvar kağıdımı mordan turuncuya geçir", "duvar kağıdımı deniz gibi yap", "simgeleri büyüt, animasyonları azalt", "saati alt alta yap" |
+| Geri alır | "Geri al" ya da cevabın altındaki düğme |
+| Sohbet eder | soru cevaplar, yazı yazar, fıkra anlatır |
 
-- **Linux:** Ctrl+Boşluk, aramada Tab, sağ üstteki ✦ düğmesi, paneldeki ✦ düğmesi, `liquid-glass-launcher --assistant` ya da Wayland oturumunda Super+A.
+Açıkça söylenen istekler modele gitmeden, birkaç milisaniyede yapılır; model yalnızca geri kalanında devreye girer. Bu yüzden bunlar **model inmeden de** çalışır. Android'in uygulamalara kapattığı ayarlarda (Wi-Fi, Bluetooth gibi) Tini ilgili ayar ekranını açar. Kapatma ve yeniden başlatmadan önce onay ister.
 
-Asistan kendi Anthropic API anahtarınızla çalışır: [console.anthropic.com](https://console.anthropic.com) › API Keys'ten bir anahtar oluşturup asistan ekranına yapıştırın. Anahtar yerine `ant auth login` ile giriş yapabilir ya da `ANTHROPIC_API_KEY` ortam değişkenini ayarlayabilirsiniz.
+**Model**
 
-Asistan yanıt vermiyorsa ekrandaki hata mesajına bakın; 1.5.1'den itibaren sebebi açıkça yazar:
+- Sohbet için model bir kez indirilir: 1,3 GB, Wi-Fi önerilir. İndirme arka planda sürer, kesilirse kaldığı yerden devam eder ve SHA-256 özetiyle doğrulanır. Sonra internetsiz çalışır.
+- Bir kez yüklenir ve bellekte kalır (yaklaşık 2 GB); başka uygulamaya geçip dönmek onu boşaltmaz. Yalnızca bellek gerçekten azalınca bırakılır. Ayarlar › Tini AI › **Modeli bellekte tut** ile kapatabilirsiniz; o zaman ilk soruda yüklenir, beş dakika kullanılmayınca boşaltılır.
+- Android'de 64 bit ARM işlemci ister. İki platformda da 6 GB ve üstü bellek önerilir.
+- Ayarlar › Tini AI › **Modeli sil** ile kaldırırsınız. Linux'ta model `~/.local/share/liquid-glass-launcher/models/` klasöründedir; `uninstall.sh` onu da siler. `.deb` paketini kaldırmak bu klasöre dokunmaz.
+- Ölçüm (4 çekirdekli bir bilgisayarda): kısa bir sohbet cevabı 1,5 ile 2,5 saniye, saniyede yaklaşık 14 kelime parçası. Telefonda daha yavaştır.
+- Küçük bir modeldir: yanlış bilgi verebilir; hava durumu, kur ve haber gibi güncel bilgilere ulaşamaz, onlar için web araması önerir.
 
-- **"API anahtarı gerekiyor" / "API anahtarı geçersiz":** anahtarı yeniden oluşturup yapıştırın. Claude.ai aboneliği API anahtarı yerine geçmez.
-- **"Anthropic hesabınızda kredi yok":** console.anthropic.com › Plans & Billing'den kredi yükleyin.
-- **"Claude'a bağlanılamadı":** internet bağlantısını kontrol edin.
+**Linux'ta gerekenler:** ses için `wpctl` ya da `pactl`, parlaklık için `brightnessctl`, bağlantılar için `nmcli` ve `bluetoothctl`, müzik için `playerctl`. Biri yoksa Tini hangisinin eksik olduğunu söyler. Hatırlatıcılar `systemd` zamanlayıcısıyla kurulur ve başlatıcı kapalıyken de çalar; bilgisayar kapalıysa çalmaz. Tini'nin yaptığı duvar kâğıdı `~/.config/liquid-glass-launcher/wallpapers/` klasörüne kaydedilir.
 
-Hesabınız bir özelliği ya da modeli desteklemiyorsa asistan bunu kendisi fark eder ve isteği uygun biçimde yeniden gönderir.
+1.8.0 ve öncesinde girdiğiniz Anthropic API anahtarı artık kullanılmaz. Ayarlar › Tini AI › **Eski API anahtarını sil** onu bilgisayardan kaldırır.
 
-Masaüstünü özelleştirme (1.8.0): "masaüstünü açık tema yap", "duvar kâğıdını gece mavisinden mora geçir", "simgeleri küçült, 8 sütun olsun" deyin. Claude temayı, camı, bulanıklığı, simge boyutunu, ızgarayı, animasyonları, araç kartlarını ve duvar kâğıdını hemen değiştirir. Ürettiği duvar kâğıdı `~/.config/liquid-glass-launcher/wallpapers/` klasörüne kaydedilir; Ayarlar'daki **Sistemi kullan** ile eskisine dönersiniz.
-
-Hız:
-
-- **Hızlı yanıt** (varsayılan açık): Claude'un hızlı modu yanıtı yaklaşık iki kat hızlı yazar; Anthropic bu modda token başına iki kat ücret alır. Ayarlar'dan kapatabilirsiniz. Hesabınızda hızlı mod yoksa asistan bunu bir kez öğrenir ve normal hızda devam eder; hızlı modun kotası dolduğunda o soru normal hızda gider.
-- **Model bir kez seçilir:** asistan anahtarınızın hangi modele erişebildiğini ilk seferde bulur ve `~/.config/liquid-glass-launcher/ai-tuning.txt` dosyasına kaydeder; sonraki açılışlarda yeniden denemez.
-- **Önceden hazırlık:** istemci ve bağlantı, asistan paneli açılırken ya da başlatıcı açıldıktan 12 saniye sonra bir kez hazırlanır; ilk soru beklemeden gider. Sohbetin önceki kısmı Anthropic tarafında önbelleğe alınır.
-
-Gizlilik ve ücret: sorularınız, kurulu uygulamalarınızın adları ve kilit ekranı ayarlarınız yanıt üretmek için Anthropic'e gönderilir; kullanım API hesabınızdan ücretlendirilir. Anahtar yalnızca sizin okuyabildiğiniz `~/.config/liquid-glass-launcher/anthropic-api-key` dosyasında durur. Asistanı Ayarlar › Yapay Zeka Asistanı'ndan kapatabilirsiniz.
+## Hareket
 
 Animasyonların miktarını Ayarlar › Hareket'ten seçin (**Az**, **Normal**, **Bol**): dalga gibi beliren simgeler, yaylı basma, derinlikli sayfa geçişi, Linux'ta dock büyütmesi. Sistemde animasyonlar kapalıysa Android her zaman **Az**'ı kullanır.
 
@@ -106,11 +111,11 @@ Kurulumdan sonra ana ekran tuşuna basıp **Liquid Glass**'ı varsayılan başla
 
 ```sh
 # Ubuntu / Debian
-sudo apt install ./liquid-glass-launcher_1.8.0_amd64.deb
+sudo apt install ./liquid-glass-launcher_1.9.0_amd64.deb
 
 # Diğer dağıtımlar (yalnızca kendi kullanıcınız için, sudo gerekmez)
-tar xzf liquid-glass-launcher-1.8.0-linux-x64.tar.gz
-sh liquid-glass-launcher-1.8.0/install.sh
+tar xzf liquid-glass-launcher-1.9.0-linux-x64.tar.gz
+sh liquid-glass-launcher-1.9.0/install.sh
 ```
 
 ### Masaüstü oturumu
@@ -139,11 +144,13 @@ Başlatıcı tek başına her Wayland masaüstünde XWayland üzerinden çalış
 | Android (JDK 21, Android SDK, NDK 29.0.14206865, SDK CMake 3.31.6) | `git submodule update --init --depth 1 && cd android && ./gradlew :app:assembleRelease` | `android/app/build/outputs/apk/release/` |
 | Android testleri | `cd android && ./gradlew :app:testDebugUnitTest` | |
 | Tini'yi gerçek modelle dene | aynı komut, `TINI_SERVER` (bu bilgisayar için derlenmiş llama-server) ve `TINI_MODEL` (.gguf dosyası) ayarlı | |
-| Linux (JDK 21) | `cd linux && ./gradlew dist` | `linux/build/dist/` |
+| Tini'nin Linux motoru (clang, CMake) | `sh linux/packaging/make-sysroot.sh SYSROOT && sh linux/packaging/build-llama-server.sh android/llama.cpp DERLEME MOTOR SYSROOT` | `MOTOR/` |
+| Paketlere girecek Java | `sh linux/packaging/fetch-jdk.sh JAVA` | yazdığı klasör |
+| Linux (JDK 21) | `cd linux && ./gradlew dist -PtiniEngine=MOTOR -PpackagingJdk=JAVA_KLASÖRÜ` (tam yollarla) | `linux/build/dist/` |
 | Linux testleri | `cd linux && ./gradlew test` | |
-| Linux'u çalıştır | `cd linux && ./gradlew run` | |
+| Linux'u çalıştır | `cd linux && LIQUID_GLASS_TINI_DIR=MOTOR ./gradlew run` | |
 
-`website/` klasörü proje sitesidir (statik HTML, Vercel'de yayınlanır).
+`shared/` klasöründe Tini'nin iki uygulamada ortak kodu vardır. `website/` klasörü proje sitesidir (statik HTML, Vercel'de yayınlanır).
 
 ## Lisans
 

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.window.Window
+import com.liquidglass.desktop.system.AppExit
 import com.liquidglass.desktop.desktop.IconResolver
 import com.liquidglass.desktop.model.ThemeMode
 import com.liquidglass.desktop.state.LauncherViewModel
@@ -99,7 +100,7 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
         shellVm.events.collect { event ->
             when (event) {
                 is ShellEvent.Message -> toast = event.text
-                ShellEvent.Logout -> exitApplication()
+                ShellEvent.Logout -> AppExit.exit(0)
             }
         }
     }
