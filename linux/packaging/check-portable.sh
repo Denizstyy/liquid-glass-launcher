@@ -9,7 +9,7 @@ max_glibcxx=3.4.30
 engine="$app/lib/app/resources/tini"
 if [ ! -x "$engine/llama-server" ]; then
     echo "Tini'nin motoru pakette yok ya da çalıştırılamıyor: $engine/llama-server" >&2
-    echo "Önce packaging/build-llama-server.sh ile derleyip -PtiniEngine=DİZİN verin." >&2
+    echo "Önce packaging/build-llama-server.sh ile derleyip -PtiniEngine=DİZİN ver." >&2
     exit 1
 fi
 work="$(mktemp -d)"
@@ -37,5 +37,5 @@ while IFS= read -r file; do
     done
 done < "$work/files"
 [ "$checked" -gt 10 ] || { echo "Yalnız $checked dosya denetlenebildi: $app" >&2; exit 1; }
-[ "$bad" -eq 0 ] || { echo "Paketi packaging/fetch-jdk.sh ile inen Java'yla yapın: -PpackagingJdk=DİZİN" >&2; exit 1; }
+[ "$bad" -eq 0 ] || { echo "Paketi packaging/fetch-jdk.sh ile inen Java'yla yap: -PpackagingJdk=DİZİN" >&2; exit 1; }
 echo "$checked dosya denetlendi, hepsi glibc $max_glibc ile çalışır."

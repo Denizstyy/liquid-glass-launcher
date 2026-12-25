@@ -1,5 +1,6 @@
 package com.liquidglass.desktop.ai
 
+import com.liquidglass.desktop.system.AppExit
 import com.liquidglass.desktop.model.LauncherSettings
 import com.liquidglass.desktop.system.Reminders
 import com.liquidglass.desktop.system.Shell
@@ -64,7 +65,7 @@ class DesktopTiniParts(
 
     fun start() {
         // Also when the session ends or the launcher crashes on the way out.
-        Runtime.getRuntime().addShutdownHook(Thread { server.kill(); pidFile.delete() })
+        AppExit.onExit { server.kill(); pidFile.delete() }
         model.start()
     }
 

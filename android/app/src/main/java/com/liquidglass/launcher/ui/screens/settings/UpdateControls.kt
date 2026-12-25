@@ -62,7 +62,7 @@ fun UpdateSection(state: UpdateState, autoUpdate: Boolean, onAutoUpdate: (Boolea
     GlassSection(title = "Güncellemeler") {
         GlassSwitchRow(
             label = "Otomatik güncelle",
-            subtitle = "Yeni sürümü kendisi bulur, Wi-Fi'da indirir. Yüklemeden önce onayınız istenir.",
+            subtitle = "Yeni sürümü kendisi bulur, Wi-Fi'da indirir. Yüklemeden önce onayın istenir.",
             checked = autoUpdate,
             onCheckedChange = onAutoUpdate,
         )

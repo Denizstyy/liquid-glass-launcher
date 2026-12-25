@@ -193,7 +193,7 @@ class Updater(
                     json.decodeFromString(LinuxRelease.serializer(), body.use { it.readBytes().decodeToString() })
                 }
             } catch (e: Exception) {
-                _state.value = UpdateState.Failed("Güncellemeler denetlenemedi. İnternet bağlantınızı kontrol edin.")
+                _state.value = UpdateState.Failed("Güncellemeler denetlenemedi. İnternet bağlantını kontrol et.")
                 return@launch
             }
             withContext(io) {
@@ -209,7 +209,7 @@ class Updater(
                 return@launch
             }
             if (kind == InstallKind.OTHER) {
-                _state.value = UpdateState.Manual(release, "Bu kopya elle kuruldu. Yeni sürümü siteden indirip kurun.")
+                _state.value = UpdateState.Manual(release, "Bu kopya elle kuruldu. Yeni sürümü siteden indirip kur.")
                 return@launch
             }
             _state.value = UpdateState.Available(release)
@@ -275,18 +275,18 @@ class Updater(
                 }
             }
             val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            if (!hash.equals(sha, ignoreCase = true)) return "İndirilen dosya doğrulanamadı. Birkaç dakika sonra tekrar deneyin."
+            if (!hash.equals(sha, ignoreCase = true)) return "İndirilen dosya doğrulanamadı. Birkaç dakika sonra tekrar dene."
             if (!part.renameTo(target)) return "Güncelleme kaydedilemedi."
             null
         } catch (e: IOException) {
-            "Güncelleme indirilemedi. İnternet bağlantınızı kontrol edin."
+            "Güncelleme indirilemedi. İnternet bağlantını kontrol et."
         } finally {
             part.delete()
         }
     }
 
     private fun installDeb(file: File): String? {
-        val manual = "Terminalde kurun: sudo apt install ${file.absolutePath}"
+        val manual = "Terminalde kur: sudo apt install ${file.absolutePath}"
         if (!hasCommand("pkexec")) return "Parola penceresi (pkexec) bulunamadı. $manual"
         val command = if (hasCommand("apt-get")) listOf("pkexec", "apt-get", "install", "-y", file.absolutePath) else listOf("pkexec", "dpkg", "-i", file.absolutePath)
         val (status, output) = runner.run(command, timeoutSeconds = 900)

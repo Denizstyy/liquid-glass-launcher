@@ -181,7 +181,7 @@ fun QuickSettingsContent(state: ShellUiState, battery: BatteryStatus?, media: Me
                 )
                 val detail = when {
                     net?.kind == NetworkStatus.Kind.WIFI && net.signal != null -> "Sinyal %${net.signal}"
-                    state.wifiToggle && net?.wifiEnabled == false -> "Wi-Fi kapalı, açmak için dokunun"
+                    state.wifiToggle && net?.wifiEnabled == false -> "Wi-Fi kapalı, açmak için dokun"
                     state.wifiToggle && net?.wifiEnabled == true && net.kind != NetworkStatus.Kind.WIFI -> "Wi-Fi açık"
                     else -> null
                 }

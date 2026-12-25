@@ -176,7 +176,7 @@ class UpdateManager(
                     }
                 } catch (e: Exception) {
                     Log.w(TAG, "Update check failed", e)
-                    _state.value = UpdateState.Failed("Güncellemeler denetlenemedi. İnternet bağlantınızı kontrol edin.")
+                    _state.value = UpdateState.Failed("Güncellemeler denetlenemedi. İnternet bağlantını kontrol et.")
                     return@withLock
                 }
                 prefs.edit().putLong(KEY_LAST_CHECK, now()).apply()
@@ -235,14 +235,14 @@ class UpdateManager(
                 }
                 val hash = digest.digest().joinToString("") { "%02x".format(it) }
                 if (!hash.equals(release.apkSha256, ignoreCase = true)) {
-                    return@withContext "İndirilen dosya doğrulanamadı. Birkaç dakika sonra tekrar deneyin."
+                    return@withContext "İndirilen dosya doğrulanamadı. Birkaç dakika sonra tekrar dene."
                 }
                 verifyApk(part)?.let { return@withContext it }
                 if (!part.renameTo(target)) return@withContext "Güncelleme kaydedilemedi."
                 null
             } catch (e: IOException) {
                 Log.w(TAG, "Update download failed", e)
-                "Güncelleme indirilemedi. İnternet bağlantınızı kontrol edin."
+                "Güncelleme indirilemedi. İnternet bağlantını kontrol et."
             } finally {
                 part.delete()
             }
@@ -272,7 +272,7 @@ class UpdateManager(
                 commitSession(file)
             } catch (e: Exception) {
                 Log.w(TAG, "Install session failed", e)
-                _state.value = UpdateState.Failed("Güncelleme başlatılamadı. Tekrar deneyin.", release)
+                _state.value = UpdateState.Failed("Güncelleme başlatılamadı. Tekrar dene.", release)
             }
         }
         return null
@@ -311,7 +311,7 @@ class UpdateManager(
                 PackageInstaller.STATUS_SUCCESS -> UpdateState.UpToDate(release?.versionName.orEmpty())
                 PackageInstaller.STATUS_FAILURE_ABORTED -> if (release != null) UpdateState.ReadyToInstall(release) else UpdateState.Idle
                 PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
-                    UpdateState.Failed("Bu güncelleme mevcut kurulumla uyumlu değil. APK'yı siteden elle kurun.", release)
+                    UpdateState.Failed("Bu güncelleme mevcut kurulumla uyumlu değil. APK'yı siteden elle kur.", release)
                 PackageInstaller.STATUS_FAILURE_STORAGE -> UpdateState.Failed("Yükleme için telefonda yer yok.", release)
                 else -> UpdateState.Failed("Güncelleme yüklenemedi" + (message?.let { " ($it)" } ?: "") + ".", release)
             }

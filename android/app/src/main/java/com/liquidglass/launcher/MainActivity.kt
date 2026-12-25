@@ -239,7 +239,7 @@ class MainActivity : ComponentActivity() {
     private fun continueLockScreenSetup() {
         container.lockScreenController.ensureRunning()
         if (!Settings.canDrawOverlays(this)) {
-            toast("Kilit ekranı için \"Diğer uygulamaların üzerinde göster\" iznini açın")
+            toast("Kilit ekranı için \"Diğer uygulamaların üzerinde göster\" iznini aç")
             openOverlayPermission()
         }
     }
@@ -323,7 +323,7 @@ class MainActivity : ComponentActivity() {
                 viewModel.markWallpaperPermissionAsked()
                 container.wallpaperRepository.refresh()
                 if (!container.wallpaperRepository.state.value.systemWallpaperReadable) {
-                    toast("Sistem duvar kağıdı okunamıyor; Liquid Aurora arka planını deneyin")
+                    toast("Sistem duvar kağıdı okunamıyor; Liquid Aurora arka planını dene")
                 }
             }
         }

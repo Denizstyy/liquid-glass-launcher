@@ -293,7 +293,7 @@ fun SpotlightSearchOverlay(
                 } else {
                     item(key = "hint") {
                         Text(
-                            "Uygulama adı, baş harfleri veya kategori yazın",
+                            "Uygulama adı, baş harfleri veya kategori yaz",
                             style = MaterialTheme.typography.bodyMedium,
                             color = style.labelColor.copy(alpha = 0.8f),
                             modifier = Modifier.padding(horizontal = 18.dp),

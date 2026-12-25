@@ -28,7 +28,7 @@ if [ "${1:-}" = "--session" ]; then
     sudo install -D -m 0644 "$tmp" /usr/share/wayland-sessions/liquid-glass-wayland.desktop
     rm -f "$tmp"
     echo "Giriş ekranına \"Liquid Glass\" (X11) ve \"Liquid Glass (Wayland)\" oturumları eklendi."
-    command -v labwc >/dev/null 2>&1 || echo "Wayland oturumu için labwc kurun (ör. sudo apt install labwc xwayland)."
+    command -v labwc >/dev/null 2>&1 || echo "Wayland oturumu için labwc kur (ör. sudo apt install labwc xwayland)."
 fi
 
 echo "Kuruldu: $dest/app"

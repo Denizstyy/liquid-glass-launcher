@@ -212,9 +212,9 @@ fun LauncherScreen(
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when {
                             state.loading -> CenterNote("Uygulamalar yükleniyor…")
-                            state.apps.isEmpty() -> CenterNote("Hiç uygulama bulunamadı. ~/.local/share/applications ve /usr/share/applications klasörlerini kontrol edin.")
+                            state.apps.isEmpty() -> CenterNote("Hiç uygulama bulunamadı. ~/.local/share/applications ve /usr/share/applications klasörlerini kontrol et.")
                             state.viewMode == ViewMode.HOME && state.homeApps.isEmpty() ->
-                                CenterNote("Ana ekran boş. Kütüphane'de veya aramada bir uygulamaya sağ tıklayıp \"Ana ekrana ekle\"yi seçin.")
+                                CenterNote("Ana ekran boş. Kütüphane'de veya aramada bir uygulamaya sağ tıklayıp \"Ana ekrana ekle\"yi seç.")
                             state.viewMode == ViewMode.HOME -> HomePages(state, actions)
                             else -> LibraryGrid(state, actions)
                         }
@@ -743,7 +743,7 @@ private fun SearchResults(state: LauncherUiState, actions: LauncherActions, modi
             Column {
             if (state.assistantAvailable) AskAssistantRow(state.query, highlighted = state.results.isEmpty()) { actions.askAssistant(state.query) }
             if (state.results.isEmpty()) {
-                Text("\"${state.query}\" için uygulama yok. Enter ile asistana sorabilirsiniz.".takeIf { state.assistantAvailable } ?: "\"${state.query}\" için sonuç yok", color = palette.secondary, fontSize = 15.sp, modifier = Modifier.padding(24.dp))
+                Text("\"${state.query}\" için uygulama yok. Enter ile asistana sorabilirsin.".takeIf { state.assistantAvailable } ?: "\"${state.query}\" için sonuç yok", color = palette.secondary, fontSize = 15.sp, modifier = Modifier.padding(24.dp))
             } else {
                 LazyColumn(state = listState, contentPadding = PaddingValues(8.dp)) {
                     itemsIndexed(state.results, key = { _, app -> app.id }) { index, app ->
@@ -791,7 +791,7 @@ private fun Dock(state: LauncherUiState, actions: LauncherActions) {
     GlassSurface(shape = RoundedCornerShape(30.dp), tintBoost = 0.04f) {
         if (apps.isEmpty()) {
             Text(
-                "Dock'a eklemek için bir uygulamaya sağ tıklayın",
+                "Dock'a eklemek için bir uygulamaya sağ tıkla",
                 color = palette.secondary,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 22.dp),

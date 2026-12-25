@@ -18,12 +18,12 @@ object Calculator {
         return pretty(expression) + " = " + format(value)
     }
 
-    private val PERCENT_OF = Regex("(\\d+(?:\\.\\d+)?)(?:'?[\\p{L}]+)?\\s+(?:yüzde\\s*|%\\s*)(\\d+(?:\\.\\d+)?)(?:'?[\\p{L}]+)?")
-    private val TAIL = Regex("\\s*(=|kaç(tır| eder| yapar)?|ne eder|ne yapar|nedir|eder|hesapla(r mısın|sana)?|sonucu)\\s*$")
+    private val PERCENT_OF = Regex("(\\d+(?:\\.\\d+)?)(?:'?[\\p{L}]+)?\\s+(?:y[üu]zde\\s*|%\\s*)(\\d+(?:\\.\\d+)?)(?:'?[\\p{L}]+)?")
+    private val TAIL = Regex("\\s*(=|ka[çc](t[ıi]r| eder| yapar)?|ne eder|ne yapar|nedir|eder|hesapla(r m[ıi]s[ıi]n|sana)?|sonucu)\\s*$")
     /** Whole words only. Not \\b: Java and Android disagree on whether "ü" and "ı" are letters there. */
     private fun word(w: String) = Regex("(?<![\\p{L}\\d])(?:$w)(?!\\p{L})")
     private val WORDS = listOf(
-        word("artı") to "+", word("eksi") to "-", word("çarpı|kere|kez") to "*", word("bölü") to "/",
+        word("art[ıi]") to "+", word("eksi") to "-", word("[çc]arp[ıi]|kere|kez") to "*", word("b[öo]l[üu]") to "/",
         Regex("(?<=[\\d)])\\s*[xX×]\\s*(?=[\\d(])") to "*", Regex("[÷:]") to "/", Regex("−") to "-", Regex("·") to "*",
     )
     private val ONLY_MATH = Regex("[\\d.+\\-*/() ^]+")

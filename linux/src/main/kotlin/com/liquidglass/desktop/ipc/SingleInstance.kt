@@ -1,5 +1,6 @@
 package com.liquidglass.desktop.ipc
 
+import com.liquidglass.desktop.system.AppExit
 import java.io.File
 import java.io.IOException
 import java.net.StandardProtocolFamily
@@ -70,7 +71,7 @@ class SingleInstance(private val socketFile: File = defaultSocketFile()) {
             socketFile.setWritable(true, true)
             server = channel
             Thread({ acceptLoop(channel, onCommand) }, "lgl-ipc").apply { isDaemon = true }.start()
-            Runtime.getRuntime().addShutdownHook(Thread { close() })
+            AppExit.onExit(::close)
             true
         } catch (e: IOException) {
             false

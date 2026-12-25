@@ -84,7 +84,7 @@ fun MediaGlassCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (onRequestAccess != null && !compact) {
-                        Text("İzin vermek için dokunun", color = style.secondaryContent, style = MaterialTheme.typography.bodySmall)
+                        Text("İzin vermek için dokun", color = style.secondaryContent, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 media == null -> Column(

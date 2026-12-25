@@ -55,7 +55,7 @@ fun PageIndicatorBar(
     GlassSurface(
         modifier = modifier
             .height(30.dp)
-            .semantics { contentDescription = "Sayfa ${pagerState.currentPage + 1} / $totalDots. Aramak için dokunun" },
+            .semantics { contentDescription = "Sayfa ${pagerState.currentPage + 1} / $totalDots. Aramak için dokun" },
         shape = RoundedCornerShape(15.dp),
         contentAlignment = Alignment.Center,
     ) {

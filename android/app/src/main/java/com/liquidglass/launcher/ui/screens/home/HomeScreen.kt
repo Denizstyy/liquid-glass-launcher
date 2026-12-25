@@ -560,7 +560,7 @@ fun HomeScreen(
                         lockStatus = lockStatus,
                         onOpenBackgroundStart = viewModel::openBackgroundStartPermission,
                         onOpenBatteryOptimization = viewModel::openBatteryOptimization,
-                        assistantReady = assistantState.ready,
+                        assistantModel = assistantState.model,
                         onOpenAssistant = { viewModel.openAssistant() },
                         onAssistantModel = { viewModel.openAssistant() },
                         onDeleteAssistantModel = viewModel::deleteAssistantModel,

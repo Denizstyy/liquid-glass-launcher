@@ -210,7 +210,7 @@ fun SettingsPanel(
                         )
                         ColorRow("Arka plan", LockBackgrounds, settings.lockColor) { hex -> actions.update { it.copy(lockColor = hex) } }
                         ColorRow("Halka rengi", LockAccents, settings.lockAccent) { hex -> actions.update { it.copy(lockAccent = hex) } }
-                        SwitchRow("Duvar kağıdını göster", if (settings.wallpaperPath == null) "Önce bir duvar kağıdı görseli seçin" else "i3lock yalnızca PNG gösterir", settings.lockUseWallpaper) { v ->
+                        SwitchRow("Duvar kağıdını göster", if (settings.wallpaperPath == null) "Önce bir duvar kağıdı görseli seç" else "i3lock yalnızca PNG gösterir", settings.lockUseWallpaper) { v ->
                             actions.update { it.copy(lockUseWallpaper = v) }
                         }
                         SwitchRow("Yazarken halka göster", null, settings.lockShowIndicator) { v -> actions.update { it.copy(lockShowIndicator = v) } }
@@ -226,7 +226,7 @@ fun SettingsPanel(
                     Section("Davranış") {
                         Segmented("Açılış görünümü", ViewMode.entries.map { it.displayName }, settings.defaultView.ordinal) { i -> actions.update { it.copy(defaultView = ViewMode.entries[i]) } }
                         SwitchRow("Widget'ları göster", "Saat${if (hasBattery) ", pil" else ""} ve çalan müzik", settings.showWidgets) { v -> actions.update { it.copy(showWidgets = v) } }
-                        SwitchRow("Sık kullanılanlar", "En çok açtığınız uygulamalar", settings.showSuggestions) { v -> actions.update { it.copy(showSuggestions = v) } }
+                        SwitchRow("Sık kullanılanlar", "En çok açtığın uygulamalar", settings.showSuggestions) { v -> actions.update { it.copy(showSuggestions = v) } }
                         SwitchRow("Uygulama açılınca gizle", null, settings.hideOnLaunch) { v -> actions.update { it.copy(hideOnLaunch = v) } }
                         SwitchRow("Başka pencereye geçince gizle", null, settings.hideOnFocusLoss) { v -> actions.update { it.copy(hideOnFocusLoss = v) } }
                         if (!shellMode) {
@@ -243,7 +243,7 @@ fun SettingsPanel(
                             )
                         } else {
                             Text(
-                                "Sistem Ayarları › Klavye › Özel Kısayollar bölümüne aşağıdaki komutu ekleyin (örneğin Super+Boşluk):",
+                                "Sistem Ayarları › Klavye › Özel Kısayollar bölümüne aşağıdaki komutu ekle (örneğin Super+Boşluk):",
                                 color = palette.secondary,
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(8.dp),
@@ -260,7 +260,7 @@ fun SettingsPanel(
                             }
                         }
                         Text(
-                            "Esc: kapat · Yazmaya başlayın: ara · ↑↓ ve Enter: sonuç aç · Tab / Ctrl+Boşluk: asistan · ←→ / tekerlek: sayfa · Ctrl+,: ayarlar",
+                            "Esc: kapat · Yazmaya başla: ara · ↑↓ ve Enter: sonuç aç · Tab / Ctrl+Boşluk: asistan · ←→ / tekerlek: sayfa · Ctrl+,: ayarlar",
                             color = palette.secondary,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(8.dp),

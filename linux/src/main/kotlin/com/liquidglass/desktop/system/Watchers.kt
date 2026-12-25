@@ -47,11 +47,14 @@ class LineWatcher(private val command: List<String>) : AutoCloseable {
     override fun close() {
         closed = true
         process?.destroy()
+        AppExit.forget(stopProcess)
     }
+
+    private val stopProcess: () -> Unit = { process?.destroy() }
 
     init {
         // Do not leave monitors running after the launcher exits.
-        Runtime.getRuntime().addShutdownHook(Thread { process?.destroy() })
+        AppExit.onExit(stopProcess)
     }
 }
 

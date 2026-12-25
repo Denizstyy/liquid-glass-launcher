@@ -418,7 +418,7 @@ private fun AccessHint() {
             GlassGlyph(Glyph.Bell, style.secondaryContent, size = 20.dp)
             Spacer(Modifier.width(12.dp))
             Text(
-                "Bildirimleri burada görmek için Ayarlar › Kilit Ekranı bölümünden bildirim erişimi verin.",
+                "Bildirimleri burada görmek için Ayarlar › Kilit Ekranı bölümünden bildirim erişimi ver.",
                 color = style.content,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -518,7 +518,7 @@ private fun BottomBar(model: LockScreenModel, shortcuts: Boolean, onToggleTorch:
         }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                if (model.isUnlocked) "Açmak için yukarı kaydırın" else "Kilidi açmak için yukarı kaydırın",
+                if (model.isUnlocked) "Açmak için yukarı kaydır" else "Kilidi açmak için yukarı kaydır",
                 color = Color.White.copy(alpha = 0.85f),
                 style = MaterialTheme.typography.labelMedium,
                 textAlign = TextAlign.Center,

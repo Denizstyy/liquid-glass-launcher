@@ -415,8 +415,8 @@ private fun Clock(actions: PanelActions) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(now.format(DateTimeFormatter.ofPattern("HH:mm", TR)), color = palette.content, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Text(now.format(DateTimeFormatter.ofPattern("d MMM yyyy", TR)), color = palette.secondary, fontSize = 11.sp)
+        Text(now.format(DateTimeFormatter.ofPattern("HH:mm", TR)), color = palette.content, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(now.format(DateTimeFormatter.ofPattern("d MMM yyyy", TR)), color = palette.secondary, fontSize = 11.sp, lineHeight = 14.sp)
     }
 }
 

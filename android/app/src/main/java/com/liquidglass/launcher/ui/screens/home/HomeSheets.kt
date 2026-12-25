@@ -136,7 +136,7 @@ fun AppActionsSheet(
         AppIconImage(app, 56.dp)
         Text(app.label, style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
         Text(
-            if (onHome) "Bu uygulama zaten ana ekranda." else "Ana ekrana ekleyince bulunduğunuz sayfaya, yer yoksa sonraki boş yere yerleşir.",
+            if (onHome) "Bu uygulama zaten ana ekranda." else "Ana ekrana ekleyince bulunduğun sayfaya, yer yoksa sonraki boş yere yerleşir.",
             style = MaterialTheme.typography.bodyMedium,
             color = style.secondaryContent,
             textAlign = TextAlign.Center,

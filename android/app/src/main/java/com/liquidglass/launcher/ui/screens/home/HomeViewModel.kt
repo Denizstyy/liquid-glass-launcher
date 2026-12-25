@@ -147,7 +147,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun installUpdate() {
         val permission = container.updateManager.install() ?: return
         _events.trySend(LauncherEvent.StartIntent(permission, "Ayar ekranı açılamadı"))
-        _events.trySend(LauncherEvent.Message("Liquid Glass'ın güncelleme yüklemesine izin verin, sonra geri dönün."))
+        _events.trySend(LauncherEvent.Message("Liquid Glass'ın güncelleme yüklemesine izin ver, sonra geri dön."))
     }
 
     private val _events = Channel<LauncherEvent>(Channel.BUFFERED)

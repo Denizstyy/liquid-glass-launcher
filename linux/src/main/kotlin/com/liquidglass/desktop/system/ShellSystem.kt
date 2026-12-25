@@ -178,7 +178,7 @@ class PowerActions(private val wayland: Boolean = System.getenv("WAYLAND_DISPLAY
         shell.has("xscreensaver-command") && shell.run(listOf("xscreensaver-command", "-lock"), 3_000) != null -> null
         shell.has("xdg-screensaver") && shell.run(listOf("xdg-screensaver", "lock"), 5_000) != null -> null
         shell.has("i3lock") && shell.detach(i3lockCommand(look)) -> null
-        else -> if (wayland) "Ekran kilitleyici bulunamadı (swaylock kurun)" else "Ekran kilitleyici bulunamadı (light-locker, xscreensaver veya i3lock kurun)"
+        else -> if (wayland) "Ekran kilitleyici bulunamadı (swaylock kur)" else "Ekran kilitleyici bulunamadı (light-locker, xscreensaver veya i3lock kur)"
     }
 
     fun suspend(): String? = systemctl("suspend")

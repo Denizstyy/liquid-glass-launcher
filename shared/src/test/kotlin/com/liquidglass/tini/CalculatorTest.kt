@@ -9,6 +9,8 @@ class CalculatorTest {
         mapOf(
             "12*7" to "12 × 7 = 84",
             "144 bölü 12 kaç eder?" to "144 ÷ 12 = 12",
+            "125 x 4 kac eder" to "125 × 4 = 500",
+            "20 carpi 3 bolu 4 kactir" to "20 × 3 ÷ 4 = 15",
             "1.250 + 750" to "1250 + 750 = 2.000",
             "3,5 x 2" to "3,5 × 2 = 7",
             "0,1 + 0,2" to "0,1 + 0,2 = 0,3",

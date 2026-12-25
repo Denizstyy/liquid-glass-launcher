@@ -43,6 +43,8 @@ import com.liquidglass.launcher.ui.glass.LocalGlassBackdrop
 import com.liquidglass.launcher.ui.glass.resolveGlassMode
 import com.liquidglass.launcher.ui.theme.LocalGlassStyle
 import com.liquidglass.launcher.ui.theme.WallpaperState
+import com.liquidglass.tini.ModelState
+import com.liquidglass.tini.TiniModelInfo
 import kotlin.math.roundToInt
 
 /** Full-height glass settings sheet. Every control applies live through [onUpdate]. */
@@ -67,7 +69,7 @@ fun LauncherSettingsScreen(
     lockStatus: LockScreenStatus = LockScreenStatus(),
     onOpenBackgroundStart: () -> Unit = {},
     onOpenBatteryOptimization: () -> Unit = {},
-    assistantReady: Boolean = false,
+    assistantModel: ModelState = ModelState.Missing,
     onOpenAssistant: () -> Unit = {},
     onAssistantModel: () -> Unit = {},
     onDeleteAssistantModel: () -> Unit = {},
@@ -132,7 +134,7 @@ fun LauncherSettingsScreen(
                     if (settings.backdropSource == BackdropSource.SYSTEM_WALLPAPER && wallpaper.images.sharp == null) {
                         Text(
                             text = if (!wallpaper.systemWallpaperReadable) {
-                                "Sistem duvar kağıdına erişim kısıtlı. Cam şu an yarı saydam modda; gerçek kırılma için erişim verin veya Liquid Aurora arka planını seçin."
+                                "Sistem duvar kağıdına erişim kısıtlı. Cam şu an yarı saydam modda; gerçek kırılma için erişim ver veya Liquid Aurora arka planını seç."
                             } else {
                                 "Canlı duvar kağıdı kullanılıyor; cam yarı saydam modda çizilir."
                             },
@@ -214,7 +216,7 @@ fun LauncherSettingsScreen(
                         if (!lockPermissions.overlay || !lockPermissions.notificationAccess) {
                             Text(
                                 text = "Uygulama Play Store dışından kurulduysa Android 13+ bildirim erişimini engelleyebilir: " +
-                                    "Ayarlar › Uygulamalar › Liquid Glass › ⋮ › \"Kısıtlanmış ayarlara izin ver\" seçeneğini açın.",
+                                    "Ayarlar › Uygulamalar › Liquid Glass › ⋮ › \"Kısıtlanmış ayarlara izin ver\" seçeneğini aç.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = style.secondaryContent,
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
@@ -287,32 +289,35 @@ fun LauncherSettingsScreen(
                         onCheckedChange = { v -> onUpdate { it.copy(assistantEnabled = v) } },
                     )
                     if (settings.assistantEnabled) {
-                        if (assistantReady) {
-                            GlassActionRow("Tini'yi aç", onOpenAssistant, glyph = Glyph.Sparkle)
-                            GlassSwitchRow(
-                                label = "Modeli bellekte tut",
-                                subtitle = "Bir kez yüklenir, başlatıcı açık kaldıkça yeniden yüklenmez; yaklaşık 1,5 GB bellek kullanır",
-                                checked = settings.tiniKeepLoaded,
-                                onCheckedChange = { v -> onUpdate { it.copy(tiniKeepLoaded = v) } },
+                        when (assistantModel) {
+                            ModelState.Ready -> {
+                                GlassActionRow("Tini'yi aç", onOpenAssistant, glyph = Glyph.Sparkle)
+                                GlassSwitchRow(
+                                    label = "Modeli bellekte tut",
+                                    subtitle = "Bir kez yüklenir, başlatıcı açık kaldıkça yeniden yüklenmez; yaklaşık 2 GB bellek kullanır",
+                                    checked = settings.tiniKeepLoaded,
+                                    onCheckedChange = { v -> onUpdate { it.copy(tiniKeepLoaded = v) } },
+                                )
+                                GlassActionRow("Modeli sil", onDeleteAssistantModel, glyph = Glyph.Trash, trailing = TiniModelInfo.gb(TiniModelInfo.SIZE))
+                            }
+                            is ModelState.Downloading -> GlassActionRow(
+                                label = if (assistantModel.paused) "Model bağlantı bekliyor" else "Model indiriliyor",
+                                onClick = onAssistantModel,
+                                glyph = Glyph.Sparkle,
+                                trailing = assistantModel.fraction?.let { "%${(it * 100).toInt()}" },
                             )
-                            GlassActionRow(
-                                label = "Modeli sil",
-                                onClick = onDeleteAssistantModel,
-                                glyph = Glyph.Trash,
-                                trailing = com.liquidglass.tini.TiniModelInfo.gb(com.liquidglass.tini.TiniModelInfo.SIZE),
-                            )
-                        } else {
-                            GlassActionRow(
+                            ModelState.Verifying -> GlassActionRow("Model kontrol ediliyor…", onAssistantModel, glyph = Glyph.Sparkle)
+                            ModelState.Missing, is ModelState.Failed -> GlassActionRow(
                                 label = "Modeli indir…",
                                 onClick = onAssistantModel,
                                 glyph = Glyph.Sparkle,
-                                trailing = com.liquidglass.tini.TiniModelInfo.gb(com.liquidglass.tini.TiniModelInfo.SIZE),
+                                trailing = TiniModelInfo.gb(TiniModelInfo.SIZE),
                             )
                         }
                     }
                     Text(
                         text = "Tini tamamen bu telefonda çalışır: soruların ve uygulamaların hiçbir yere gönderilmez, ücret yok. " +
-                            "Bir kez ${com.liquidglass.tini.TiniModelInfo.NAME} dil modelini indirir; sonra internetsiz de çalışır.",
+                            "Bir kez ${TiniModelInfo.NAME} dil modelini indirir; sonra internetsiz de çalışır.",
                         style = MaterialTheme.typography.bodySmall,
                         color = style.secondaryContent,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
@@ -362,11 +367,11 @@ private fun LockStatusText(status: LockScreenStatus) {
     val service = if (status.serviceRunning) "Servis çalışıyor" else "Servis çalışmıyor"
     val hint = when {
         !status.serviceRunning ->
-            "\nKilit ekranı servisi durmuş. Bu ekranı kapatıp açın; sorun sürerse pil kısıtlamasını kapatın."
+            "\nKilit ekranı servisi durmuş. Bu ekranı kapatıp aç; sorun sürerse pil kısıtlamasını kapat."
         status.lastResult == LockLaunchResult.BLOCKED ->
             "\nTelefon, kilit ekranının arka planda açılmasını engelledi. Xiaomi / Redmi / POCO: \"Arka planda çalışırken " +
-                "açılır pencereleri göster\" ve \"Kilit ekranında göster\" izinlerini açın. Oppo / Realme / Vivo: " +
-                "\"Kilit ekranında göster\" ve \"Otomatik başlatma\"yı açın. Ardından pil kısıtlamasını kapatın."
+                "açılır pencereleri göster\" ve \"Kilit ekranında göster\" izinlerini aç. Oppo / Realme / Vivo: " +
+                "\"Kilit ekranında göster\" ve \"Otomatik başlatma\"yı aç. Ardından pil kısıtlamasını kapat."
         status.lastResult == LockLaunchResult.NO_OVERLAY ->
             "\n\"Diğer uygulamaların üzerinde göster\" izni gerekli."
         else -> ""

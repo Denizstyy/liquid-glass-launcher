@@ -1,5 +1,6 @@
 package com.liquidglass.desktop
 
+import com.liquidglass.desktop.system.AppExit
 import com.liquidglass.desktop.system.UpdateState
 import com.liquidglass.desktop.system.Updater
 import com.liquidglass.desktop.system.updateCacheDir
@@ -105,7 +106,7 @@ fun main(args: Array<String>) {
     val instance = SingleInstance()
     if (shellMode) {
         if (instance.sendToRunning(Command.HIDE)) {
-            System.err.println("Liquid Glass zaten çalışıyor. Kabuğu başlatmak için önce kapatın: liquid-glass-launcher --quit")
+            System.err.println("Liquid Glass zaten çalışıyor. Kabuğu başlatmak için önce kapat: liquid-glass-launcher --quit")
             exitProcess(1)
         }
         val x11 = X11Bridge.open()
@@ -137,13 +138,14 @@ private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: 
         }
         System.err.println("Uyarı: tek kopya soketi açılamadı; --toggle komutları çalışmayacak.")
     }
-    var running: LauncherViewModel? = null
-    application {
+    AppExit.endDirectly()
+    // Compose would end the process itself, with a code the session script cannot tell apart.
+    application(exitProcessOnExit = false) {
         val scope = rememberCoroutineScope()
         val vm = remember {
             LauncherViewModel(scope = scope, store = JsonFileStore(configDir()), startVisible = !startHidden, tini = DesktopTiniParts(scope, DesktopTiniParts.dataDir()), wallpaperDir = File(configDir(), "wallpapers")).also {
                 it.start()
-                running = it
+                AppExit.onExit(it::saveNow)
                 if (focusSearch) it.show(focusSearch = true)
                 if (openAssistant) it.askAssistant(null)
             }
@@ -170,8 +172,7 @@ private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: 
             ShellApp(vm, shellVm, x11, resolver)
         }
     }
-    running?.saveNow()
-    exitProcess(0)
+    AppExit.exit(0)
 }
 
 /**
@@ -215,7 +216,7 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
     }
     LaunchedEffect(update) {
         val u = update
-        if (u is UpdateState.Installed) message = "Liquid Glass ${u.release.linuxVersion} kuruldu. Ayarlar › Güncellemeler'den yeniden başlatın."
+        if (u is UpdateState.Installed) message = "Liquid Glass ${u.release.linuxVersion} kuruldu. Ayarlar › Güncellemeler'den yeniden başlat."
     }
 
     LaunchedEffect(Unit) {
@@ -306,7 +307,7 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
                     LauncherEvent.PickWallpaper -> {
                         modalOpen = true
                         val path = try {
-                            val dialog = FileDialog(window as Frame, "Duvar kağıdı seçin", FileDialog.LOAD).apply {
+                            val dialog = FileDialog(window as Frame, "Duvar kağıdı seç", FileDialog.LOAD).apply {
                                 setFilenameFilter { _, name -> name.substringAfterLast('.').lowercase() in setOf("png", "jpg", "jpeg", "webp", "bmp") }
                                 directory = File(System.getProperty("user.home"), "Resimler").takeIf { it.isDirectory }?.path
                                     ?: File(System.getProperty("user.home"), "Pictures").takeIf { it.isDirectory }?.path
@@ -328,10 +329,9 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
             ViewModelSettingsActions(vm, updater) {
                 if (shellMode) {
                     // The session script starts the shell again after a non-zero exit.
-                    vm.saveNow()
-                    exitProcess(RESTART_EXIT_CODE)
+                    AppExit.exit(RESTART_EXIT_CODE)
                 }
-                if (relaunchSelf()) exitApplication() else message = "Yeniden başlatılamadı; başlatıcıyı kapatıp yeniden açın."
+                if (relaunchSelf()) exitApplication() else message = "Yeniden başlatılamadı; başlatıcıyı kapatıp yeniden aç."
             }
         }
         val dark = state.settings.theme == ThemeMode.DARK
