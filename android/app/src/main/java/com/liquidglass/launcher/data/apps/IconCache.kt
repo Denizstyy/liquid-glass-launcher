@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
@@ -20,7 +21,8 @@ import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.liquidglass.launcher.model.AppInfo
-import com.liquidglass.launcher.ui.glass.SquirclePaths
+import com.liquidglass.launcher.model.IconShape
+import com.liquidglass.launcher.ui.glass.iconPath
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * Memory cache of fully rendered (squircle-masked) icons. Rendering happens on a bounded IO
+ * Memory cache of fully rendered icons, cut to the chosen [shape]. Rendering happens on a bounded IO
  * dispatcher; concurrent requests for the same key share one job. [epoch] increments whenever
  * cached icons become stale so UI can reload.
  */
@@ -57,19 +59,24 @@ class IconCache(context: Context, private val iconPackManager: IconPackManager) 
     @Volatile
     private var iconPack: String? = null
 
-    private fun keyOf(app: AppInfo, sizePx: Int): String =
-        "${app.key}|${app.lastUpdateTime}|$sizePx|${iconPack.orEmpty()}"
+    private val _shape = MutableStateFlow(IconShape.SQUIRCLE)
+    /** Outline of the icons; folder tiles and placeholders follow it. */
+    val shape: StateFlow<IconShape> = _shape.asStateFlow()
 
-    fun peek(app: AppInfo, sizePx: Int): ImageBitmap? = if (sizePx > 0) memory.get(keyOf(app, sizePx)) else null
+    private fun keyOf(app: AppInfo, sizePx: Int, shape: IconShape): String =
+        "${app.key}|${app.lastUpdateTime}|$sizePx|${shape.name}|${iconPack.orEmpty()}"
+
+    fun peek(app: AppInfo, sizePx: Int): ImageBitmap? = if (sizePx > 0) memory.get(keyOf(app, sizePx, _shape.value)) else null
 
     suspend fun load(app: AppInfo, sizePx: Int): ImageBitmap? {
         if (sizePx <= 0) return null
-        val key = keyOf(app, sizePx)
+        val shape = _shape.value
+        val key = keyOf(app, sizePx, shape)
         memory.get(key)?.let { return it }
         val job = synchronized(inFlight) {
             inFlight[key] ?: scope.async {
                 try {
-                    render(app, sizePx)?.also { memory.put(key, it) }
+                    render(app, sizePx, shape)?.also { memory.put(key, it) }
                 } catch (oom: OutOfMemoryError) {
                     memory.evictAll()
                     Log.w(TAG, "OOM rendering icon ${app.key}")
@@ -92,6 +99,13 @@ class IconCache(context: Context, private val iconPackManager: IconPackManager) 
         _epoch.update { it + 1 }
     }
 
+    fun setIconShape(shape: IconShape) {
+        if (_shape.value == shape) return
+        _shape.value = shape
+        memory.evictAll()
+        _epoch.update { it + 1 }
+    }
+
     fun invalidatePackage(packageName: String) {
         val prefix = "$packageName/"
         memory.snapshot().keys.filter { it.startsWith(prefix) }.forEach { memory.remove(it) }
@@ -106,22 +120,28 @@ class IconCache(context: Context, private val iconPackManager: IconPackManager) 
         }
     }
 
-    private suspend fun render(app: AppInfo, size: Int): ImageBitmap? {
+    private suspend fun render(app: AppInfo, size: Int, shape: IconShape): ImageBitmap? {
         val pack = iconPack?.let { iconPackManager.load(it) }
         val component = app.componentName
-        val bitmap = createBitmap(size, size)
+        var bitmap = createBitmap(size, size)
         val canvas = Canvas(bitmap)
         val packIcon = pack?.drawableFor(component)
         if (packIcon != null) {
-            drawFull(canvas, packIcon, size)
+            if (packIcon is AdaptiveIconDrawable && shape != IconShape.SQUIRCLE) {
+                drawMasked(canvas, packIcon, size, shape)
+            } else {
+                drawFull(canvas, packIcon, size)
+                bitmap = cutToShape(bitmap, shape)
+            }
         } else {
             val original = loadActivityIcon(component) ?: pm.defaultActivityIcon
             if (pack != null && pack.hasBackgrounds) {
                 pack.backFor(app.key.hashCode())?.let { drawFull(canvas, it, size) }
                 drawScaled(canvas, original, size, pack.scale)
                 pack.upon()?.let { drawFull(canvas, it, size) }
+                bitmap = cutToShape(bitmap, shape)
             } else {
-                drawSquircle(canvas, original, size)
+                drawMasked(canvas, original, size, shape)
             }
         }
         bitmap.prepareToDraw()
@@ -167,10 +187,27 @@ class IconCache(context: Context, private val iconPackManager: IconPackManager) 
         d.draw(canvas)
     }
 
-    /** Masks the icon to the squircle with an anti-aliased SRC_IN layer. */
-    private fun drawSquircle(canvas: Canvas, drawable: Drawable, size: Int) {
+    /**
+     * An icon pack draws its own outline. Its plates (squares, rounded squares) are cut to a [shape]
+     * they can fill, margins included; an icon with a free outline would only lose parts, so it is
+     * left as the pack made it. The default shape leaves every pack icon alone.
+     */
+    private fun cutToShape(icon: Bitmap, shape: IconShape): Bitmap {
+        if (shape == IconShape.SQUIRCLE) return icon
+        val plate = PackPlate.find(icon, shape) ?: return icon
+        val size = icon.width
+        val out = createBitmap(size, size)
+        val canvas = Canvas(out)
+        canvas.drawPath(shape.iconPath(size.toFloat()), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK })
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN) }
+        canvas.drawBitmap(icon, plate, Rect(0, 0, size, size), paint)
+        return out
+    }
+
+    /** Masks the icon to [shape] with an anti-aliased SRC_IN layer. */
+    private fun drawMasked(canvas: Canvas, drawable: Drawable, size: Int, shape: IconShape) {
         val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { color = Color.BLACK }
-        canvas.drawPath(SquirclePaths.create(size.toFloat(), size.toFloat()), maskPaint)
+        canvas.drawPath(shape.iconPath(size.toFloat()), maskPaint)
         val layerPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN) }
         val save = canvas.saveLayer(0f, 0f, size.toFloat(), size.toFloat(), layerPaint)
         val d = drawable.mutate()

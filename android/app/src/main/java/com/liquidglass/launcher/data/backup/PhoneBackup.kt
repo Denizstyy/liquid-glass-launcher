@@ -36,8 +36,9 @@ object PhoneBackup {
      * already asked for a permission. A new setting has to be added to one of the two; a test reminds.
      */
     val KEYS = setOf(
-        "blurIntensity", "refractionStrength", "glassAlpha", "rimIntensity", "gridPreset", "iconScale", "showLabels",
-        "iconPackPackage", "themeMode", "backdropSource", "enableNoise", "notificationBadges", "lockScreenEnabled",
+        "blurIntensity", "refractionStrength", "glassAlpha", "rimIntensity", "gridPreset", "iconScale", "iconShape",
+        "showLabels", "iconPackPackage", "themeMode", "backdropSource", "enableNoise", "notificationBadges", "doubleTapLock",
+        "lockScreenEnabled",
         "lockShowNotifications", "lockShowMedia", "lockClockStyle", "lockClockFont", "lockClockSize", "lockClockLayout",
         "lockClockColor", "lockTint", "lockDim", "lockShowDate", "lockShowInfoChips", "lockShowShortcuts", "lockMessage",
         "motionLevel", "assistantEnabled", "tiniKeepLoaded", "autoUpdate",

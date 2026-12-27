@@ -42,12 +42,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.liquidglass.launcher.data.apps.IconCache
 import com.liquidglass.launcher.model.AppInfo
-import com.liquidglass.launcher.ui.glass.SquircleShape
+import com.liquidglass.launcher.ui.glass.outline
 import com.liquidglass.launcher.ui.theme.LocalGlassStyle
 
 val LocalIconCache = staticCompositionLocalOf<IconCache> { error("IconCache not provided") }
-
-val IconSquircle = SquircleShape()
 
 /** Base iOS icon size; scaled by the user's icon size setting. */
 val BaseIconSize: Dp = 60.dp
@@ -57,6 +55,7 @@ val BaseIconSize: Dp = 60.dp
 fun AppIconImage(app: AppInfo, size: Dp, modifier: Modifier = Modifier) {
     val cache = LocalIconCache.current
     val epoch by cache.epoch.collectAsState()
+    val shape by cache.shape.collectAsState()
     val px = with(LocalDensity.current) { size.roundToPx() }
     val bitmap: ImageBitmap? by produceState(cache.peek(app, px), app.key, app.lastUpdateTime, px, epoch) {
         value = cache.peek(app, px) ?: cache.load(app, px)
@@ -74,7 +73,7 @@ fun AppIconImage(app: AppInfo, size: Dp, modifier: Modifier = Modifier) {
             Spacer(
                 Modifier
                     .fillMaxSize()
-                    .clip(IconSquircle)
+                    .clip(shape.outline)
                     .background(Color.White.copy(alpha = 0.18f)),
             )
         }

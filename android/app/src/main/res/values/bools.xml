@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 8 has no way to lock the screen that keeps unlocking by fingerprint. -->
+    <bool name="screen_lock_supported">false</bool>
+</resources>

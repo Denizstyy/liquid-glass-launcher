@@ -94,6 +94,24 @@ suspend fun AwaitPointerEventScope.awaitPressOutcome(
     return outcome ?: PressOutcome.LongPress
 }
 
+/** Tells when a tap is the second of two quick ones at about the same spot. */
+class DoubleTapDetector(private val timeoutMs: Long, private val slopPx: Float) {
+    private var last: Pair<Long, Offset>? = null
+
+    /** A tap that went down at [downMs] and up at [upMs]; true when it completes a double tap. */
+    fun tap(downMs: Long, upMs: Long, position: Offset): Boolean {
+        val first = last
+        val second = first != null && downMs - first.first <= timeoutMs && (position - first.second).getDistance() <= slopPx
+        // A third tap starts over instead of counting as another pair.
+        last = if (second) null else upMs to position
+        return second
+    }
+
+    fun reset() {
+        last = null
+    }
+}
+
 /** Everything the drag layer needs to take over a pointer from an item. */
 @Immutable
 data class DragStartInfo(

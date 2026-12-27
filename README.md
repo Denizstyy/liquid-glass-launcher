@@ -115,6 +115,8 @@ Otomatik güncelleme 1.6.0 ile geldi; daha eski bir sürümdeyseniz 1.6.0'ı bir
 - Ana ekran: sayfalar, dock, klasörler, sürükle-bırak düzenleme, widget'lar, arama ve Kütüphane
 - Kilit ekranı: ince cam saat, bildirimler, çalan müzik, fener ve kamera; yukarı kaydırınca sistemin kendi kilidi açılır
 - Bildirim rozetleri, simge paketi desteği
+- Simge şekli: yumuşak kare, yuvarlak, kare ya da damla (Ayarlar › Ana Ekran). Simge paketlerinde yalnızca şekli dolduran simgeler kesilir, serbest biçimli olanlar paketteki gibi kalır
+- Ana ekranda boş yere çift dokununca ekranı kilitleme (Android 9+, Ayarlar › Ana Ekran). Android bunun için erişilebilirlik izni ister; izin yalnızca kilitlemek için kullanılır, ekran içeriği okunmaz ve parmak iziyle açma çalışmaya devam eder
 
 Kurulumdan sonra ana ekran tuşuna basıp **Liquid Glass**'ı varsayılan başlatıcı seçin. Kilit ekranı için Ayarlar › Kilit Ekranı'ndan "Diğer uygulamaların üzerinde göster" ve bildirim erişimini açın. Android 13+ sürümlerinde bildirim erişimi gri görünürse: Ayarlar › Uygulamalar › Liquid Glass › ⋮ › *Kısıtlanmış ayarlara izin ver*.
 

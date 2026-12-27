@@ -12,6 +12,7 @@ import com.liquidglass.launcher.model.FolderItem
 import com.liquidglass.launcher.model.GridPreset
 import com.liquidglass.launcher.model.HomeItem
 import com.liquidglass.launcher.model.HomePage
+import com.liquidglass.launcher.model.IconShape
 import com.liquidglass.launcher.model.LauncherLayout
 import com.liquidglass.launcher.model.LauncherSettings
 import com.liquidglass.launcher.model.LockClockFont
@@ -35,7 +36,7 @@ class PhoneBackupTest {
     private val apps = appsOf(app("a"), app("b"), app("c"), app("d"), app("e"), app("hidden"))
     private val settings = LauncherSettings(
         gridPreset = GridPreset.GRID_5X6, iconPackPackage = "pack", lockClockFont = LockClockFont.SERIF, lockTint = "#102030",
-        lockMessage = "Merhaba", lockScreenEnabled = true, codeMode = true, wallpaperPermissionAsked = true,
+        lockMessage = "Merhaba", lockScreenEnabled = true, iconShape = IconShape.TEARDROP, doubleTapLock = true, codeMode = true, wallpaperPermissionAsked = true,
     )
     private val layout = LauncherLayout(
         pages = listOf(

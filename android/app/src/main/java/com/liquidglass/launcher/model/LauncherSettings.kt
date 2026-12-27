@@ -17,6 +17,8 @@ data class LauncherSettings(
     val gridPreset: GridPreset = GridPreset.GRID_4X6,
     /** Multiplier on the base 60dp icon. */
     val iconScale: Float = 1f,
+    /** Outline every icon and folder tile is cut to. */
+    val iconShape: IconShape = IconShape.SQUIRCLE,
     val showLabels: Boolean = true,
     val iconPackPackage: String? = null,
     val themeMode: GlassThemeMode = GlassThemeMode.AUTO_WALLPAPER,
@@ -25,6 +27,8 @@ data class LauncherSettings(
     val wallpaperPermissionAsked: Boolean = false,
     /** Red count bubbles on icons; needs notification access. */
     val notificationBadges: Boolean = true,
+    /** Double tap on an empty spot of the home screen locks the phone; needs the accessibility service. */
+    val doubleTapLock: Boolean = false,
     /** Liquid Glass layer shown above the system keyguard after the screen turns off. */
     val lockScreenEnabled: Boolean = false,
     val lockShowNotifications: Boolean = true,
@@ -104,6 +108,7 @@ data class LauncherSettings(
             glassAlpha = d.glassAlpha,
             rimIntensity = d.rimIntensity,
             iconScale = d.iconScale,
+            iconShape = d.iconShape,
             showLabels = d.showLabels,
             themeMode = d.themeMode,
             backdropSource = d.backdropSource,
@@ -124,6 +129,15 @@ data class LauncherSettings(
         /** The lock screen text as it is stored. */
         fun cleanLockMessage(text: String): String = text.replace(Regex("\\s+"), " ").trim().take(MAX_LOCK_MESSAGE)
     }
+}
+
+/** Outline of app icons and folder tiles; the paths are in ui/glass/IconShapes.kt. */
+@Serializable
+enum class IconShape(val displayName: String) {
+    SQUIRCLE("Yumuşak"),
+    CIRCLE("Yuvarlak"),
+    SQUARE("Kare"),
+    TEARDROP("Damla"),
 }
 
 /** Animation richness; REDUCED also applies when the system turns animations off. */
