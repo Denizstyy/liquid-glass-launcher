@@ -11,12 +11,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -77,6 +79,42 @@ class UpdateManagerTest {
         val again = manager()
         again.checkNow()
         again.await { it is UpdateState.ReadyToInstall }
+    }
+
+    @Test fun aTapWhileTheCheckIsStillEndingDownloads() {
+        val m = manager()
+        // Unconfined: runs inside the check itself, the moment it shows the release.
+        scope.launch(Dispatchers.Unconfined) {
+            m.state.first { it is UpdateState.Available }
+            m.download()
+        }
+        m.checkNow()
+        m.await { it is UpdateState.ReadyToInstall }
+    }
+
+    @Test fun twoTapsDownloadOnce() {
+        val m = manager()
+        m.checkNow()
+        m.await { it is UpdateState.Available }
+        m.download()
+        m.download()
+        m.await { it is UpdateState.ReadyToInstall }
+        Thread.sleep(300)
+        assertTrue(m.state.value is UpdateState.ReadyToInstall)
+        assertEquals("manifest and one APK", 2, fetches)
+    }
+
+    @Test fun aCheckLeavesTheInstallPromptAlone() {
+        val m = manager()
+        m.checkNow()
+        m.await { it is UpdateState.Available }
+        m.download()
+        m.await { it is UpdateState.ReadyToInstall }
+        // Not allowed to install yet: Android's permission screen opens.
+        assertNotNull(m.install())
+        m.checkNow()
+        Thread.sleep(300)
+        assertTrue(m.state.value.toString(), m.state.value is UpdateState.NeedsPermission)
     }
 
     @Test fun hashMismatchIsRejected() {

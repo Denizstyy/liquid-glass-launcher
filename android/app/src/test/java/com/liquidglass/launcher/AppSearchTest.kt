@@ -29,4 +29,12 @@ class AppSearchTest {
         val found = AppSearchEngine.search("kam", apps)
         assertEquals(listOf("Kamera", "Fotoğraf Kamerası", "Notlar"), listOfNotNull(found.bestMatch).plus(found.others).map { it.label })
     }
+
+    @Test
+    fun libraryOrdersLettersTheTurkishWay() {
+        val apps = listOf("Zil", "Çizim", "Cüzdan", "Şarkı", "Saat", "İşler", "Izgara", "Ödeme", "Oyun", "Übersicht", "1Password")
+            .map { app(it, "com.example." + it.hashCode()) }
+        val letters = com.liquidglass.launcher.data.apps.AppLibraryBuilder.build(apps).alphabetical.map { it.letter }
+        assertEquals(listOf("C", "Ç", "I", "İ", "O", "Ö", "S", "Ş", "Ü", "Z", "#"), letters)
+    }
 }

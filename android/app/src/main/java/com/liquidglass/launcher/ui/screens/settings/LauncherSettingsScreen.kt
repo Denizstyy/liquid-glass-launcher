@@ -117,7 +117,7 @@ fun LauncherSettingsScreen(
                 GlassSection(title = "Cam Efekti") {
                     GlassSliderRow("Bulanıklık", settings.blurIntensity, { v -> onUpdate { it.copy(blurIntensity = v) } })
                     GlassSliderRow("Kırılma şiddeti", settings.refractionStrength, { v -> onUpdate { it.copy(refractionStrength = v) } })
-                    GlassSliderRow("Cam saydamlığı", settings.glassAlpha, { v -> onUpdate { it.copy(glassAlpha = v) } })
+                    GlassSliderRow("Cam yoğunluğu", settings.glassAlpha, { v -> onUpdate { it.copy(glassAlpha = v) } })
                     GlassSliderRow("Kenar parlaklığı", settings.rimIntensity, { v -> onUpdate { it.copy(rimIntensity = v) } })
                     GlassSwitchRow(
                         label = "Gürültü dokusu",
@@ -170,7 +170,7 @@ fun LauncherSettingsScreen(
                         value = settings.iconScale,
                         onValueChange = { v -> onUpdate { it.copy(iconScale = v) } },
                         valueRange = LauncherSettings.MIN_ICON_SCALE..LauncherSettings.MAX_ICON_SCALE,
-                        valueText = "${(settings.iconScale * 100).roundToInt()}%",
+                        valueText = "%${(settings.iconScale * 100).roundToInt()}",
                     )
                     IconShapePicker(settings.iconShape, onSelect = { v -> onUpdate { it.copy(iconShape = v) } })
                     if (settings.iconPackPackage != null && settings.iconShape != IconShape.SQUIRCLE) {
@@ -239,7 +239,7 @@ fun LauncherSettingsScreen(
                             label = "Pil kısıtlaması",
                             onClick = onOpenBatteryOptimization,
                             glyph = Glyph.Alarm,
-                            trailing = if (lockPermissions.batteryUnrestricted) "Kapalı" else "Kapatın",
+                            trailing = if (lockPermissions.batteryUnrestricted) "Kapalı" else "Kapat",
                         )
                         LockStatusText(lockStatus)
                         if (!lockPermissions.overlay || !lockPermissions.notificationAccess) {
@@ -262,7 +262,7 @@ fun LauncherSettingsScreen(
                             onCheckedChange = { v -> onUpdate { it.copy(lockShowMedia = v) } },
                         )
                     }
-                    // The look can be set up (by hand or with Claude) and previewed before turning it on.
+                    // The look can be set up (by hand or with Tini) and previewed before turning it on.
                     GlassActionRow("Kilit ekranını önizle", onPreviewLockScreen, glyph = Glyph.LockOpen)
                     LockLookControls(
                         settings = settings,
@@ -327,7 +327,7 @@ fun LauncherSettingsScreen(
                                     checked = settings.tiniKeepLoaded,
                                     onCheckedChange = { v -> onUpdate { it.copy(tiniKeepLoaded = v) } },
                                 )
-                                GlassActionRow("Modeli sil", onDeleteAssistantModel, glyph = Glyph.Trash, trailing = TiniModelInfo.gb(TiniModelInfo.SIZE))
+                                GlassActionRow("Modeli sil…", onDeleteAssistantModel, glyph = Glyph.Trash, trailing = TiniModelInfo.gb(TiniModelInfo.SIZE))
                             }
                             is ModelState.Downloading -> GlassActionRow(
                                 label = if (assistantModel.paused) "Model bağlantı bekliyor" else "Model indiriliyor",

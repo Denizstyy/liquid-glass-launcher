@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
         }
         requestHighestRefreshRate()
-        pendingWidget = savedInstanceState?.let(PendingWidget::fromBundle)
+        pendingWidget = savedInstanceState?.let(PendingWidget::fromBundle)?.also { container.widgetHostManager.hold(it.appWidgetId) }
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -143,7 +143,7 @@ class MainActivity : ComponentActivity() {
         container.wallpaperRepository.refreshIfUnreadable()
         // Foreground is where Android allows (re)starting the lock screen service.
         container.lockScreenController.refreshPermissions()
-        container.updateManager.onReturnFromPermission()
+        container.updateManager.onReturnToLauncher()
         container.lockScreenController.ensureRunning()
     }
 

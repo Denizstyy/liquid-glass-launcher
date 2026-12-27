@@ -125,7 +125,8 @@ data class DragStartInfo(
  * Tap / long-press / edit-mode drag detection for launcher items (icons, folders, widgets).
  * Long press always starts a drag (the caller also enters edit mode); in edit mode a drag
  * starts as soon as the finger passes touch slop. Use [pass] = Initial for hosts whose
- * children consume events themselves (Android widget views).
+ * children consume events themselves (Android widget views), or [overButtons] when they are
+ * buttons that only take the tap.
  */
 @Composable
 fun Modifier.launcherItemGestures(
@@ -135,6 +136,7 @@ fun Modifier.launcherItemGestures(
     onDragStart: (DragStartInfo) -> Unit,
     pass: PointerEventPass = PointerEventPass.Main,
     enabled: Boolean = true,
+    overButtons: Boolean = false,
 ): Modifier {
     val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val currentTap by rememberUpdatedState(onTap)
@@ -143,10 +145,10 @@ fun Modifier.launcherItemGestures(
     val haptics = LocalHapticFeedback.current
     return this
         .onGloballyPositioned { coordinates[0] = it }
-        .pointerInput(key, pass, enabled) {
+        .pointerInput(key, pass, enabled, overButtons) {
             if (!enabled) return@pointerInput
             awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = pass != PointerEventPass.Initial, pass = pass)
+                val down = awaitFirstDown(requireUnconsumed = pass != PointerEventPass.Initial && !overButtons, pass = pass)
                 val outcome = awaitPressOutcome(
                     down = down,
                     allowDragStart = currentAllow(),

@@ -3,6 +3,7 @@ package com.liquidglass.launcher.data.apps
 import androidx.compose.runtime.Immutable
 import com.liquidglass.launcher.model.AppCategory
 import com.liquidglass.launcher.model.AppInfo
+import java.text.Collator
 import java.text.Normalizer
 import java.util.Locale
 
@@ -95,6 +96,15 @@ data class LibraryState(
     }
 }
 
+/**
+ * Turkish alphabetical order; by code point "Ç" and "Ş" would come after "Z". Collators are not
+ * thread safe, so take a new one for each sort.
+ */
+fun turkishOrder(): Comparator<String> {
+    val collator = Collator.getInstance(Locale.forLanguageTag("tr-TR"))
+    return Comparator { a, b -> collator.compare(a, b) }
+}
+
 /** Builds App Library groupings. Pure; run it on Dispatchers.Default. */
 object AppLibraryBuilder {
     private val turkish = Locale.forLanguageTag("tr-TR")
@@ -109,7 +119,7 @@ object AppLibraryBuilder {
         val alphabetical = apps
             .groupBy { sectionLetter(it.label) }
             .map { (letter, list) -> AlphaSection(letter, list) }
-            .sortedWith(compareBy<AlphaSection> { if (it.letter == "#") 1 else 0 }.thenBy { it.letter })
+            .sortedWith(compareBy<AlphaSection> { if (it.letter == "#") 1 else 0 }.thenBy(turkishOrder()) { it.letter })
         return LibraryState(categories, alphabetical)
     }
 

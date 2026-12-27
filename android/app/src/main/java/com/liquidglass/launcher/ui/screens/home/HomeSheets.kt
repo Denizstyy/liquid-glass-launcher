@@ -1,6 +1,8 @@
 package com.liquidglass.launcher.ui.screens.home
 
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +42,7 @@ fun GlassAlert(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     ) {
         GlassSurface(
             modifier = Modifier
+                .safeDrawingPadding()
                 .padding(28.dp)
                 .widthIn(max = 360.dp)
                 .fillMaxWidth()
@@ -47,7 +51,9 @@ fun GlassAlert(onDismiss: () -> Unit, content: @Composable () -> Unit) {
             borderHighlightWidth = 1.2.dp,
         ) {
             Column(
-                modifier = Modifier.padding(22.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {

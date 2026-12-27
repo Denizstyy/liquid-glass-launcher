@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -136,6 +137,7 @@ class UpdateManager(
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
     private val lock = Mutex()
     private var job: Job? = null
+    @Volatile private var promptShownAt: Long? = null
     private val dir get() = File(context.cacheDir, "updates")
     private fun apkFile(release: ReleaseManifest) = File(dir, "LiquidGlassLauncher-${release.versionCode}.apk")
 
@@ -165,6 +167,8 @@ class UpdateManager(
 
     private fun check(autoDownload: Boolean) {
         if (job?.isActive == true) return
+        // Android is asking the user about the downloaded update: a check must not take that answer's place.
+        if (_state.value.let { it is UpdateState.Installing || it is UpdateState.NeedsPermission }) return
         job = scope.launch {
             lock.withLock {
                 _state.value = UpdateState.Checking
@@ -196,9 +200,19 @@ class UpdateManager(
 
     /** Downloads the release shown as available. */
     fun download() {
-        val release = releaseOf(_state.value) ?: return
-        if (job?.isActive == true) return
-        job = scope.launch { lock.withLock { downloadLocked(release) } }
+        val asked = _state.value
+        val release = when (asked) {
+            is UpdateState.Available -> asked.release
+            is UpdateState.Failed -> asked.release
+            else -> null
+        } ?: return
+        // The check that found the release may still be ending, so wait for it instead of dropping the tap.
+        job = scope.launch {
+            lock.withLock {
+                // Something else moved on since the tap: an automatic download, or an earlier tap.
+                if (_state.value == asked) downloadLocked(release)
+            }
+        }
     }
 
     private suspend fun downloadLocked(release: ReleaseManifest) {
@@ -266,6 +280,7 @@ class UpdateManager(
             return Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+        promptShownAt = null
         _state.value = UpdateState.Installing(release)
         scope.launch(io) {
             try {
@@ -318,9 +333,23 @@ class UpdateManager(
         }
     }
 
-    /** Back from the "install unknown apps" screen. */
-    fun onReturnFromPermission() {
+    /** From [UpdateInstallReceiver]: Android's confirmation is on the screen. */
+    fun onInstallPromptShown() {
+        promptShownAt = now()
+    }
+
+    /** The launcher is in front again, maybe from the "install unknown apps" screen or Android's confirmation. */
+    fun onReturnToLauncher() {
         val s = _state.value
+        val shown = promptShownAt
+        // Leaving the confirmation with the home button sends no answer; offer the button again.
+        // A confirmed install needs a moment and then restarts the launcher by itself.
+        if (s is UpdateState.Installing && shown != null) {
+            scope.launch {
+                delay(PROMPT_ANSWER_MS)
+                if (promptShownAt == shown) _state.compareAndSet(s, UpdateState.ReadyToInstall(s.release))
+            }
+        }
         if (s is UpdateState.NeedsPermission) {
             _state.value = UpdateState.ReadyToInstall(s.release)
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()) install()
@@ -353,6 +382,7 @@ class UpdateManager(
         private const val TAG = "Updates"
         private const val KEY_LAST_CHECK = "last_check"
         private const val KEY_DISMISSED = "dismissed_version"
+        const val PROMPT_ANSWER_MS = 20_000L
         const val CHECK_INTERVAL_MS = 12L * 60 * 60 * 1000
 
         fun sha256(file: File): String {
