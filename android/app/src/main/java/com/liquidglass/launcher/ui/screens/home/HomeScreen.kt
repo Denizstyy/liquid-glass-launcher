@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.model.BuiltInWidgetType
+import com.liquidglass.launcher.model.SwipeDownAction
 import androidx.compose.material3.MaterialTheme
 import com.liquidglass.launcher.ui.components.fitCell
 import com.liquidglass.launcher.ui.components.CellFit
@@ -608,6 +610,9 @@ fun HomeScreen(
                                 }
                             },
                             onRemoveFromFolder = { key -> viewModel.moveOutOfFolder(folder.id, key) },
+                            onAppMenu = { app ->
+                                viewModel.onHeldInPlace(DragPayload(HomeItem.App(LayoutEngine.newId("app"), app.key), DragSource.Folder(folder.id)))
+                            },
                         )
                     }
                 }
@@ -906,6 +911,7 @@ private fun HomeContent(
                     onDrag = onSearchDrag,
                     onDragEnd = onSearchDragEnd,
                     onSwipeUp = viewModel::onSwipeUp,
+                    onPull = if (state.settings.swipeDown == SwipeDownAction.SEARCH) null else viewModel::onPullDown,
                 ),
         ) {
             val labelHeight = with(LocalDensity.current) { labelLineHeight().toDp() }
@@ -1234,7 +1240,7 @@ private fun HomeItemCell(
                     if (isJiggleState.value) viewModel.onDragStarted(payload)
                 },
                 pass = if (item is HomeItem.AndroidWidget) PointerEventPass.Initial else PointerEventPass.Main,
-                opens = item is HomeItem.App || item is HomeItem.Folder,
+                opens = item is HomeItem.App || item is HomeItem.Folder || (item is HomeItem.BuiltInWidget && item.type != BuiltInWidgetType.MEDIA),
                 onMenu = { if (!isJiggleState.value) viewModel.onHeldInPlace(DragPayload(item, source)) },
                 // A long press that starts on a widget's button is still for the widget.
                 overButtons = item is HomeItem.BuiltInWidget,
@@ -1323,10 +1329,12 @@ private fun Modifier.spotlightPullGesture(
     onDrag: (Float) -> Unit,
     onDragEnd: (Float) -> Unit,
     onSwipeUp: () -> Unit,
+    /** Takes the pull down instead of Spotlight, once per pull. */
+    onPull: (() -> Unit)?,
 ): Modifier = if (!enabled) {
     this
 } else {
-    pointerInput(Unit) {
+    pointerInput(onPull != null) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val slop = viewConfiguration.touchSlop
@@ -1352,16 +1360,17 @@ private fun Modifier.spotlightPullGesture(
                     }
                     if (total.y > slop && total.y > abs(total.x) * 1.4f) {
                         claimed = true
+                        if (onPull != null) onPull()
                     } else if (abs(total.x) > slop || total.y < -slop) {
                         return@awaitEachGesture
                     }
                 }
                 if (claimed) {
                     change.consume()
-                    onDrag(delta.y)
+                    if (onPull == null) onDrag(delta.y)
                 }
             }
-            if (claimed) onDragEnd(tracker.calculateVelocity().y)
+            if (claimed && onPull == null) onDragEnd(tracker.calculateVelocity().y)
             if (up && total.y < 0f && (total.y < -120.dp.toPx() || tracker.calculateVelocity().y < -900f)) onSwipeUp()
         }
     }

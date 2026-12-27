@@ -2,12 +2,14 @@ package com.liquidglass.launcher.model
 
 import android.content.ComponentName
 import androidx.compose.runtime.Immutable
+import kotlinx.serialization.Serializable
 
 /**
  * A launchable activity. [key] is the flattened component name and is the identity used by
  * the layout, the icon cache and search.
  */
 @Immutable
+@Serializable
 data class AppInfo(
     val key: String,
     val packageName: String,

@@ -2,9 +2,19 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.13.0 ile gelenler
+## Android 1.14.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Daha hızlı açılış.** Ana ekran, telefon uygulama listesini hazırlayana kadar boş beklemez: son bilinen uygulamalarla hemen gelir, değişiklikler ardından işlenir.
+- **Aşağı kaydırınca ne açılacağını seçin.** Ayarlar › Ana Ekran'da arama, bildirim paneli ya da hiçbiri.
+- **Kütüphane'de harf şeridi.** A–Z listesinin kenarındaki harflerde parmağınızı kaydırarak istediğiniz harfe atlayın.
+- **Widget'lara dokunun.** Saat alarmları, pil widget'ı pil ayarlarını açar.
+- **Daha sık ızgaralar.** 5 × 7 ve 6 × 7.
+- **Klasördeki uygulamaların menüsü** ekran okuyucuyla da açılır.
+- **Simgeler yerinde kalır.** Güncellenince başlatıcı girişinin adı değişen uygulamalar ana ekrandan kaybolmaz; gizliyse gizli, yeniden adlandırdıysanız o adla kalır.
+
+### 1.13.0 ile gelmişti
 
 - **Uygulamaları gizleyin, yeniden adlandırın.** Bir uygulamaya uzun basınca açılan menüde. Gizlenenler ana ekrandan, Kütüphane'den ve aramadan çıkar; Ayarlar › Gizli uygulamalar'dan geri gelir. Bu bir kilit değildir ve gizlediğiniz uygulamalar yedek dosyasına yazılmaz.
 - **Düzeni kilitleyin.** Simgeler ve widget'lar yanlışlıkla taşınmaz, silinmez. İsterseniz yeni kurulan uygulamalar da ana ekrana kendiliğinden eklenir.

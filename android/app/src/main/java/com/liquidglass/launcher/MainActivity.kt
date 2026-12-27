@@ -1,5 +1,6 @@
 package com.liquidglass.launcher
 
+import android.annotation.SuppressLint
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.filter
@@ -184,6 +185,18 @@ class MainActivity : ComponentActivity() {
 
     // ---------------------------------------------------------------- events
 
+    /** Android has no public call for this; launchers have used this one since Android 4.2. */
+    @SuppressLint("WrongConstant", "PrivateApi")
+    private fun showNotifications() {
+        try {
+            val statusBar = getSystemService("statusbar") ?: throw NoSuchMethodException("statusbar")
+            Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(statusBar)
+        } catch (e: ReflectiveOperationException) {
+            Log.w(TAG, "Notifications could not be opened", e)
+            toast("Bu telefon bildirimleri buradan açtırmıyor")
+        }
+    }
+
     private fun handleEvent(event: LauncherEvent) {
         when (event) {
             is LauncherEvent.LaunchApp -> launchApp(event.app, event.sourceBounds)
@@ -207,6 +220,7 @@ class MainActivity : ComponentActivity() {
             is LauncherEvent.CopyText -> copyText(event.text)
             is LauncherEvent.Message -> toast(event.text)
             is LauncherEvent.StartIntent -> safeStart(event.intent, event.failure)
+            LauncherEvent.ShowNotifications -> showNotifications()
             LauncherEvent.OpenDefaultLauncherSettings -> openDefaultLauncherSettings()
             LauncherEvent.OpenWallpaperPicker -> safeStart(
                 Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Duvar kağıdı seç"),

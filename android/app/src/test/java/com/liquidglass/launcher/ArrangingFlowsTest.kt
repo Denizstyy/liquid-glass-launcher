@@ -1,5 +1,8 @@
 package com.liquidglass.launcher
 
+import com.liquidglass.launcher.ui.screens.home.Overlay
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -49,6 +52,15 @@ class ArrangingFlowsTest : LauncherFlows() {
         midway()
         rule.onRoot().performTouchInput { up() }
         settle()
+    }
+
+    @Test fun anAppInAFolderHasItsMenuWithoutBeingHeld() = launcher {
+        val folder = folderOf("Oyun 1", "Oyun 2")
+        vm.openFolder(folder.id)
+        settle()
+        rule.onNodeWithText("Oyun 1").performSemanticsAction(SemanticsActions.OnLongClick)
+        settle()
+        assertEquals(Overlay.AppActions(appOf("Oyun 1").key, folderId = folder.id), state.overlay)
     }
 
     @Test fun appsChangePlacesInsideAFolder() = launcher {

@@ -83,7 +83,7 @@ class PhoneCustomizer(
     companion object {
         private val THEMES = mapOf("auto" to GlassThemeMode.AUTO_WALLPAPER, "dark" to GlassThemeMode.DARK_GLASS, "light" to GlassThemeMode.LIGHT_GLASS)
         private val BACKGROUNDS = mapOf("wallpaper" to BackdropSource.SYSTEM_WALLPAPER, "aurora" to BackdropSource.LIQUID_AURORA)
-        private val GRIDS = mapOf("4x5" to GridPreset.GRID_4X5, "4x6" to GridPreset.GRID_4X6, "5x6" to GridPreset.GRID_5X6)
+        private val GRIDS = mapOf("4x5" to GridPreset.GRID_4X5, "4x6" to GridPreset.GRID_4X6, "5x6" to GridPreset.GRID_5X6, "5x7" to GridPreset.GRID_5X7, "6x7" to GridPreset.GRID_6X7)
 
         private val OPTIONS: Map<String, Map<String, Any>> = linkedMapOf(
             "reset" to mapOf("type" to "boolean", "description" to "true: önce ana ekranın tüm görünüm ayarlarını varsayılana döndür"),
