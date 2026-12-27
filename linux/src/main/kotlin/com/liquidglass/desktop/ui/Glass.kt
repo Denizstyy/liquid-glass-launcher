@@ -85,7 +85,7 @@ fun GlassSurface(
 }
 
 /** Draws [image] scaled like ContentScale.Crop over [root], shifted so it lines up with the window. */
-fun DrawScope.drawCover(image: ImageBitmap, root: IntSize, position: Offset) {
+fun DrawScope.drawCover(image: ImageBitmap, root: IntSize, position: Offset, alpha: Float = 1f) {
     val scale = max(root.width.toFloat() / image.width, root.height.toFloat() / image.height)
     val w = (image.width * scale).roundToInt()
     val h = (image.height * scale).roundToInt()
@@ -97,6 +97,7 @@ fun DrawScope.drawCover(image: ImageBitmap, root: IntSize, position: Offset) {
         srcSize = IntSize(image.width, image.height),
         dstOffset = IntOffset(x, y),
         dstSize = IntSize(w, h),
+        alpha = alpha,
         filterQuality = FilterQuality.Medium,
     )
 }

@@ -1,5 +1,14 @@
 package com.liquidglass.desktop
 
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import com.liquidglass.desktop.ui.shell.LocalPopupLeaving
+import com.liquidglass.desktop.ui.ignoreClicks
+import com.liquidglass.desktop.ui.lingering
+import com.liquidglass.desktop.ui.held
+import com.liquidglass.desktop.ui.Timing
+import com.liquidglass.desktop.model.MotionLevel
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -132,7 +141,7 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
         MaterialTheme(colorScheme = if (palette.dark) darkColorScheme() else lightColorScheme()) {
             CompositionLocalProvider(
                 LocalPalette provides palette,
-                com.liquidglass.desktop.ui.LocalMotion provides launcher.settings.motion,
+                com.liquidglass.desktop.ui.LocalMotion provides launcher.motion,
                 LocalGlassIntensity provides launcher.settings.glassIntensity,
                 LocalWallpaper provides launcher.shownWallpaper,
                 LocalRootSize provides rootPx,
@@ -276,16 +285,25 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
     }
 
     // ----------------------------------------------------------------- popups
-    val popup = shell.popup
+    // A closed popup stays for its way out, showing what it last did. Opaque ones cannot fade and
+    // go at once.
+    val leavingMs = when {
+        !translucentPopups -> 0
+        launcher.motion == MotionLevel.REDUCED -> Timing.REDUCED + 30
+        else -> Timing.POPUP + 30
+    }
+    val popupLeaving = shell.popup == null
+    val popup = lingering(shell.popup, leavingMs)
+    val shown = held(shell, hold = popupLeaving)
     if (popup != null) {
         val (w, h) = when (popup) {
-            ShellPopup.QuickSettings -> 360 to 28 + 44 + 14 + (if (shell.volume != null) 64 else 36) +
-                (if (shell.brightness != null) 70 else 0) + (if (launcher.media != null) 70 else 0) + 16 + 36
+            ShellPopup.QuickSettings -> 360 to 28 + 44 + 14 + (if (shown.volume != null) 64 else 36) +
+                (if (shown.brightness != null) 70 else 0) + (if (launcher.media != null) 70 else 0) + 16 + 36
             ShellPopup.Calendar -> 330 to 362
             is ShellPopup.Power -> 300 to (if (popup.confirm != null) 170 else 272)
-            is ShellPopup.TaskMenu -> 300 to (shell.entries.firstOrNull { it.key == popup.key }?.let(::taskMenuHeight) ?: 120)
+            is ShellPopup.TaskMenu -> 300 to (shown.entries.firstOrNull { it.key == popup.key }?.let(::taskMenuHeight) ?: 120)
             ShellPopup.DesktopMenu -> 250 to 186
-            is ShellPopup.TrayMenu -> 300 to trayMenuHeight(shell.trayMenu?.at(popup.path)?.children.orEmpty())
+            is ShellPopup.TrayMenu -> 300 to trayMenuHeight(shown.trayMenu?.at(popup.path)?.children.orEmpty())
                 .coerceAtMost(screen.bounds.height - PANEL_HEIGHT - 16)
         }
         val margin = 8
@@ -306,11 +324,11 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
             )
         }
         key(popup::class, popup) {
-            PopupWindow(bounds, translucentPopups, palette.tint, onDismiss = { shellVm.dismissPopup(popup) }) {
+            PopupWindow(bounds, translucentPopups, palette.tint, onDismiss = { shellVm.dismissPopup(popup) }, leaving = popupLeaving) {
                 Themed(Offset.Zero) {
                     when (popup) {
                         ShellPopup.QuickSettings -> QuickSettingsContent(
-                            shell, launcher.battery, launcher.media,
+                            shown, launcher.battery, launcher.media,
                             object : QuickSettingsActions {
                                 override fun setVolume(percent: Int) = shellVm.setVolume(percent)
                                 override fun toggleMute() = shellVm.toggleMute()
@@ -335,7 +353,7 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
                             onCancel = { shellVm.openPopup(ShellPopup.Power()) },
                         )
                         is ShellPopup.TaskMenu -> {
-                            val entry = shell.entries.firstOrNull { it.key == popup.key }
+                            val entry = shown.entries.firstOrNull { it.key == popup.key }
                             if (entry != null) {
                                 TaskMenuContent(
                                     entry,
@@ -351,8 +369,8 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
                             }
                         }
                         is ShellPopup.TrayMenu -> {
-                            val item = shell.trayItems.firstOrNull { it.key == popup.key }
-                            val menu = shell.trayMenu?.at(popup.path)
+                            val item = shown.trayItems.firstOrNull { it.key == popup.key }
+                            val menu = shown.trayMenu?.at(popup.path)
                             if (item != null && menu != null) {
                                 TrayMenuContent(item, menu, submenu = popup.path.isNotEmpty(), onEntry = shellVm::onTrayMenuEntry, onBack = shellVm::trayMenuBack)
                             }
@@ -379,13 +397,13 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
     }
 
     // ------------------------------------------------------------------ toast
-    val text = toast
+    val text = lingering(toast, leavingMs)
     if (text != null) {
         val w = 460
         val h = 56
         val b = Rectangle(screen.bounds.x + (screen.bounds.width - w) / 2, screen.bounds.y + screen.bounds.height - PANEL_HEIGHT - h - 16, w, h)
         key(text) {
-            PopupWindow(b, translucentPopups, palette.tint, focusable = false, onDismiss = {}) {
+            PopupWindow(b, translucentPopups, palette.tint, focusable = false, onDismiss = {}, leaving = toast == null) {
                 Themed(Offset.Zero) { ToastContent(text) }
             }
         }
@@ -400,7 +418,7 @@ private fun PopupWindow(
     bounds: Rectangle,
     translucent: Boolean,
     background: androidx.compose.ui.graphics.Color,
-    focusable: Boolean = true, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    focusable: Boolean = true, onDismiss: () -> Unit, leaving: Boolean = false, content: @Composable () -> Unit) {
     Window(
         create = {
             ComposeWindow().apply {
@@ -447,6 +465,7 @@ private fun PopupWindow(
             window.addWindowFocusListener(listener)
             onDispose { window.removeWindowFocusListener(listener) }
         }
-        content()
+        CompositionLocalProvider(LocalPopupLeaving provides leaving) { content() }
+        if (leaving) Box(Modifier.fillMaxSize().ignoreClicks())
     }
 }

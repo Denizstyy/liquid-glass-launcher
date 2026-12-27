@@ -1,5 +1,7 @@
 package com.liquidglass.desktop.state
 
+import com.liquidglass.desktop.model.MotionLevel
+import com.liquidglass.desktop.system.SystemMotion
 import androidx.compose.runtime.Immutable
 import com.liquidglass.backup.BackupException
 import com.liquidglass.code.CodeApp
@@ -85,7 +87,11 @@ data class LauncherUiState(
     val codeWallpaper: WallpaperImages? = null,
     /** A backup the user picked, waiting for their yes. */
     val restore: RestorePreview? = null,
+    /** Animations are turned off for the whole desktop. */
+    val systemStill: Boolean = false,
 ) {
+    /** The user's choice, lowered when the system's animations are off. */
+    val motion: MotionLevel get() = if (systemStill) MotionLevel.REDUCED else settings.motion
     /** The wallpaper on the screen now. */
     val shownWallpaper: WallpaperImages? get() = if (settings.codeMode) codeWallpaper else wallpaper
     val pageSize: Int get() = settings.columns * settings.rows
@@ -123,6 +129,7 @@ class LauncherViewModel(
     /** Paints code mode's page for a blur radius. */
     private val paintCode: (Int) -> WallpaperImages = CodeWallpaper::create,
     private val openUrl: (String) -> Boolean = FileOpener::openUrl,
+    private val systemMotion: SystemMotion = SystemMotion(),
 ) {
     private val _state = MutableStateFlow(LauncherUiState(visible = startVisible))
     val state: StateFlow<LauncherUiState> = _state.asStateFlow()
@@ -193,6 +200,7 @@ class LauncherViewModel(
     }
 
     fun start() {
+        readSystemMotion()
         tini?.let { parts ->
             scope.launch {
                 withContext(io) { parts.stopLeftover() }
@@ -393,6 +401,14 @@ class LauncherViewModel(
                 page = if (s.visible) s.page else 0,
                 focusSearchTick = if (focusSearch || !s.visible) s.focusSearchTick + 1 else s.focusSearchTick,
             )
+        }
+        readSystemMotion()
+    }
+
+    private fun readSystemMotion() {
+        scope.launch {
+            val off = withContext(io) { systemMotion.isOff() }
+            _state.update { it.copy(systemStill = off) }
         }
     }
 

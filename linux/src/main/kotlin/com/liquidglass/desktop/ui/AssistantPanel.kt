@@ -1,8 +1,8 @@
 package com.liquidglass.desktop.ui
 
+import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -82,6 +82,7 @@ private val Suggestions = listOf(
 /** Full-window overlay: chat with Tini, which runs on this computer and can also work it. */
 @Composable
 fun AssistantPanel(state: AssistantUiState, actions: AssistantActions) {
+    val motion = LocalMotion.current
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.close() },
@@ -98,7 +99,7 @@ fun AssistantPanel(state: AssistantUiState, actions: AssistantActions) {
                 Header(state, actions)
                 AnimatedContent(
                     targetState = !state.chatting,
-                    transitionSpec = { (fadeIn(tween(220)) + scaleIn(initialScale = 0.97f)) togetherWith (fadeOut(tween(160)) + scaleOut(targetScale = 1.02f)) },
+                    transitionSpec = { sheetEnter(motion, from = 0.97f) togetherWith sheetExit(motion, to = 1.02f) },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     label = "assistantBody",
                 ) { noModel ->
@@ -183,7 +184,7 @@ private fun Conversation(state: AssistantUiState, actions: AssistantActions, mod
         return
     }
     LazyColumn(modifier.fillMaxWidth(), state = listState, contentPadding = PaddingValues(horizontal = 22.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(state.messages, key = { it.id }) { m -> Bubble(m, Modifier.animateItem()) { actions.accept(m.id) } }
+        items(state.messages, key = { it.id }) { m -> Bubble(m, movingItem()) { actions.accept(m.id) } }
     }
 }
 
@@ -192,7 +193,7 @@ private fun Bubble(m: ChatMessage, modifier: Modifier, onOffer: () -> Unit) {
     val palette = LocalPalette.current
     val motion = LocalMotion.current
     val enter = remember(m.id) { androidx.compose.animation.core.Animatable(if (motion == MotionLevel.REDUCED) 1f else 0f) }
-    LaunchedEffect(m.id) { enter.animateTo(1f, bouncy(motion)) }
+    LaunchedEffect(m.id) { enter.animateTo(1f, glide(motion, Timing.OVERVIEW, EaseOutCubic)) }
     Row(modifier.fillMaxWidth(), horizontalArrangement = if (m.fromUser) Arrangement.End else Arrangement.Start) {
         Column(
             Modifier.widthIn(max = 560.dp)
