@@ -20,7 +20,10 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                 @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_INTENT)
             }
             try {
-                if (confirm != null) context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                if (confirm != null) {
+                    context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    manager(context)?.onInstallPromptShown()
+                }
             } catch (e: RuntimeException) {
                 Log.w("Updates", "Could not show the install prompt", e)
                 report(context, PackageInstaller.STATUS_FAILURE, "onay ekranı açılamadı")
@@ -31,9 +34,11 @@ class UpdateInstallReceiver : BroadcastReceiver() {
     }
 
     private fun report(context: Context, status: Int, message: String?) {
-        val app = context.applicationContext as? LauncherApplication ?: return
-        if (app.isContainerReady) app.container.updateManager.onInstallFinished(status, message)
+        manager(context)?.onInstallFinished(status, message)
     }
+
+    private fun manager(context: Context): UpdateManager? =
+        (context.applicationContext as? LauncherApplication)?.takeIf { it.isContainerReady }?.container?.updateManager
 
     companion object {
         const val ACTION = "com.liquidglass.launcher.UPDATE_INSTALL_STATUS"

@@ -31,7 +31,8 @@ class LockScreenCustomizer(
             val why = if (result.rejected.isEmpty()) "Değerler zaten böyleydi, bir şey değişmedi." else "Geçersiz değerler: ${result.rejected.joinToString()}."
             return AiToolOutcome(ok = result.rejected.isEmpty(), text = why + " Şu anki ayarlar: " + describe(read()))
         }
-        update { result.settings }
+        // Only the look: another setting may have changed since [before] was read.
+        update { it.withLockLookOf(result.settings) }
         val text = buildString {
             append("Kaydedildi: ").append(result.changed.joinToString())
             if (result.rejected.isNotEmpty()) append(". Uygulanmayan geçersiz değerler: ").append(result.rejected.joinToString())

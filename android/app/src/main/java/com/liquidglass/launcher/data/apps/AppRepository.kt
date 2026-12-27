@@ -13,6 +13,7 @@ import com.liquidglass.launcher.model.AppCategoryClassifier
 import com.liquidglass.launcher.model.AppInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,7 +54,7 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
 
     suspend fun refreshAll() {
         mutex.withLock {
-            val raw = withContext(Dispatchers.IO) { queryLaunchables(packageName = null) }
+            val raw = queryAll() ?: return
             val dock = withContext(Dispatchers.IO) { resolveDefaultDockPackages() }
             val apps = withContext(Dispatchers.Default) { sort(raw.map(::classify)) }
             _state.value = AppsSnapshot(
@@ -62,6 +63,19 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
                 byKey = apps.associateBy { it.key },
                 defaultDockPackages = dock,
             )
+        }
+    }
+
+    /** Every launchable app; null when Android keeps failing to answer and there is an older list to keep. */
+    private suspend fun queryAll(): List<RawApp>? {
+        var wait = 250L
+        var tries = 0
+        while (true) {
+            withContext(Dispatchers.IO) { queryLaunchables(packageName = null) }?.let { return it }
+            // Without any list there is no launcher, so the first one is asked for until it comes.
+            if (++tries >= MAX_TRIES && _state.value.loaded) return null
+            delay(wait)
+            wait = (wait * 2).coerceAtMost(4_000L)
         }
     }
 
@@ -75,7 +89,8 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
                 val pkg = event.packageName
                 val fresh = when (event) {
                     is PackageEvent.Removed -> emptyList()
-                    else -> withContext(Dispatchers.IO) { queryLaunchables(pkg) }
+                    // No answer: what was known about the app stays.
+                    else -> withContext(Dispatchers.IO) { queryLaunchables(pkg) } ?: return@launch
                 }
                 val current = _state.value
                 val merged = withContext(Dispatchers.Default) {
@@ -86,7 +101,8 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
         }
     }
 
-    private fun queryLaunchables(packageName: String?): List<RawApp> {
+    /** Null when the package manager could not answer. */
+    private fun queryLaunchables(packageName: String?): List<RawApp>? {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         if (packageName != null) intent.setPackage(packageName)
         val resolved: List<ResolveInfo> = try {
@@ -97,9 +113,9 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
                 pm.queryIntentActivities(intent, 0)
             }
         } catch (e: RuntimeException) {
-            // Binder transaction too large / package manager died: keep what we have.
+            // Binder transaction too large / package manager died.
             Log.e(TAG, "queryIntentActivities failed", e)
-            return emptyList()
+            return null
         }
         val ownPackage = appContext.packageName
         val seen = HashSet<String>()
@@ -152,6 +168,7 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
                 flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0,
             firstInstallTime = raw.firstInstallTime,
             lastUpdateTime = raw.lastUpdateTime,
+            isPreinstalled = flags and ApplicationInfo.FLAG_SYSTEM != 0,
         )
     }
 
@@ -200,5 +217,6 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
 
     private companion object {
         const val TAG = "AppRepository"
+        const val MAX_TRIES = 4
     }
 }

@@ -13,8 +13,10 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.compose.runtime.Immutable
+import com.liquidglass.launcher.data.apps.turkishOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Collections
 import kotlin.math.ceil
 
 @Immutable
@@ -53,9 +55,23 @@ class LauncherWidgetHostManager(context: Context) {
         }
     }
 
-    fun allocateId(): Int = host.allocateAppWidgetId()
+    /** Ids being set up, which no layout holds yet. */
+    private val held = Collections.synchronizedSet(HashSet<Int>())
+
+    fun allocateId(): Int = host.allocateAppWidgetId().also { held += it }
+
+    /** [cleanupOrphans] leaves [appWidgetId] alone until [release]. */
+    fun hold(appWidgetId: Int) {
+        held += appWidgetId
+    }
+
+    /** [appWidgetId] is part of the layout now. */
+    fun release(appWidgetId: Int) {
+        held -= appWidgetId
+    }
 
     fun deleteId(appWidgetId: Int) {
+        held -= appWidgetId
         try {
             host.deleteAppWidgetId(appWidgetId)
         } catch (e: RuntimeException) {
@@ -168,7 +184,7 @@ class LauncherWidgetHostManager(context: Context) {
             } catch (e: RuntimeException) {
                 null
             }
-        }.sortedWith(compareBy({ it.appLabel.lowercase() }, { it.label.lowercase() }))
+        }.sortedWith(compareBy<WidgetProviderEntry, String>(turkishOrder()) { it.appLabel }.thenBy(turkishOrder()) { it.label })
     }
 
     suspend fun loadPreview(provider: ComponentName, density: Int): Drawable? = withContext(Dispatchers.IO) {
@@ -183,9 +199,12 @@ class LauncherWidgetHostManager(context: Context) {
     }
 
     /** Releases ids allocated by this host that the layout no longer references. */
-    fun cleanupOrphans(validIds: Set<Int>) {
+    fun cleanupOrphans(validIds: () -> Set<Int>) {
         try {
-            host.appWidgetIds.filterNot { it in validIds }.forEach { deleteId(it) }
+            // Asked in this order: an id moves from [held] into the layout, never back.
+            val unused = host.appWidgetIds.filterNot { it in held }
+            val valid = validIds()
+            unused.filterNot { it in valid }.forEach { deleteId(it) }
         } catch (e: RuntimeException) {
             Log.w(TAG, "cleanupOrphans failed", e)
         }

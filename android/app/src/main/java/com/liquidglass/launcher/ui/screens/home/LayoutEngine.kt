@@ -126,7 +126,7 @@ object LayoutEngine {
      * downloaded app.
      */
     fun startingApps(apps: List<AppInfo>, preferredPackages: List<String>): List<AppInfo> {
-        val system = apps.filter { it.isSystemApp }
+        val system = apps.filter { it.isPreinstalled }
         val chosen = LinkedHashMap<String, AppInfo>()
         for (pkg in preferredPackages) {
             if (chosen.size >= HOME_APP_COUNT) break
@@ -255,9 +255,10 @@ object LayoutEngine {
 
     /**
      * Reconciles the layout with the installed app set: prunes removed apps and records the
-     * installed set.
+     * installed set. Android always has some apps, so an empty list is a failed answer.
      */
     fun sync(layout: LauncherLayout, installedOrdered: List<String>, grid: GridConfig): LauncherLayout {
+        if (installedOrdered.isEmpty()) return layout
         val installed = installedOrdered.toHashSet()
         val result = prune(layout, installed)
         // Newly installed apps are not placed automatically: they appear in the App Library and
@@ -390,7 +391,10 @@ object LayoutEngine {
         folderNameFor: (String) -> String,
     ): DropOutcome {
         val item = payload.item
-        val base = when (val source = payload.source) {
+        val from = payload.source
+        // Back into the folder it came from: taking it out first could have dissolved the folder.
+        if (from is DragSource.Folder && target.mergeId == from.folderId) return DropOutcome(layout, accepted = true)
+        val base = when (val source = from) {
             is DragSource.Folder -> {
                 val app = item as? HomeItem.App ?: return DropOutcome(layout, accepted = false)
                 removeFromFolder(layout, source.folderId, app.appKey)

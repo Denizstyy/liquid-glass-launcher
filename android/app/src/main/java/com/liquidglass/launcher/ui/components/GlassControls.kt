@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -34,7 +35,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.liquidglass.launcher.ui.glass.GlassSurface
 import com.liquidglass.launcher.ui.theme.GlassColors
 import com.liquidglass.launcher.ui.theme.LocalGlassStyle
@@ -108,7 +111,7 @@ fun GlassSliderRow(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
-    valueText: String = "${(value * 100).toInt()}%",
+    valueText: String = "%${(value * 100).roundToInt()}",
 ) {
     val style = LocalGlassStyle.current
     Column(modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
@@ -144,16 +147,24 @@ fun GlassSwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                interactionSource = null,
+                indication = null,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
             .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(label, style = MaterialTheme.typography.bodyLarge, color = style.content)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = style.secondaryContent)
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            // The whole row is the switch.
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = GlassColors.SystemGreen,
@@ -242,8 +253,8 @@ fun GlassActionRow(
             GlassGlyph(glyph, color, size = 18.dp)
             Spacer(Modifier.width(12.dp))
         }
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = color, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (trailing != null) Text(trailing, style = MaterialTheme.typography.bodyMedium, color = style.secondaryContent)
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = color, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (trailing != null) Text(trailing, modifier = Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium, color = style.secondaryContent)
         if (selected) GlassGlyph(Glyph.Check, style.accent, size = 18.dp)
     }
 }

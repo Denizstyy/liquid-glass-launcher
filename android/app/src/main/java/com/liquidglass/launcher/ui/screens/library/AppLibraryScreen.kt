@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -54,13 +57,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.drop
 import com.liquidglass.launcher.data.apps.AlphaSection
 import com.liquidglass.launcher.data.apps.AppSearchEngine
 import com.liquidglass.launcher.data.apps.LibraryCategory
 import com.liquidglass.launcher.data.apps.LibraryState
+import com.liquidglass.launcher.model.AppCategory
 import com.liquidglass.launcher.model.AppInfo
 import com.liquidglass.launcher.ui.components.AppIconImage
 import com.liquidglass.launcher.ui.components.AppIconView
@@ -85,7 +91,10 @@ fun AppLibraryScreen(
     iconSize: Dp,
     onAppTap: (AppInfo, Rect?) -> Unit,
     onAppLongPress: (AppInfo) -> Unit,
-    onOpenSearch: () -> Unit,
+    /** Whether the pager rests on this page; read outside composition. */
+    isInView: () -> Boolean,
+    /** Something lies over the page, which Back then belongs to. */
+    isCovered: Boolean,
 ) {
     val style = LocalGlassStyle.current
     var mode by rememberSaveable { mutableIntStateOf(0) }
@@ -95,10 +104,24 @@ fun AppLibraryScreen(
         // Typing a filter jumps to the A–Z list, where the filter applies.
         snapshotFlow { filterState.text.isNotEmpty() }.collect { if (it) mode = 1 }
     }
-    var expanded by remember { mutableStateOf<LibraryCategory?>(null) }
+    var expandedCategory by remember { mutableStateOf<AppCategory?>(null) }
+    // Looked up, so that the open category follows apps coming and going.
+    val expanded = expandedCategory?.let { open -> library.categories.firstOrNull { it.category == open } }
     val motion = LocalMotion.current
 
-    BackHandler(enabled = expanded != null) { expanded = null }
+    val inView by remember(isInView) { derivedStateOf(isInView) }
+    BackHandler(enabled = expanded != null && inView && !isCovered) { expandedCategory = null }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(isInView) {
+        // Going to another page puts the library back as it was.
+        snapshotFlow(isInView).drop(1).collect { here ->
+            if (!here) {
+                expandedCategory = null
+                filterState.clearText()
+                focusManager.clearFocus()
+            }
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -154,7 +177,7 @@ fun AppLibraryScreen(
                                     .animateItem()
                                     .staggeredEntrance(index, stepMs = 45),
                             ) {
-                                CategoryCard(group, onAppTap = onAppTap, onAppLongPress = onAppLongPress, onExpand = { expanded = group })
+                                CategoryCard(group, onAppTap = onAppTap, onAppLongPress = onAppLongPress, onExpand = { expandedCategory = group.category })
                             }
                         }
                     }
@@ -173,7 +196,7 @@ fun AppLibraryScreen(
             // Keeps the category while the sheet fades out.
             val group = held(expanded, hold = expanded == null)
             if (group != null) {
-                ExpandedCategory(group, iconSize, onAppTap, onAppLongPress, onClose = { expanded = null })
+                ExpandedCategory(group, iconSize, onAppTap, onAppLongPress, onClose = { expandedCategory = null })
             }
         }
     }
@@ -273,7 +296,9 @@ private fun AlphabeticalList(sections: List<AlphaSection>, onAppTap: (AppInfo, R
         if (sections.isEmpty()) {
             Text(emptyText, style = MaterialTheme.typography.bodyMedium, color = style.secondaryContent, modifier = Modifier.padding(20.dp))
         }
-        LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+        // Room to scroll the last rows out from under the keyboard.
+        val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+        LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp + keyboard)) {
             sections.forEach { section ->
                 stickyHeader(key = "h_${section.letter}") {
                     Text(

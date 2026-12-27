@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
+import com.liquidglass.launcher.data.apps.turkishOrder
 import com.liquidglass.launcher.data.widgets.LauncherWidgetHostManager
 import com.liquidglass.launcher.data.widgets.WidgetProviderEntry
 import com.liquidglass.launcher.model.BuiltInWidgetType
@@ -148,7 +149,7 @@ fun WidgetPickerSheet(
 ) {
     val style = LocalGlassStyle.current
     val grouped = remember(providers) {
-        providers.groupBy { it.appLabel }.toSortedMap(String.CASE_INSENSITIVE_ORDER).entries.toList()
+        providers.groupBy { it.appLabel }.entries.sortedWith(compareBy(turkishOrder()) { it.key })
     }
     Box(
         Modifier
