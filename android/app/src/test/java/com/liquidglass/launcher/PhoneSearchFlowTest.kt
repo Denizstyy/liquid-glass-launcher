@@ -58,11 +58,16 @@ class PhoneSearchFlowTest {
     }
 
     private fun render(activity: MainActivity, name: String) {
-        repeat(30) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
         val v = activity.window.decorView
-        v.measure(View.MeasureSpec.makeMeasureSpec(1233, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2673, View.MeasureSpec.EXACTLY))
-        v.layout(0, 0, 1233, 2673)
         val bitmap = Bitmap.createBitmap(1233, 2673, Bitmap.Config.ARGB_8888)
+        // New cards fade in while frames are drawn.
+        repeat(20) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+            v.measure(View.MeasureSpec.makeMeasureSpec(1233, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2673, View.MeasureSpec.EXACTLY))
+            v.layout(0, 0, 1233, 2673)
+            v.draw(Canvas(bitmap))
+        }
+        bitmap.eraseColor(0)
         v.draw(Canvas(bitmap))
         System.getenv("SEARCH_SHOTS")?.let { dir -> File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }

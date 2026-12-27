@@ -32,14 +32,17 @@ object PhoneSearch {
     private const val MAX_PAGES = 3
     private const val MAX_SYMBOLS = 12
 
-    /** Everything that needs no waiting; cheap enough for each letter on a background thread. */
-    fun quick(query: String, settings: LauncherSettings): List<PhoneHit> {
+    /**
+     * Everything that needs no waiting; cheap enough for each letter on a background thread.
+     * [canDraw] tells whether this phone has a picture for a symbol; older ones lack newer emoji.
+     */
+    fun quick(query: String, settings: LauncherSettings, canDraw: (String) -> Boolean = { true }): List<PhoneHit> {
         if (query.isBlank()) return emptyList()
         return buildList {
             if (settings.searchAnswers) QuickAnswer.of(query)?.let { add(PhoneHit.Result(it)) }
             if (!settings.searchCurrency && Money.parse(query) != null) add(PhoneHit.TurnOnCurrency)
             if (settings.searchPages) addAll(pages(query))
-            if (settings.searchEmoji) Symbols.search(query, MAX_SYMBOLS).mapTo(this) { PhoneHit.Emoji(it.symbol, it.name) }
+            if (settings.searchEmoji) Symbols.search(query, 3 * MAX_SYMBOLS).filter { canDraw(it.symbol) }.take(MAX_SYMBOLS).mapTo(this) { PhoneHit.Emoji(it.symbol, it.name) }
         }
     }
 

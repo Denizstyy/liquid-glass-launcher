@@ -33,6 +33,10 @@ class PhoneSearchTest {
         assertTrue(PhoneHit.Emoji("🚀", "roket") in PhoneSearch.quick("roket", settings))
     }
 
+    @Test fun symbolsThePhoneCannotDrawAreLeftOut() {
+        assertFalse(PhoneSearch.quick("roket", settings) { it != "🚀" }.any { it is PhoneHit.Emoji && it.symbol == "🚀" })
+    }
+
     @Test fun exchangeRatesAreOfferedButOff() {
         assertFalse(settings.searchCurrency)
         assertTrue(PhoneHit.TurnOnCurrency in PhoneSearch.quick("100 usd to try", settings))

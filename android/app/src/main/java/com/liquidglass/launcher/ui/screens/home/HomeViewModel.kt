@@ -489,7 +489,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private suspend fun searchExtras(q: String, settings: LauncherSettings) {
-        val hits = withContext(Dispatchers.Default) { PhoneSearch.quick(q, settings) }
+        val hits = withContext(Dispatchers.Default) { PhoneSearch.quick(q, settings, android.graphics.Paint()::hasGlyph) }
         _uiState.update { it.copy(searchExtras = PhoneHits(q, hits)) }
         if (!settings.searchCurrency) return
         val question = Money.parse(q) ?: return
