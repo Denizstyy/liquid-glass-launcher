@@ -28,6 +28,7 @@ import com.liquidglass.tini.AssistantViewModel
 import com.liquidglass.tini.TiniServerException
 import com.liquidglass.launcher.AppContainer
 import com.liquidglass.launcher.BuildConfig
+import com.liquidglass.launcher.data.backup.LocalBackup
 import com.liquidglass.launcher.data.backup.PhoneBackup
 import com.liquidglass.launcher.customize.PhoneCustomizer
 import com.liquidglass.launcher.customize.WallpaperPainter
@@ -102,6 +103,10 @@ sealed interface Overlay {
     data class RenameApp(val appKey: String) : Overlay
     /** The hidden apps, to bring them back. */
     data object HiddenApps : Overlay
+    /** The order of the home pages. */
+    data object Pages : Overlay
+    /** The home screens the launcher remembered by itself, newest first. */
+    data class LocalBackups(val list: List<LocalBackup>) : Overlay
     /** Menu of an app, opened by holding its icon anywhere. */
     data class AppActions(
         val appKey: String,
@@ -302,6 +307,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 .collect { tools -> _uiState.update { it.copy(codeTools = tools) } }
         }
         refreshIconPacks()
+        viewModelScope.launch { rememberDaily() }
         viewModelScope.launch {
             _uiState.first { it.isReady }
             container.pinned.collect { asked ->
@@ -681,6 +687,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun unhideApp(app: AppInfo) = updateSettings { it.copy(hiddenApps = it.hiddenApps - app.key) }
 
+    fun openPages() = _uiState.update { it.copy(overlay = Overlay.Pages) }
+
+    fun movePage(from: Int, to: Int) = mutateLayout { LayoutEngine.movePage(it, from, to) }
+
     fun openHiddenApps() = _uiState.update { it.copy(overlay = Overlay.HiddenApps) }
 
     fun editHome() {
@@ -896,7 +906,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 send(LauncherEvent.HideKeyboard)
             }
             // Asked from the settings, so "no" goes back there.
-            Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm, Overlay.HiddenApps -> _uiState.update { it.copy(overlay = Overlay.Settings) }
+            Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm, Overlay.HiddenApps, is Overlay.LocalBackups -> _uiState.update { it.copy(overlay = Overlay.Settings) }
             is Overlay.ScreenLockAccess -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
             is Overlay.AppActions -> _uiState.update { it.copy(overlay = if (overlay.fromSearch) Overlay.Search else Overlay.None) }
             else -> _uiState.update { it.copy(overlay = Overlay.None) }
@@ -986,6 +996,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         endUndo()
         val state = _uiState.value
         viewModelScope.launch {
+            remember(always = true)
             val snapshot = appRepository.state.value
             val fresh = withContext(Dispatchers.Default) {
                 LayoutEngine.defaultLayout(snapshot.apps, snapshot.defaultDockPackages, state.grid)
@@ -994,10 +1005,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             commitLayout(fresh)
             _uiState.update { it.copy(overlay = Overlay.None, isJiggleMode = false, openFolderId = null) }
             send(LauncherEvent.ScrollToPage(0, animate = true))
+            send(LauncherEvent.Message("Ana ekran sıfırlandı. Eski hâli Ayarlar › Önceki ana ekranlar'da duruyor."))
         }
     }
 
     fun resetSettings() {
+        val before = _uiState.value
+        viewModelScope.launch { remember(always = true, before) }
         // Hidden and renamed apps are the user's own work, like the folders; a reset must not show what was hidden.
         updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked, hiddenApps = it.hiddenApps, appNames = it.appNames) }
         _uiState.update { it.copy(overlay = Overlay.Settings) }
@@ -1005,6 +1019,48 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     // ------------------------------------------------------------------ backup
+
+    /** Remembers the home screen as it is; [always] before something that replaces it. */
+    private suspend fun remember(always: Boolean, state: HomeUiState = _uiState.value) {
+        if (!state.isReady) return
+        withContext(Dispatchers.IO) {
+            val layout = LayoutEngine.removeEmptyPages(state.layout)
+            container.localBackups.save(PhoneBackup.create(state.settings, layout, state.apps, BuildConfig.VERSION_NAME), always)
+        }
+    }
+
+    private suspend fun rememberDaily() {
+        _uiState.first { it.isReady }
+        while (true) {
+            delay(REMEMBER_AFTER_MS)
+            remember(always = false)
+            delay(REMEMBER_CHECK_MS)
+        }
+    }
+
+    fun openLocalBackups() {
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) { container.localBackups.list() }
+            _uiState.update { it.copy(overlay = Overlay.LocalBackups(list)) }
+        }
+    }
+
+    /** Asks before anything changes, as for a file. */
+    fun pickLocalBackup(chosen: LocalBackup) {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val confirm = withContext(Dispatchers.IO) {
+                try {
+                    container.localBackups.read(chosen.at)?.let { backup ->
+                        Overlay.RestoreConfirm(backup, PhoneBackup.plan(backup, state.settings, state.apps, installedIconPacks(), LayoutEngine.shortcuts(state.layout)).text)
+                    }
+                } catch (e: BackupException) {
+                    null
+                }
+            }
+            if (confirm != null) _uiState.update { it.copy(overlay = confirm) } else send(LauncherEvent.Message("Bu kayıt okunamadı"))
+        }
+    }
 
     fun saveBackup() = send(LauncherEvent.SaveBackupAs(BackupFormat.fileName()))
     fun pickBackup() = send(LauncherEvent.PickBackup)
@@ -1060,6 +1116,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         endUndo()
         exitJiggle()
         viewModelScope.launch {
+            remember(always = true)
             val state = _uiState.value
             val plan = withContext(Dispatchers.Default) { PhoneBackup.plan(backup, state.settings, state.apps, installedIconPacks(), LayoutEngine.shortcuts(state.layout)) }
             val bound = plan.layout?.let { withContext(Dispatchers.IO) { bindWidgets(it, state.layout) } }
@@ -1225,6 +1282,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     companion object {
         private const val MAX_RECENT = 16
+        private const val REMEMBER_AFTER_MS = 60_000L
+        private const val REMEMBER_CHECK_MS = 3L * 60 * 60 * 1000
         /** How long something taken off the home screen can be put back. */
         private const val UNDO_MS = 6_000L
         private const val SHOWN_RECENT = 8

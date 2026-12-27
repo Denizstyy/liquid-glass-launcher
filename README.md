@@ -2,9 +2,16 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.15.0 ile gelenler
+## Android 1.16.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Önceki ana ekranlara dönün.** Ana ekranınız günde bir kez ve her sıfırlamadan önce kendiliğinden saklanır. Ayarlar › Yedekleme › Önceki ana ekranlar'dan son on hâlinden birine dönebilirsiniz.
+- **Sayfaların sırasını değiştirin.** Ana ekranı düzenlerken üstteki ızgara düğmesine dokunun; sayfaları oklarla öne ya da geri alın.
+- **Google yedeği düzeldi.** Tini AI modeli telefondayken Android'in kendi yedeği dosya boyutu yüzünden alınamıyordu; model artık yedeğe girmiyor.
+- **Eksik bildirim rozetleri düzeldi.** Bildirimlerini yalnızca toplu özet olarak gönderen uygulamalarda da rozet görünür.
+
+### 1.15.0 ile gelmişti
 
 - **"Ana ekrana ekle" artık çalışıyor.** Tarayıcıdaki bir sayfa, bir sohbet ya da başka bir uygulamanın önerdiği kısayol ve widget ana ekrana konabilir. Önceki sürümlerde bu istekler hiçbir şey yapmıyordu.
 - **Uygulama menüsündeki kısayolları ana ekrana koyun.** Uygulamaya uzun basın, kısayolun yanındaki + simgesine dokunun.

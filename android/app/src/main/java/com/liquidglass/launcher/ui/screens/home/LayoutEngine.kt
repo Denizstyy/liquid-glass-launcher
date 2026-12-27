@@ -409,6 +409,12 @@ object LayoutEngine {
         return placeAnywhere(layout.copy(pages = pages), item, grid, index)
     }
 
+    /** Page [from] goes to place [to]; the others close up. */
+    fun movePage(layout: LauncherLayout, from: Int, to: Int): LauncherLayout {
+        if (from !in layout.pages.indices || to !in layout.pages.indices || from == to) return layout
+        return layout.copy(pages = layout.pages.toMutableList().apply { add(to, removeAt(from)) })
+    }
+
     private fun reindexDock(dock: List<HomeItem>): List<HomeItem> =
         dock.mapIndexed { i, item -> if (item.x == i && item.y == 0) item else item.moveTo(i, 0) }
 

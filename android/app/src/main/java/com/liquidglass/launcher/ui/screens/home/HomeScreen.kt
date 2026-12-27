@@ -563,6 +563,7 @@ fun HomeScreen(
                 ) {
                     JiggleTopBar(
                         onAddWidget = viewModel::openWidgetPicker,
+                        onPages = if (state.layout.pages.count { it.items.isNotEmpty() } > 1) viewModel::openPages else null,
                         onSettings = viewModel::openSettings,
                         onDone = viewModel::exitJiggle,
                     )
@@ -823,6 +824,21 @@ fun HomeScreen(
                     HiddenAppsSheet(state.settings.hiddenApps.mapNotNull(state.apps::get), viewModel::unhideApp, viewModel::dismissOverlay)
                 }
                 AnimatedVisibility(
+                    visible = state.overlay is Overlay.LocalBackups,
+                    enter = sheetEnter(motion),
+                    exit = sheetExit(motion),
+                ) {
+                    val shown = state.overlay as? Overlay.LocalBackups
+                    LocalBackupsSheet(held(shown?.list.orEmpty(), hold = shown == null), viewModel::pickLocalBackup, viewModel::dismissOverlay)
+                }
+                AnimatedVisibility(
+                    visible = state.overlay == Overlay.Pages,
+                    enter = sheetEnter(motion),
+                    exit = sheetExit(motion),
+                ) {
+                    PagesSheet(state.layout, state.grid, viewModel::movePage, viewModel::dismissOverlay)
+                }
+                AnimatedVisibility(
                     visible = state.overlay == Overlay.WidgetPicker,
                     enter = riseEnter(motion),
                     exit = riseExit(motion),
@@ -853,6 +869,7 @@ fun HomeScreen(
                         onResetLayout = viewModel::requestReset,
                         onSaveBackup = viewModel::saveBackup,
                         onPickBackup = viewModel::pickBackup,
+                        onLocalBackups = viewModel::openLocalBackups,
                         onResetSettings = viewModel::requestSettingsReset,
                         lockPermissions = lockPermissions,
                         onLockScreenEnabled = viewModel::setLockScreenEnabled,
@@ -1433,7 +1450,7 @@ private fun UndoPill(name: String, onUndo: () -> Unit) {
 }
 
 @Composable
-private fun JiggleTopBar(onAddWidget: () -> Unit, onSettings: () -> Unit, onDone: () -> Unit) {
+private fun JiggleTopBar(onAddWidget: () -> Unit, onPages: (() -> Unit)?, onSettings: () -> Unit, onDone: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1444,6 +1461,7 @@ private fun JiggleTopBar(onAddWidget: () -> Unit, onSettings: () -> Unit, onDone
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GlassPillButton(onClick = onAddWidget, glyph = Glyph.Plus, text = "Widget")
+            if (onPages != null) GlassPillButton(onClick = onPages, glyph = Glyph.Grid, contentDescription = "Sayfaların sırası")
             GlassPillButton(onClick = onSettings, glyph = Glyph.Gear, contentDescription = "Ayarlar")
         }
         GlassPillButton(onClick = onDone, text = "Bitti", accent = true)

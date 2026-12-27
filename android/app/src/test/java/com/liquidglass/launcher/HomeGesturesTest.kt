@@ -32,6 +32,7 @@ class HomeGesturesTest : LauncherFlows() {
 
     @Test
     fun pullingDownDoesWhatWasChosen() = launcher {
+        ShadowToast.reset() // the fresh home screen was announced
         pull()
         assertEquals(Overlay.Search, vm.uiState.value.overlay)
         vm.closeSearch()

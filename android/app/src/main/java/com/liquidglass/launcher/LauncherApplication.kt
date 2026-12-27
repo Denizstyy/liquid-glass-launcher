@@ -14,6 +14,7 @@ import com.liquidglass.launcher.data.apps.IconCache
 import com.liquidglass.launcher.data.apps.IconPackManager
 import com.liquidglass.launcher.data.apps.PackageChangeReceiver
 import com.liquidglass.launcher.data.apps.PinnedItem
+import com.liquidglass.launcher.data.backup.LocalBackups
 import com.liquidglass.launcher.data.notifications.NotificationHub
 import com.liquidglass.launcher.lock.LockScreenController
 import com.liquidglass.launcher.data.settings.LauncherPreferencesDataStore
@@ -84,6 +85,7 @@ class AppContainer(val application: Application) {
 
     val preferences = LauncherPreferencesDataStore(application, json)
     val iconPackManager = IconPackManager(application)
+    val localBackups = LocalBackups(File(application.filesDir, "ana-ekranlar"))
     val appShortcuts = AppShortcuts(application)
     val iconCache = IconCache(application, iconPackManager, appShortcuts)
     val appRepository = AppRepository(application, appScope)
