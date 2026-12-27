@@ -2,9 +2,19 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.11.0 ile gelenler
+## Android 1.11.1 ile gelenler
 
-> **1.10.0 ya da daha eskisi yüklüyse önce onu kaldırın.** 1.11.0 yeni bir imza anahtarıyla imzalandı; Android onu eski sürümün üstüne kurmaz ve uygulama içi güncelleme "farklı bir imzayla imzalanmış" der. Adımlar [aşağıda](#1100dan-1110a-geçiş).
+1.11.0 yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Sıfırlama önce soruyor.** "Tüm ayarları sıfırla" artık onay istemeden çalışmıyor.
+- **Sayfa geçişleri hafifledi.** Sayfa kayarken yapılan gereksiz çizimler azaltıldı.
+- **Klavye yazı kutusunu örtmüyor.** Ayarlar'da yazarken kutu klavyenin üstünde kalıyor.
+- **Arama en iyi sonuçtan başlıyor.** Liste artık aşağı kaymış açılmıyor.
+- **Başlıklarda İ harfi doğru yazılıyor.**
+
+### 1.11.0 ile gelmişti
+
+> **1.10.0 ya da daha eskisi yüklüyse önce onu kaldırın.** 1.11.0'dan beri yeni bir imza anahtarı kullanılıyor; Android yeni sürümü 1.10.0'ın üstüne kurmaz ve uygulama içi güncelleme "farklı bir imzayla imzalanmış" der. Adımlar [aşağıda](#1100dan-geçiş).
 
 - **Yedekleme ve geri yükleme.** Ana ekranınız ve ayarlarınız tek bir dosyaya kaydedilir, sonra aynı dosyadan geri gelir. Ayrıntısı [aşağıda](#yedekleme-ve-geri-yükleme).
 - **Çift dokunup kilitleme.** Ana ekranda boş yere çift dokununca ekran kilitlenir. Kapalı gelir; Ayarlar › Ana Ekran'dan açılır (Android 9+).
@@ -24,9 +34,9 @@ Hazır dosyalar [`downloads/`](downloads) klasöründe (SHA-256 özetleri `downl
 | Ubuntu 22.04+, Debian 12+, Mint 21+ (x86-64) | [liquid-glass-launcher_1.10.0_amd64.deb](downloads/liquid-glass-launcher_1.10.0_amd64.deb) |
 | Diğer Linux dağıtımları (x86-64, glibc 2.35+) | [liquid-glass-launcher-1.10.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz) |
 
-### 1.10.0'dan 1.11.0'a geçiş
+### 1.10.0'dan geçiş
 
-Yalnızca Android için ve yalnızca bir kez gerekir:
+Yalnızca Android'de 1.10.0 ya da daha eskisi yüklüyse ve yalnızca bir kez gerekir:
 
 1. [LiquidGlassLauncher.apk](https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/LiquidGlassLauncher.apk) dosyasını telefona indirin.
 2. Ayarlar › Uygulamalar › Liquid Glass › **Kaldır**. Ana ekran düzeniniz, başlatıcı ayarlarınız ve indirilmiş Tini modeli silinir (1.10.0'da yedekleme yoktu); telefondaki diğer uygulamalarınıza bir şey olmaz.
@@ -123,7 +133,7 @@ Android yedeği Linux'a, Linux yedeği Android'e yüklenmez. Dosyaya duvar kâğ
 
 1.6.0'dan itibaren iki platformda da uygulama yeni sürümü GitHub'dan kendisi bulur. İndirilen dosya, depodaki `downloads/latest.json` içinde yazan SHA-256 özetiyle karşılaştırılır; tutmazsa kurulmaz. Ayarlar › Güncellemeler'den otomatik güncellemeyi kapatabilir ya da elle denetleyebilirsiniz.
 
-- **Android:** yeni sürüm Wi-Fi'da kendiliğinden indirilir, ana ekranda "Yükle" kartı çıkar. İlk seferde Android "bu kaynaktan uygulama yükleme" izni ister; her kurulumda da onayınızı alır. Güncelleme yalnızca aynı imzayla imzalanmışsa kurulur; bu yüzden 1.10.0'dan 1.11.0'a geçiş [bir kez elle yapılır](#1100dan-1110a-geçiş).
+- **Android:** yeni sürüm Wi-Fi'da kendiliğinden indirilir, ana ekranda "Yükle" kartı çıkar. İlk seferde Android "bu kaynaktan uygulama yükleme" izni ister; her kurulumda da onayınızı alır. Güncelleme yalnızca aynı imzayla imzalanmışsa kurulur; bu yüzden 1.10.0'dan geçiş [bir kez elle yapılır](#1100dan-geçiş).
 - **Linux:** `.deb` ile kurduysanız güncelleme paket yöneticisiyle kurulur ve sistem parolanızı sorar. `install.sh` ile kurduysanız parola gerekmez. Kurulumdan sonra Ayarlar › Güncellemeler › **Yeniden başlat**. Masaüstü oturumunda kabuk kendini yeniden açar.
 
 Otomatik güncelleme 1.6.0 ile geldi; daha eski bir sürümdeyseniz 1.6.0'ı bir kez elle kurun.
