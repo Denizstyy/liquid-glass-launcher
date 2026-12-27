@@ -39,6 +39,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import com.liquidglass.launcher.model.HomeItem
+import com.liquidglass.launcher.ui.screens.home.DragDropState
+import com.liquidglass.launcher.ui.screens.home.LayoutEngine
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -129,10 +144,13 @@ fun FolderPreviewGrid(folder: FolderItem, apps: Map<String, AppInfo>, iconSize: 
     }
 }
 
+private val FOLDER_PADDING_X = 16.dp
+private val FOLDER_PADDING_Y = 22.dp
+
 /**
  * Expanded folder: editable title and a glass panel with the folder's apps. Tapping outside
- * dismisses. Long-press (or slop-drag in edit mode) on an app hands it to the drag layer so it
- * can be dragged out of the folder.
+ * dismisses. Long-press (or slop-drag in edit mode) on an app hands it to the drag layer, to be
+ * moved within the folder or dragged out of it.
  */
 @Composable
 fun FolderOverlay(
@@ -140,6 +158,9 @@ fun FolderOverlay(
     apps: Map<String, AppInfo>,
     iconSize: Dp,
     isJiggle: Boolean,
+    dragState: DragDropState,
+    /** Where in the folder the app being dragged would land; null while it is not over the folder. */
+    draggedTo: () -> Int?,
     onDismiss: () -> Unit,
     onRename: (String) -> Unit,
     onAppTap: (AppInfo, androidx.compose.ui.geometry.Rect?) -> Unit,
@@ -152,6 +173,56 @@ fun FolderOverlay(
     val nameState = remember(folder.id) { TextFieldState(folder.name) }
     val currentRename by rememberUpdatedState(onRename)
     val folderApps = remember(folder.appKeys, apps) { folder.appKeys.mapNotNull { apps[it] } }
+
+    val gridState = rememberLazyGridState()
+    val gridOrigin = remember { arrayOf(Offset.Zero) }
+    val density = LocalDensity.current
+    val draggedKey by remember { derivedStateOf { dragState.payload?.takeIf { dragState.inFolder }?.let { (it.item as? HomeItem.App)?.appKey } } }
+    val place by remember { derivedStateOf { draggedTo() } }
+    // The others make room while the finger is over them.
+    val shown = remember(folderApps, draggedKey, place) {
+        val dragged = folderApps.firstOrNull { it.key == draggedKey }
+        val index = place
+        if (dragged == null || index == null) folderApps else LayoutEngine.moved(folderApps, dragged, index)
+    }
+    DisposableEffect(dragState) {
+        dragState.folderPlaceAt = { point ->
+            val inset = with(density) { Offset(FOLDER_PADDING_X.toPx(), FOLDER_PADDING_Y.toPx()) }
+            val p = point - gridOrigin[0] - inset
+            val items = gridState.layoutInfo.visibleItemsInfo
+            val last = items.lastOrNull()
+            // The empty places after the last app belong to it.
+            if (last != null && p.y > last.offset.y && (p.x > last.offset.x || p.y > last.offset.y + last.size.height)) {
+                last.index
+            } else {
+                items.minByOrNull { (p - Offset(it.offset.x + it.size.width / 2f, it.offset.y + it.size.height / 2f)).getDistanceSquared() }?.index
+            }
+        }
+        onDispose {
+            dragState.folderPlaceAt = { null }
+            dragState.folderRect = Rect.Zero
+        }
+    }
+    // A long folder scrolls when the dragged app is held at its top or bottom.
+    LaunchedEffect(dragState) {
+        val edge = with(density) { 36.dp.toPx() }
+        val step = with(density) { 5.dp.toPx() }
+        snapshotFlow {
+            val y = dragState.position.y
+            val panel = dragState.folderRect
+            when {
+                draggedKey == null || !dragState.hasMoved -> 0
+                y < panel.top + edge -> -1
+                y > panel.bottom - edge -> 1
+                else -> 0
+            }
+        }.collectLatest { direction ->
+            while (direction != 0) {
+                withFrameNanos { }
+                if (gridState.scrollBy(step * direction) == 0f) break
+            }
+        }
+    }
 
     fun commitName() {
         val trimmed = nameState.text.toString().trim().ifEmpty { "Klasör" }
@@ -197,22 +268,28 @@ fun FolderOverlay(
                     .widthIn(max = 360.dp)
                     .fillMaxWidth()
                     .heightIn(max = 470.dp)
+                    .onGloballyPositioned {
+                        gridOrigin[0] = it.positionInRoot()
+                        dragState.folderRect = it.boundsInRoot()
+                    }
                     .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } },
                 shape = RoundedCornerShape(38.dp),
                 borderHighlightWidth = 1.2.dp,
             ) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 22.dp),
+                    state = gridState,
+                    contentPadding = PaddingValues(horizontal = FOLDER_PADDING_X, vertical = FOLDER_PADDING_Y),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    itemsIndexed(folderApps, key = { _, it -> it.key }) { index, app ->
+                    itemsIndexed(shown, key = { _, it -> it.key }) { index, app ->
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .animateItem()
+                                .graphicsLayer { alpha = if (app.key == draggedKey) 0f else 1f }
                                 .staggeredEntrance(index, stepMs = 35)
                                 .then(if (isJiggle) Modifier else Modifier.pressBounce()),
                         ) {

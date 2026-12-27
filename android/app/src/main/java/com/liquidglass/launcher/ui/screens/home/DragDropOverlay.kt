@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
@@ -82,6 +83,18 @@ class DragDropState {
     var removeZone by mutableStateOf(Rect.Zero)
     var uninstallZone by mutableStateOf(Rect.Zero)
 
+    /** The open folder's panel, and which of its places is nearest to a point; published by the folder. */
+    var folderRect by mutableStateOf(Rect.Zero)
+    var folderPlaceAt: (Offset) -> Int? = { null }
+
+    /** An app held in a folder stays in it until the finger leaves the panel. */
+    var inFolder by mutableStateOf(false)
+        private set
+
+    fun leaveFolder() {
+        inFolder = false
+    }
+
     val isDragging: Boolean get() = payload != null
 
     private var arranging = false
@@ -101,6 +114,7 @@ class DragDropState {
         this.position = info.rootPosition
         this.startPosition = info.rootPosition
         this.hasMoved = false
+        this.inFolder = payload.source is DragSource.Folder
         this.payload = payload
     }
 
@@ -165,10 +179,13 @@ fun resolveDropTarget(
     dockSlopPx: Float,
 ): DropTarget {
     val payload = state.payload ?: return DropTarget.None
-    // A long press inside a folder starts edit mode; only a real drag takes the app out of it.
-    if (payload.source is DragSource.Folder && !state.hasMoved) return DropTarget.None
     val item = payload.item
     val p = state.position
+    if (payload.source is DragSource.Folder) {
+        // Only a real drag moves the app.
+        if (!state.hasMoved) return DropTarget.None
+        if (state.inFolder) return state.folderPlaceAt(p)?.let { DropTarget.InFolder(payload.source.folderId, it) } ?: DropTarget.None
+    }
     if (state.removeZone.width > 0f && state.removeZone.contains(p)) return DropTarget.RemoveFromHome
     if (uninstallAllowed && state.uninstallZone.width > 0f && state.uninstallZone.contains(p)) return DropTarget.Uninstall
 
@@ -241,6 +258,8 @@ fun DragPreview(state: DragDropState, content: @Composable (HomeItem) -> Unit) {
                 scaleX = lift.value
                 scaleY = lift.value
                 alpha = 0.96f
+                // Without a buffer of its own size, which would cut off the label.
+                compositingStrategy = CompositingStrategy.ModulateAlpha
             },
         contentAlignment = Alignment.Center,
     ) {
