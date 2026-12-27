@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.liquidglass.launcher.model.HomeItem
 import com.liquidglass.launcher.ui.screens.home.Overlay
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -18,8 +19,11 @@ class SearchFlowsTest : LauncherFlows() {
 
     @Test fun answersSettingsAndRecentApps() = launcher {
         vm.onAppTap(appOf("Notlar"), null)
+        // From the home screen too.
+        vm.onItemTap(HomeItem.App("x", appOf("Oyun 1").key), null)
         vm.openSearch()
         settle()
+        assertEquals(listOf("Oyun 1", "Notlar"), vm.uiState.value.recentApps.map { it.label })
         rule.onNodeWithText("SON KULLANILANLAR").assertIsDisplayed()
         picture("search-recent")
 

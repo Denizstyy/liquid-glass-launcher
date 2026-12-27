@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.liquidglass.launcher.BuildConfig
 import com.liquidglass.launcher.data.apps.IconPackInfo
 import com.liquidglass.launcher.model.BackdropSource
+import com.liquidglass.launcher.model.DockStyle
 import com.liquidglass.launcher.model.GlassThemeMode
 import com.liquidglass.launcher.model.GridPreset
 import com.liquidglass.launcher.model.IconShape
@@ -206,7 +207,28 @@ fun LauncherSettingsScreen(
                             GlassActionRow("Erişilebilirlik izni ver", onScreenLockAccess, glyph = Glyph.LockClosed, trailing = "Gerekli")
                         }
                     }
+                    GlassSwitchRow(
+                        label = "Yukarı kaydırınca Uygulama Kütüphanesi",
+                        checked = settings.swipeUpLibrary,
+                        onCheckedChange = { v -> onUpdate { it.copy(swipeUpLibrary = v) } },
+                    )
                     GlassActionRow("Widget ekle", onAddWidget, glyph = Glyph.Widget)
+                }
+
+                GlassSection(title = "Dock") {
+                    val docks = DockStyle.entries
+                    GlassSegmentedControl(
+                        options = docks.map { it.displayName },
+                        selectedIndex = docks.indexOf(settings.dockStyle),
+                        onSelect = { i -> onUpdate { it.copy(dockStyle = docks[i]) } },
+                    )
+                    GlassSliderRow(
+                        label = "Dock ikon boyutu",
+                        value = settings.dockIconScale,
+                        onValueChange = { v -> onUpdate { it.copy(dockIconScale = v) } },
+                        valueRange = LauncherSettings.MIN_ICON_SCALE..LauncherSettings.MAX_ICON_SCALE,
+                        valueText = "%${(settings.dockIconScale * 100).roundToInt()}",
+                    )
                 }
 
                 GlassSection(title = "Arama") {

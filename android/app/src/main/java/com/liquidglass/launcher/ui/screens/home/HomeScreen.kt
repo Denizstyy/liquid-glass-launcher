@@ -113,6 +113,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.liquidglass.launcher.data.apps.AppShortcut
 import com.liquidglass.launcher.data.apps.IconCache
 import com.liquidglass.launcher.data.widgets.LauncherWidgetHostManager
+import com.liquidglass.launcher.model.DockStyle
 import com.liquidglass.launcher.model.GridConfig
 import com.liquidglass.launcher.model.HomeItem
 import com.liquidglass.launcher.model.HomePage
@@ -344,9 +345,18 @@ fun HomeScreen(
                 }
             }
         }
+        LaunchedEffect(dragState) {
+            snapshotFlow { dragState.isDragging && dragState.inFolder && !dragState.isHeld && !dragState.folderRect.contains(dragState.position) }
+                .collect { left ->
+                    if (left) {
+                        dragState.leaveFolder()
+                        viewModel.closeFolder()
+                    }
+                }
+        }
         LaunchedEffect(dragState, pagerState) {
             snapshotFlow {
-                if (!dragState.isDragging || dragState.isHeld) {
+                if (!dragState.isDragging || dragState.isHeld || dragState.inFolder) {
                     0
                 } else {
                     val g = dragState.gridRect
@@ -550,6 +560,8 @@ fun HomeScreen(
                             apps = state.apps,
                             iconSize = iconSize,
                             isJiggle = state.isJiggleMode,
+                            dragState = dragState,
+                            draggedTo = { (hoverTarget.value as? DropTarget.InFolder)?.index },
                             onDismiss = viewModel::closeFolder,
                             onRename = { viewModel.renameFolder(folder.id, it) },
                             onAppTap = { app, bounds -> viewModel.onAppTap(app, bounds) },
@@ -819,6 +831,7 @@ private fun HomeContent(
                     dragState = dragState,
                     onDrag = onSearchDrag,
                     onDragEnd = onSearchDragEnd,
+                    onSwipeUp = viewModel::onSwipeUp,
                 ),
         ) {
             HorizontalPager(
@@ -898,10 +911,11 @@ private fun HomeContent(
                 TiniAiButton(onClick = viewModel::openAssistant)
             }
         }
+        val dockIconSize = BaseIconSize * state.settings.dockIconScale
         GlassDockView(
-            height = iconSize + 28.dp,
+            height = dockIconSize + 28.dp,
             onSlotsBoundsChanged = { dragState.dockRect = it },
-            modifier = Modifier.padding(horizontal = 12.dp),
+            style = state.settings.dockStyle,
         ) {
             if (state.layout.dock.isEmpty()) {
                 Spacer(Modifier.weight(1f))
@@ -914,7 +928,7 @@ private fun HomeContent(
                         item = item,
                         source = DragSource.Dock,
                         state = state,
-                        iconSize = iconSize,
+                        iconSize = dockIconSize,
                         showLabel = false,
                         dragState = dragState,
                         hoverTarget = hoverTarget,
@@ -927,11 +941,13 @@ private fun HomeContent(
                 }
             }
         }
-        Spacer(
-            Modifier
-                .navigationBarsPadding()
-                .height(10.dp),
-        )
+        if (state.settings.dockStyle != DockStyle.WIDE) {
+            Spacer(
+                Modifier
+                    .navigationBarsPadding()
+                    .height(10.dp),
+            )
+        }
     }
 }
 
@@ -1168,14 +1184,15 @@ private fun ItemVisual(
 }
 
 /**
- * Pull-down anywhere on the home pages to reveal Spotlight. Only claims vertical, downward
- * movement that nothing else (pager, drag layer, library list) consumed.
+ * Pull-down anywhere on the home pages to reveal Spotlight, swipe up for the App Library. Only
+ * claims vertical movement that nothing else (pager, drag layer, library list) consumed.
  */
 private fun Modifier.spotlightPullGesture(
     enabled: Boolean,
     dragState: DragDropState,
     onDrag: (Float) -> Unit,
     onDragEnd: (Float) -> Unit,
+    onSwipeUp: () -> Unit,
 ): Modifier = if (!enabled) {
     this
 } else {
@@ -1187,6 +1204,7 @@ private fun Modifier.spotlightPullGesture(
             tracker.addPosition(down.uptimeMillis, down.position)
             var total = Offset.Zero
             var claimed = false
+            var up = false
             while (true) {
                 val event = awaitPointerEvent()
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -1197,6 +1215,11 @@ private fun Modifier.spotlightPullGesture(
                 if (!claimed) {
                     if (change.isConsumed) return@awaitEachGesture
                     total += delta
+                    if (!up && total.y < -slop && -total.y > abs(total.x) * 1.4f) up = true
+                    if (up) {
+                        change.consume()
+                        continue
+                    }
                     if (total.y > slop && total.y > abs(total.x) * 1.4f) {
                         claimed = true
                     } else if (abs(total.x) > slop || total.y < -slop) {
@@ -1209,6 +1232,7 @@ private fun Modifier.spotlightPullGesture(
                 }
             }
             if (claimed) onDragEnd(tracker.calculateVelocity().y)
+            if (up && total.y < 0f && (total.y < -120.dp.toPx() || tracker.calculateVelocity().y < -900f)) onSwipeUp()
         }
     }
 }
