@@ -39,6 +39,8 @@ data class LauncherSettings(
     /** Liquid Glass layer shown above the system keyguard after the screen turns off. */
     val lockScreenEnabled: Boolean = false,
     val lockShowNotifications: Boolean = true,
+    /** How much of a notification can be read on the lock screen. Not part of its look: resetting that must not reveal anything. */
+    val lockNotificationPrivacy: LockNotificationPrivacy = LockNotificationPrivacy.FULL,
     val lockShowMedia: Boolean = true,
     val lockClockStyle: LockClockStyle = LockClockStyle.THIN,
     val lockClockFont: LockClockFont = LockClockFont.SYSTEM,
@@ -173,6 +175,13 @@ enum class MotionLevel(val displayName: String) {
     REDUCED("Az"),
     STANDARD("Normal"),
     RICH("Bol"),
+}
+
+@Serializable
+enum class LockNotificationPrivacy(val displayName: String) {
+    FULL("Tam"),
+    HIDDEN("İçerik gizli"),
+    COUNT("Yalnızca sayı"),
 }
 
 /** Weight of the large lock screen clock. */
