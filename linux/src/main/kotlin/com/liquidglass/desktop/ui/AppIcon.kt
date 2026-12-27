@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,14 +24,24 @@ import com.liquidglass.desktop.model.DesktopApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/**
+ * The icon called [icon], or null while it loads and when there is none. One that was loaded before
+ * is there in the first frame: turning a page or scrolling does not flash the monograms.
+ */
+@Composable
+fun rememberIcon(icon: String?): ImageBitmap? {
+    val resolver = LocalIconResolver.current
+    val known = remember(icon, resolver) { resolver?.peek(icon) }
+    val image by produceState(known, icon, resolver) {
+        value = resolver?.let { it.peek(icon) ?: withContext(Dispatchers.IO) { it.load(icon) } }
+    }
+    return image
+}
+
 /** Theme icon of [app], or a glassy monogram tile while loading / when the theme has none. */
 @Composable
 fun AppIcon(app: DesktopApp, size: Dp, modifier: Modifier = Modifier) {
-    val resolver = LocalIconResolver.current
-    val image by produceState<ImageBitmap?>(initialValue = null, app.icon, resolver) {
-        value = if (resolver == null) null else withContext(Dispatchers.IO) { resolver.load(app.icon) }
-    }
-    val current = image
+    val current = rememberIcon(app.icon)
     if (current != null) {
         Image(
             bitmap = current,

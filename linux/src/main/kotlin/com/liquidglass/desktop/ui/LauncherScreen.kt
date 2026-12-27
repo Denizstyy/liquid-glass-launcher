@@ -69,7 +69,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -103,6 +102,7 @@ import com.liquidglass.desktop.model.AppCategory
 import com.liquidglass.desktop.model.DesktopApp
 import com.liquidglass.desktop.model.ViewMode
 import com.liquidglass.desktop.state.LauncherUiState
+import com.liquidglass.text.FieldEcho
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.SimpleDateFormat
@@ -391,7 +391,6 @@ private fun SearchField(
     val palette = LocalPalette.current
     val ownFocus = remember { FocusRequester() }
     val focus = activeFocus ?: ownFocus
-    val query by rememberUpdatedState(state.query)
     LaunchedEffect(state.focusSearchTick, state.visible) {
         if (state.visible) {
             delay(60)
@@ -403,11 +402,12 @@ private fun SearchField(
         }
     }
     val fieldState = rememberTextFieldState(state.query)
+    val echo = remember { FieldEcho(state.query) }
     LaunchedEffect(fieldState) {
-        snapshotFlow { fieldState.text.toString() }.collect { text -> if (text != query) actions.onQueryChange(text) }
+        snapshotFlow { fieldState.text.toString() }.collect { text -> if (echo.typed(text)) actions.onQueryChange(text) }
     }
     LaunchedEffect(state.query) {
-        if (fieldState.text.toString() != state.query) fieldState.setTextAndPlaceCursorAtEnd(state.query)
+        if (echo.arrived(state.query)) fieldState.setTextAndPlaceCursorAtEnd(state.query)
     }
     GlassSurface(
         modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.5f).height(52.dp),

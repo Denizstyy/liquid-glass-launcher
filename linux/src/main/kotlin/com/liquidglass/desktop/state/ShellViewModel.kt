@@ -135,6 +135,8 @@ class ShellViewModel(
     private var windows: List<ClientWindow> = emptyList()
     private var active = 0L
     private var lastFocusOrder = ArrayList<Long>()
+    private val volumeWrites = LatestValue(scope, io, volumeControl::set)
+    private val brightnessWrites = LatestValue(scope, io, brightnessControl::set)
 
     fun start() {
         startTray()
@@ -161,8 +163,7 @@ class ShellViewModel(
             val watcher = volumeControl.watcher()
             val watching = watcher != null && withContext(io) { watcher.start { if (volumeControl.isVolumeEvent(it)) volumeDirty.trySend(Unit) } }
             while (isActive) {
-                val volume = withContext(io) { volumeControl.read() }
-                if (volume != _state.value.volume) _state.update { it.copy(volume = volume) }
+                refreshVolume()
                 val wait = when {
                     _state.value.popup == ShellPopup.QuickSettings -> 1_000L
                     watching && watcher.isAlive -> 60_000L
@@ -177,11 +178,8 @@ class ShellViewModel(
             val watcher = networkMonitor.watcher()
             val watching = watcher != null && withContext(io) { watcher.start { networkDirty.trySend(Unit) } }
             while (isActive) {
-                val net = withContext(io) { networkMonitor.read() }
-                val bright = withContext(io) { brightnessControl.read() }
-                if (net != _state.value.network || bright != _state.value.brightness) {
-                    _state.update { it.copy(network = net, brightness = bright) }
-                }
+                refreshNetwork()
+                refreshBrightness()
                 val wait = when {
                     _state.value.popup == ShellPopup.QuickSettings -> 1_000L
                     watching && watcher.isAlive -> 60_000L
@@ -495,7 +493,7 @@ class ShellViewModel(
 
     fun setVolume(percent: Int) {
         _state.update { s -> s.copy(volume = (s.volume ?: VolumeStatus(percent, false)).copy(percent = percent)) }
-        io { volumeControl.set(percent) }
+        volumeWrites.set(percent)
     }
 
     fun toggleMute() {
@@ -505,7 +503,7 @@ class ShellViewModel(
 
     fun setBrightness(percent: Int) {
         _state.update { it.copy(brightness = percent) }
-        io { brightnessControl.set(percent) }
+        brightnessWrites.set(percent)
     }
 
     fun setWifi(enabled: Boolean) {
@@ -518,11 +516,19 @@ class ShellViewModel(
 
     private fun refreshSystemNow() {
         scope.launch {
-            val volume = withContext(io) { volumeControl.read() }
-            val net = withContext(io) { networkMonitor.read() }
-            val bright = withContext(io) { brightnessControl.read() }
-            _state.update { it.copy(volume = volume, network = net, brightness = bright) }
+            refreshVolume()
+            refreshNetwork()
+            refreshBrightness()
         }
+    }
+
+    private suspend fun refreshVolume() = volumeWrites.refresh(volumeControl::read) { volume -> _state.update { it.copy(volume = volume) } }
+
+    private suspend fun refreshBrightness() = brightnessWrites.refresh(brightnessControl::read) { bright -> _state.update { it.copy(brightness = bright) } }
+
+    private suspend fun refreshNetwork() {
+        val net = withContext(io) { networkMonitor.read() }
+        _state.update { it.copy(network = net) }
     }
 
     // ------------------------------------------------------------------ power
