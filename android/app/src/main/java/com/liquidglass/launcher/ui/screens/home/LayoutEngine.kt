@@ -53,6 +53,9 @@ data class DropOutcome(val layout: LauncherLayout, val accepted: Boolean, val ef
  */
 object LayoutEngine {
 
+    /** The id of a widget that still has to be set up; Android never gives it out. */
+    const val NO_WIDGET = 0
+
     fun newId(prefix: String): String = prefix + "_" + UUID.randomUUID().toString().replace("-", "").take(12)
 
     // ---------------------------------------------------------------- geometry
@@ -318,7 +321,14 @@ object LayoutEngine {
         (layout.pages.flatMap { it.items } + layout.dock).filterIsInstance<HomeItem.Shortcut>()
 
     fun widgetIds(layout: LauncherLayout): Set<Int> =
-        layout.pages.flatMap { it.items }.filterIsInstance<HomeItem.AndroidWidget>().mapTo(HashSet()) { it.appWidgetId }
+        layout.pages.flatMap { it.items }.filterIsInstance<HomeItem.AndroidWidget>().mapTo(HashSet()) { it.appWidgetId } - NO_WIDGET
+
+    /** Widget [itemId] shows [appWidgetId] from now on, in the same place. */
+    fun withWidgetId(layout: LauncherLayout, itemId: String, appWidgetId: Int): LauncherLayout = layout.copy(
+        pages = layout.pages.map { page ->
+            page.copy(items = page.items.map { if (it is HomeItem.AndroidWidget && it.id == itemId) it.copy(appWidgetId = appWidgetId) else it })
+        },
+    )
 
     /** Fits every item into [grid] (after a grid size change), moving what no longer fits. */
     fun reflow(layout: LauncherLayout, grid: GridConfig): LauncherLayout {

@@ -44,6 +44,13 @@ data class LockNotification(
     fun withoutContent(): LockNotification = copy(title = "", text = "İçerik gizli", redacted = true)
 }
 
+/** The notifications of one app, newest first. */
+@Immutable
+data class NotificationGroup(val packageName: String, val items: List<LockNotification>)
+
+/** One group per app, in the order of their newest notification. */
+fun List<LockNotification>.byApp(): List<NotificationGroup> = groupBy { it.packageName }.map { (app, items) -> NotificationGroup(app, items) }
+
 @Immutable
 data class NotificationsState(
     /** True while the user has granted notification access and the listener is bound. */

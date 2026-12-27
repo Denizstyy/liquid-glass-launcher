@@ -847,6 +847,15 @@ fun HomeScreen(
                         providers = state.widgetProviders,
                         onAddBuiltIn = viewModel::addBuiltInWidget,
                         onAddAndroid = viewModel::requestAndroidWidget,
+                        cellsOf = { entry ->
+                            val grid = state.grid
+                            if (entry.cellsX > 0 && entry.cellsY > 0) {
+                                entry.cellsX.coerceAtMost(grid.columns) to entry.cellsY.coerceAtMost(grid.rows)
+                            } else {
+                                val page = dragState.gridRect
+                                widgetHost.spanFor(entry.minWidthPx, entry.minHeightPx, page.width / grid.columns, page.height / grid.rows, grid.columns, grid.rows)
+                            }
+                        },
                         onDismiss = viewModel::dismissOverlay,
                     )
                 }
@@ -1287,7 +1296,7 @@ private fun HomeItemCell(
     ) {
         val bounce = if (state.isJiggleMode || item is HomeItem.AndroidWidget) Modifier else Modifier.pressBounce()
         Box(Modifier.jiggle(state.isJiggleMode, item.id.hashCode()).then(bounce), contentAlignment = Alignment.Center) {
-            ItemVisual(item, state, iconSize, isMergeTarget, badge, showLabel, viewModel::openSearch)
+            ItemVisual(item, state, iconSize, isMergeTarget, badge, showLabel, viewModel::openSearch, viewModel::setUpWidget)
         }
     }
 }
@@ -1309,6 +1318,7 @@ private fun ItemVisual(
     badge: (@Composable () -> Unit)?,
     showLabel: Boolean = state.settings.showLabels,
     onOpenSearch: () -> Unit = {},
+    onSetUpWidget: (HomeItem.AndroidWidget) -> Unit = {},
 ) {
     when (item) {
         is HomeItem.App -> {
@@ -1359,7 +1369,7 @@ private fun ItemVisual(
             if (badge != null) Box(Modifier.align(Alignment.TopStart)) { badge() }
         }
         is HomeItem.AndroidWidget -> Box(Modifier.fillMaxSize().padding(6.dp)) {
-            AndroidWidgetContainer(item = item, interactive = !state.isJiggleMode, modifier = Modifier.fillMaxSize())
+            AndroidWidgetContainer(item = item, interactive = !state.isJiggleMode, onSetUp = onSetUpWidget, modifier = Modifier.fillMaxSize())
             if (badge != null) Box(Modifier.align(Alignment.TopStart)) { badge() }
         }
     }

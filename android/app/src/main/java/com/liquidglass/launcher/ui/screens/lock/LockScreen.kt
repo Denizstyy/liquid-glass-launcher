@@ -81,6 +81,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.liquidglass.launcher.data.notifications.LockNotification
 import com.liquidglass.launcher.data.notifications.MediaState
+import com.liquidglass.launcher.data.notifications.byApp
+import com.liquidglass.launcher.ui.components.GlassPillButton
+import com.liquidglass.launcher.ui.components.glassTapTarget
+import kotlinx.coroutines.delay
 import com.liquidglass.launcher.data.notifications.NotificationsState
 import com.liquidglass.launcher.data.registerSystemReceiver
 import com.liquidglass.launcher.data.unregisterSystemReceiver
@@ -248,6 +252,9 @@ fun LockScreen(
             Spacer(Modifier.height(18.dp))
             val showMedia = model.settings.lockShowMedia && model.media != null
             val showList = model.settings.lockShowNotifications
+            val groups = remember(model.notifications.lockItems) { model.notifications.lockItems.byApp() }
+            // Apps whose pile was spread out; the next time the screen locks they are piles again.
+            var opened by remember { mutableStateOf(emptySet<String>()) }
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
@@ -274,13 +281,27 @@ fun LockScreen(
                         if (count > 0) item(key = "count") { NotificationCount(count) }
                     } else {
                         val hidden = model.settings.lockNotificationPrivacy == LockNotificationPrivacy.HIDDEN
-                        items(model.notifications.lockItems, key = { it.key }) { n ->
-                            NotificationCard(
-                                notification = if (hidden) n.withoutContent() else n,
-                                app = model.appsByPackage[n.packageName],
-                                onOpen = { onOpenNotification(n.key) },
-                                onDismiss = { onDismissNotification(n.key) },
-                            )
+                        groups.forEach { group ->
+                            val open = group.items.size == 1 || group.packageName in opened
+                            items(if (open) group.items else group.items.take(1), key = { it.key }) { n ->
+                                NotificationCard(
+                                    notification = if (hidden) n.withoutContent() else n,
+                                    app = model.appsByPackage[n.packageName],
+                                    more = if (open) 0 else group.items.size - 1,
+                                    onMore = { opened += group.packageName },
+                                    onOpen = { onOpenNotification(n.key) },
+                                    // A pile goes as a whole.
+                                    onDismiss = { (if (open) listOf(n) else group.items).forEach { onDismissNotification(it.key) } },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
+                        }
+                        if (model.notifications.lockItems.size > 1) {
+                            item(key = "clear") {
+                                Box(Modifier.fillMaxWidth().animateItem(), contentAlignment = Alignment.Center) {
+                                    GlassPillButton(onClick = { model.notifications.lockItems.forEach { onDismissNotification(it.key) } }, text = "Tümünü temizle")
+                                }
+                            }
                         }
                     }
                 }
@@ -299,6 +320,9 @@ fun LockScreen(
         }
     }
 }
+
+/** How long a dismissed notification may take to go. */
+private const val STAYS_AFTER_MS = 900L
 
 /** Darkens (and optionally tints) the wallpaper so the text stays legible on any image. */
 @Composable
@@ -454,20 +478,29 @@ private fun NotificationCount(count: Int) {
 }
 
 @Composable
-private fun NotificationCard(notification: LockNotification, app: AppInfo?, onOpen: () -> Unit, onDismiss: () -> Unit) {
+private fun NotificationCard(
+    notification: LockNotification,
+    app: AppInfo?,
+    /** Older ones of the same app that lie under this card. */
+    more: Int,
+    onMore: () -> Unit,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val style = LocalGlassStyle.current
     val scope = rememberCoroutineScope()
     val offsetX = remember { Animatable(0f) }
     val widthHolder = remember { floatArrayOf(1f) }
     val now = rememberWallClock()
     val dragState = rememberDraggableState { delta -> scope.launch { offsetX.snapTo(offsetX.value + delta) } }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
         widthHolder[0] = with(LocalDensity.current) { maxWidth.toPx() }.coerceAtLeast(1f)
         val widthPx = widthHolder[0]
         GlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics { customActions = listOf(CustomAccessibilityAction("Bildirimi sil") { onDismiss(); true }) }
+                .semantics { customActions = listOf(CustomAccessibilityAction(if (more > 0) "Bildirimleri sil" else "Bildirimi sil") { onDismiss(); true }) }
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                 .graphicsLayer { alpha = (1f - abs(offsetX.value) / widthPx).coerceIn(0f, 1f) }
                 .draggable(
@@ -479,6 +512,9 @@ private fun NotificationCard(notification: LockNotification, app: AppInfo?, onOp
                             val target = if (offsetX.value + velocity * 0.05f >= 0f) widthPx else -widthPx
                             offsetX.animateTo(target, tween(160))
                             onDismiss()
+                            // Android keeps some; such a card must not stay away as a gap.
+                            delay(STAYS_AFTER_MS)
+                            offsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
                         } else {
                             offsetX.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium))
                         }
@@ -523,6 +559,14 @@ private fun NotificationCard(notification: LockNotification, app: AppInfo?, onOp
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (more > 0) {
+                        Text(
+                            "$more bildirim daha",
+                            color = style.accent,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.glassTapTarget(onMore).padding(top = 6.dp, bottom = 2.dp, end = 16.dp),
                         )
                     }
                 }
@@ -623,7 +667,8 @@ private fun daysBetween(a: Calendar, b: Calendar): Int {
     fun dayStart(c: Calendar) = (c.clone() as Calendar).apply {
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
-    return ((dayStart(b) - dayStart(a)) / 86_400_000L).toInt()
+    // Rounded: the day the clocks change has 23 or 25 hours.
+    return ((dayStart(b) - dayStart(a)) / 86_400_000.0).roundToInt()
 }
 
 /** "şimdi", "5 dk", "2 sa", otherwise the date. */

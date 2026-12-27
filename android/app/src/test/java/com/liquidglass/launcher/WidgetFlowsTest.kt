@@ -1,7 +1,12 @@
 package com.liquidglass.launcher
 
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
@@ -9,7 +14,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import com.liquidglass.launcher.data.backup.PhoneBackup
 import com.liquidglass.launcher.model.BuiltInWidgetType
 import com.liquidglass.launcher.model.GridConfig
 import com.liquidglass.launcher.model.HomeItem
@@ -28,6 +35,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowAppWidgetHost
+import org.robolectric.util.ReflectionHelpers
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -114,6 +124,85 @@ class WidgetFlowsTest : LauncherFlows() {
         vm.resizeWidget(widget(BuiltInWidgetType.WORLD_CLOCK).id, 2, 2)
         settle()
         picture("widgets-small")
+    }
+
+    private fun provider(name: String, label: String, pkg: String = "com.example.notes", change: AppWidgetProviderInfo.() -> Unit = {}): ComponentName {
+        val component = ComponentName(pkg, "$pkg.$name")
+        shadowOf(AppWidgetManager.getInstance(app)).addInstalledProvider(
+            AppWidgetProviderInfo().apply {
+                provider = component
+                minWidth = 300
+                minHeight = 200
+                // Where loadLabel looks.
+val activity = ActivityInfo().apply {
+                    packageName = component.packageName
+                    this.name = component.className
+                    nonLocalizedLabel = label
+                    applicationInfo = ApplicationInfo().apply { packageName = component.packageName }
+                }
+                ReflectionHelpers.setField(this, "providerInfo", activity)
+                change()
+            },
+        )
+        return component
+    }
+
+    private val appWidgets get() = state.layout.pages.flatMap { it.items }.filterIsInstance<HomeItem.AndroidWidget>()
+
+    @Test fun aRestoredWidgetWaitsInItsPlaceForATap() = launcher {
+        val notes = provider("Notes", "Son notlar")
+        val manager = shadowOf(AppWidgetManager.getInstance(app))
+        manager.setAllowedToBindAppWidgets(false)
+        val waiting = HomeItem.AndroidWidget("w", 77, notes.flattenToString(), 0, 3, 4, 2)
+        val gone = HomeItem.AndroidWidget("g", 78, "com.gone/com.gone.W", 0, 5, 2, 1)
+        val home = LauncherLayout(pages = listOf(HomePage("p", listOf(waiting, gone, HomeItem.App("a", appOf("Notlar").key, 0, 0)))))
+        app.container.localBackups.save(PhoneBackup.create(state.settings, home, state.apps, "1"), always = true)
+        vm.openLocalBackups()
+        waitFor("list") { state.overlay is Overlay.LocalBackups }
+        vm.pickLocalBackup((state.overlay as Overlay.LocalBackups).list.first())
+        waitFor("question") { state.overlay is Overlay.RestoreConfirm }
+        vm.restoreBackup()
+        waitFor("the restored home screen") { appWidgets.isNotEmpty() }
+        settle()
+        appWidgets.single().let {
+            assertEquals("nothing is bound yet", LayoutEngine.NO_WIDGET, it.appWidgetId)
+            assertEquals(listOf(0, 3, 4, 2), listOf(it.x, it.y, it.spanX, it.spanY))
+        }
+        picture("widget-waiting")
+
+        manager.setAllowedToBindAppWidgets(true)
+        val host = ReflectionHelpers.getField<AppWidgetHost>(app.container.widgetHostManager, "host")
+        Shadow.extract<ShadowAppWidgetHost>(host).setAppWidgetIdToAllocate(5)
+        rule.onNode(hasText("Kurmak için dokun")).performTouchInput { down(center); up() }
+        waitFor("set up") { appWidgets.single().appWidgetId != LayoutEngine.NO_WIDGET }
+        settle()
+        appWidgets.single().let { assertEquals(listOf(0, 3, 4, 2), listOf(it.x, it.y, it.spanX, it.spanY)) }
+        assertEquals(notes, app.container.widgetHostManager.providerInfo(appWidgets.single().appWidgetId)?.provider)
+        rule.onNode(hasText("Kurmak için dokun")).assertDoesNotExist()
+    }
+
+    @Test fun widgetsAreFoundByNameAndShownAsTheyLook() = launcher {
+        // Of this app, whose resources the test can read.
+        provider("Notes", "Son notlar", app.packageName) {
+            targetCellWidth = 4
+            targetCellHeight = 1
+            previewLayout = android.R.layout.simple_list_item_1
+        }
+        provider("Lists", "Listeler") { previewLayout = 0x7f7f0001 } // not there
+        vm.openWidgetPicker()
+        waitFor("widgets") { state.widgetProviders.size == 2 }
+        settle()
+        picture("widget-picker")
+        rule.onNode(hasContentDescription("Widget ara")).performTextInput("not")
+        settle()
+        settle()
+        picture("widget-picker-search")
+        rule.onNodeWithText("Son notlar", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("4×1", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("Dünya saati", useUnmergedTree = true, ignoreCase = true).assertDoesNotExist()
+        rule.onNode(hasContentDescription("Widget ara")).performTextInput("zzz")
+        settle()
+        rule.onNodeWithText("Eşleşen widget yok").assertIsDisplayed()
     }
 
     @Test fun monthsStartOnMonday() {
