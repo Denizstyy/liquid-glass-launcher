@@ -45,9 +45,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -71,11 +73,6 @@ import com.liquidglass.desktop.state.ShellUiState
 import com.liquidglass.desktop.system.NetworkStatus
 import com.liquidglass.desktop.tray.TrayItem
 import com.liquidglass.desktop.tray.TrayPicture
-import com.liquidglass.desktop.ui.LocalIconResolver
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.graphics.ImageBitmap
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.liquidglass.desktop.ui.GlassSurface
 import com.liquidglass.desktop.ui.Glyph
 import com.liquidglass.desktop.ui.GlyphIcon
@@ -86,6 +83,7 @@ import com.liquidglass.desktop.ui.LocalWindowOrigin
 import com.liquidglass.desktop.ui.MonogramIcon
 import com.liquidglass.desktop.ui.drawCover
 import com.liquidglass.desktop.ui.fallbackGradient
+import com.liquidglass.desktop.ui.rememberIcon
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -315,13 +313,8 @@ private fun TaskButton(entry: PanelEntry, actions: PanelActions, modifier: Modif
 
 @Composable
 fun EntryIcon(entry: PanelEntry, sizeDp: Int) {
-    val resolver = LocalIconResolver.current
-    val appIcon = entry.app?.icon
     // Theme icon of the matched app first, then the window's own icon, then a monogram.
-    val themed by produceState<ImageBitmap?>(null, appIcon, resolver) {
-        value = if (resolver == null || appIcon == null) null else withContext(Dispatchers.IO) { resolver.load(appIcon) }
-    }
-    val image = themed ?: entry.windowIcon
+    val image = rememberIcon(entry.app?.icon) ?: entry.windowIcon
     if (image != null) {
         Image(image, entry.title, Modifier.size(sizeDp.dp), filterQuality = FilterQuality.High)
     } else {
@@ -508,32 +501,38 @@ fun Modifier.mouseClicks(
     onPrimary: () -> Unit,
     onSecondary: (() -> Unit)? = null,
     onTertiary: (() -> Unit)? = null,
-): Modifier = pointerInput(onPrimary, onSecondary, onTertiary) {
-    awaitPointerEventScope {
-        var pressed: PointerButton? = null
-        while (true) {
-            val event = awaitPointerEvent()
-            when (event.type) {
-                PointerEventType.Press -> pressed = event.button
-                PointerEventType.Release -> {
-                    val button = event.button
-                    val inside = event.changes.firstOrNull()?.position?.let { p ->
-                        p.x >= 0 && p.y >= 0 && p.x <= size.width && p.y <= size.height
-                    } ?: false
-                    if (inside && button == pressed) {
-                        when (button) {
-                            PointerButton.Primary -> onPrimary()
-                            PointerButton.Secondary -> onSecondary?.invoke()
-                            PointerButton.Tertiary -> onTertiary?.invoke()
-                            else -> Unit
+): Modifier = composed {
+    // Not keys of pointerInput: a window that changes its title between press and release would
+    // start it again and the click would be lost.
+    val primary by rememberUpdatedState(onPrimary)
+    val secondary by rememberUpdatedState(onSecondary)
+    val tertiary by rememberUpdatedState(onTertiary)
+    pointerInput(Unit) {
+        awaitPointerEventScope {
+            var pressed: PointerButton? = null
+            while (true) {
+                val event = awaitPointerEvent()
+                when (event.type) {
+                    PointerEventType.Press -> pressed = event.button
+                    PointerEventType.Release -> {
+                        val button = event.button
+                        val inside = event.changes.firstOrNull()?.position?.let { p ->
+                            p.x >= 0 && p.y >= 0 && p.x <= size.width && p.y <= size.height
+                        } ?: false
+                        if (inside && button == pressed) {
+                            when (button) {
+                                PointerButton.Primary -> primary()
+                                PointerButton.Secondary -> secondary?.invoke()
+                                PointerButton.Tertiary -> tertiary?.invoke()
+                                else -> Unit
+                            }
+                            event.changes.forEach { it.consume() }
                         }
-                        event.changes.forEach { it.consume() }
+                        pressed = null
                     }
-                    pressed = null
+                    else -> Unit
                 }
-                else -> Unit
             }
         }
     }
 }
-

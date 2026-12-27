@@ -11,9 +11,11 @@ import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.scale
 import com.liquidglass.launcher.LauncherApplication
@@ -31,25 +33,39 @@ class LauncherNotificationListener : NotificationListenerService() {
     private val hub: NotificationHub?
         get() = (application as? LauncherApplication)?.takeIf { it.isContainerReady }?.container?.notificationHub
 
-    private val refreshRunnable = Runnable { refreshNotifications() }
+    private val refreshRunnable = Runnable {
+        refreshDueAt = 0L
+        refreshNotifications()
+    }
+
+    /** The latest the waiting refresh may run (uptime); 0 while none waits. */
+    private var refreshDueAt = 0L
 
     private var sessionManager: MediaSessionManager? = null
     private var activeController: MediaController? = null
+
+    /** What [activeController] plays; null until read. Reading it copies and shrinks the album art. */
+    private var song: Song? = null
+
+    private class Song(val title: String, val artist: String, val art: ImageBitmap?)
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
         selectController(controllers.orEmpty())
     }
 
     private val controllerCallback = object : MediaController.Callback() {
-        override fun onMetadataChanged(metadata: MediaMetadata?) = publishMedia()
+        override fun onMetadataChanged(metadata: MediaMetadata?) {
+            song = null
+            publishMedia()
+        }
         override fun onPlaybackStateChanged(state: PlaybackState?) {
             // A paused session may lose priority to one that just started playing.
             reselectIfNeeded()
-            publishMedia()
         }
         override fun onSessionDestroyed() {
             activeController?.unregisterCallback(this)
             activeController = null
+            song = null
             reselectIfNeeded()
         }
     }
@@ -65,6 +81,7 @@ class LauncherNotificationListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         connected = false
         handler.removeCallbacks(refreshRunnable)
+        refreshDueAt = 0L
         stopMedia()
         hub?.detach(this)
         super.onListenerDisconnected()
@@ -89,11 +106,16 @@ class LauncherNotificationListener : NotificationListenerService() {
         super.onDestroy()
     }
 
-    /** Bursts (a chat app posting ten messages) collapse into one rebuild. */
+    /**
+     * Bursts (a chat app posting ten messages) collapse into one rebuild. A burst that does not end
+     * (downloads reporting their progress) still gets one every [MAX_WAIT_MS].
+     */
     private fun scheduleRefresh() {
         if (!connected) return
+        val now = SystemClock.uptimeMillis()
+        if (refreshDueAt == 0L) refreshDueAt = now + MAX_WAIT_MS
         handler.removeCallbacks(refreshRunnable)
-        handler.postDelayed(refreshRunnable, 120L)
+        handler.postAtTime(refreshRunnable, minOf(now + QUIET_MS, refreshDueAt))
     }
 
     private fun refreshNotifications() {
@@ -203,6 +225,7 @@ class LauncherNotificationListener : NotificationListenerService() {
         sessionManager = null
         activeController?.unregisterCallback(controllerCallback)
         activeController = null
+        song = null
         hub?.publishMedia(null, null)
     }
 
@@ -221,6 +244,7 @@ class LauncherNotificationListener : NotificationListenerService() {
         if (best?.sessionToken != activeController?.sessionToken) {
             activeController?.unregisterCallback(controllerCallback)
             activeController = best
+            song = null
             best?.registerCallback(controllerCallback, handler)
         }
         publishMedia()
@@ -229,13 +253,30 @@ class LauncherNotificationListener : NotificationListenerService() {
     private fun publishMedia() {
         val target = hub ?: return
         val controller = activeController
-        val metadata = controller?.metadata
-        if (controller == null || metadata == null) {
+        val playing = song ?: controller?.metadata?.let(::readSong)
+        song = playing
+        if (controller == null || playing == null) {
             target.publishMedia(controller, null)
             return
         }
         val state = controller.playbackState
         val actions = state?.actions ?: 0L
+        target.publishMedia(
+            controller,
+            MediaState(
+                packageName = controller.packageName,
+                appLabel = labelFor(controller.packageName),
+                title = playing.title,
+                artist = playing.artist,
+                art = playing.art,
+                isPlaying = state?.state == PlaybackState.STATE_PLAYING || state?.state == PlaybackState.STATE_BUFFERING,
+                canSkipPrevious = actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L,
+                canSkipNext = actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L,
+            ),
+        )
+    }
+
+    private fun readSong(metadata: MediaMetadata): Song {
         val title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE).orEmpty()
         val artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)
@@ -245,19 +286,7 @@ class LauncherNotificationListener : NotificationListenerService() {
             ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON))
             ?.let(::downscale)
-        target.publishMedia(
-            controller,
-            MediaState(
-                packageName = controller.packageName,
-                appLabel = labelFor(controller.packageName),
-                title = title,
-                artist = artist,
-                art = art?.asImageBitmap(),
-                isPlaying = state?.state == PlaybackState.STATE_PLAYING || state?.state == PlaybackState.STATE_BUFFERING,
-                canSkipPrevious = actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L,
-                canSkipNext = actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L,
-            ),
-        )
+        return Song(title, artist, art?.asImageBitmap())
     }
 
     /** Album art can be several megapixels; the UI never needs more than ~512px. */
@@ -278,6 +307,8 @@ class LauncherNotificationListener : NotificationListenerService() {
 
     private companion object {
         const val TAG = "NotifListener"
+        const val QUIET_MS = 120L
+        const val MAX_WAIT_MS = 500L
         /** Value of Ranking.VISIBILITY_NO_OVERRIDE (NotificationManager.VISIBILITY_NO_OVERRIDE). */
         const val NO_VISIBILITY_OVERRIDE = -1000
     }

@@ -28,7 +28,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,7 +37,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -55,16 +53,14 @@ import androidx.compose.ui.unit.sp
 import com.liquidglass.desktop.state.DesktopItem
 import com.liquidglass.desktop.ui.AppIcon
 import com.liquidglass.desktop.ui.GlassSurface
-import com.liquidglass.desktop.ui.LocalIconResolver
 import com.liquidglass.desktop.ui.LocalPalette
 import com.liquidglass.desktop.ui.LocalRootSize
 import com.liquidglass.desktop.ui.LocalWallpaper
 import com.liquidglass.desktop.ui.MonogramIcon
 import com.liquidglass.desktop.ui.drawCover
 import com.liquidglass.desktop.ui.fallbackGradient
-import kotlinx.coroutines.Dispatchers
+import com.liquidglass.desktop.ui.rememberIcon
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import androidx.compose.foundation.Image
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -225,11 +221,7 @@ private fun DesktopIcon(item: DesktopItem, selected: Boolean, modifier: Modifier
 
 @Composable
 private fun NamedIcon(iconName: String, label: String, sizeDp: Int) {
-    val resolver = LocalIconResolver.current
-    val image by produceState<ImageBitmap?>(null, iconName, resolver) {
-        value = if (resolver == null) null else withContext(Dispatchers.IO) { resolver.load(iconName) }
-    }
-    val current = image
+    val current = rememberIcon(iconName)
     if (current != null) Image(current, label, Modifier.size(sizeDp.dp), filterQuality = FilterQuality.High) else MonogramIcon(label, sizeDp.dp)
 }
 
