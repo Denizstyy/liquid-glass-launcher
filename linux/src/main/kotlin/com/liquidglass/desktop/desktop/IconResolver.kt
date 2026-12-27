@@ -54,15 +54,23 @@ class IconResolver(
     fun load(icon: String?): ImageBitmap? {
         if (icon.isNullOrBlank()) return null
         cache[icon]?.let { return it.image }
-        val image = try {
-            findFile(icon)?.let(::decode)
-        } catch (e: Exception) {
-            null
-        } catch (e: OutOfMemoryError) {
-            null
-        }
+        val image = attempt { findFile(icon)?.let(::decode) }
         cache[icon] = Result(image)
         return image
+    }
+
+    /** Decodes [file] every time, for pictures an application may rewrite. */
+    fun loadFile(file: File): ImageBitmap? = attempt { if (file.isFile && file.canRead()) decode(file) else null }
+
+    /** A PNG or similar held in memory. */
+    fun loadEncoded(bytes: ByteArray): ImageBitmap? = attempt { scaled(Image.makeFromEncoded(bytes)) }
+
+    private fun attempt(decode: () -> ImageBitmap?): ImageBitmap? = try {
+        decode()
+    } catch (e: Exception) {
+        null
+    } catch (e: OutOfMemoryError) {
+        null
     }
 
     fun findFile(icon: String): File? {

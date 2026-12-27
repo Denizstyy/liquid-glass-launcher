@@ -16,7 +16,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,6 +53,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -65,6 +69,8 @@ import com.liquidglass.desktop.state.PanelEntry
 import com.liquidglass.desktop.state.ShellPopup
 import com.liquidglass.desktop.state.ShellUiState
 import com.liquidglass.desktop.system.NetworkStatus
+import com.liquidglass.desktop.tray.TrayItem
+import com.liquidglass.desktop.tray.TrayPicture
 import com.liquidglass.desktop.ui.LocalIconResolver
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
@@ -95,12 +101,17 @@ interface PanelActions {
     fun openPopup(popup: ShellPopup, anchorRightX: Float)
     fun switchDesktop(index: Int)
     fun toggleShowDesktop()
+
+    /** Clicks on a tray icon; the position is the icon's centre in window pixels. */
+    fun onTrayClick(key: String, x: Float, y: Float)
+    fun onTrayMiddleClick(key: String, x: Float, y: Float)
+    fun onTrayMenu(key: String, x: Float, y: Float)
 }
 
 val TR: Locale = Locale.forLanguageTag("tr")
 
 /**
- * Plasma-style bottom panel: launcher button, task manager, pager, system tray, clock and the
+ * Plasma-style bottom panel: launcher button, task manager, pager, tray icons, status, clock and the
  * "show desktop" corner. The window is opaque; it paints the wallpaper strip behind itself and
  * a floating glass bar over it, so it looks translucent without a compositor.
  */
@@ -157,6 +168,7 @@ fun ShellPanel(
                     Pager(state.currentDesktop, state.desktopCount, actions::switchDesktop)
                     Separator()
                 }
+                if (state.trayItems.isNotEmpty()) TrayIconRow(state, actions)
                 Tray(state, battery, actions)
                 Clock(actions)
                 ShowDesktopButton(state.showingDesktop, actions::toggleShowDesktop)
@@ -334,6 +346,59 @@ private fun Pager(current: Int, count: Int, onSelect: (Int) -> Unit) {
             }
         }
     }
+}
+
+/** Icons of running applications; many of them scroll instead of pushing the task bar away. */
+@Composable
+private fun TrayIconRow(state: ShellUiState, actions: PanelActions) {
+    Row(
+        Modifier.widthIn(max = 304.dp).horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        for (item in state.trayItems) key(item.key) {
+            TrayButton(item, open = (state.popup as? ShellPopup.TrayMenu)?.key == item.key, actions)
+        }
+    }
+}
+
+@Composable
+private fun TrayButton(item: TrayItem, open: Boolean, actions: PanelActions) {
+    val palette = LocalPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    var center by remember { mutableStateOf(Offset.Zero) }
+    Box(
+        Modifier
+            .size(width = 32.dp, height = 36.dp)
+            .onGloballyPositioned { center = it.boundsInWindow().center }
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (open || hovered) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+            .hoverable(interaction)
+            .mouseClicks(
+                onPrimary = { actions.onTrayClick(item.key, center.x, center.y) },
+                onSecondary = { actions.onTrayMenu(item.key, center.x, center.y) },
+                onTertiary = { actions.onTrayMiddleClick(item.key, center.x, center.y) },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        TrayIcon(item, 20)
+        if (item.attention) {
+            Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(7.dp).clip(CircleShape).background(palette.accent))
+        }
+    }
+}
+
+@Composable
+fun TrayIcon(item: TrayItem, sizeDp: Int) {
+    val icon = item.icon
+    if (icon != null) PictureIcon(icon, item.title, sizeDp) else MonogramIcon(item.title, sizeDp.dp)
+}
+
+@Composable
+fun PictureIcon(picture: TrayPicture, description: String?, sizeDp: Int) {
+    val tint = if (picture.symbolic) ColorFilter.tint(LocalPalette.current.content) else null
+    Image(picture.image, description, Modifier.size(sizeDp.dp), colorFilter = tint, filterQuality = FilterQuality.High)
 }
 
 @Composable

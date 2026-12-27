@@ -17,6 +17,9 @@ import com.liquidglass.desktop.system.PowerActions
 import com.liquidglass.desktop.system.VolumeControl
 import com.liquidglass.desktop.system.VolumeStatus
 import com.liquidglass.desktop.system.desktopDirectory
+import com.liquidglass.desktop.tray.TrayItem
+import com.liquidglass.desktop.tray.TrayMenuEntry
+import com.liquidglass.desktop.tray.TrayService
 import com.liquidglass.desktop.x11.ClientWindow
 import com.liquidglass.desktop.wm.WindowSource
 import kotlinx.coroutines.CoroutineDispatcher
@@ -64,6 +67,9 @@ sealed interface ShellPopup {
     data class Power(val confirm: PowerAction? = null) : ShellPopup
     data class TaskMenu(val key: String) : ShellPopup
     data object DesktopMenu : ShellPopup
+
+    /** The menu of a tray icon; [path] holds the ids of the submenus opened so far. */
+    data class TrayMenu(val key: String, val path: List<Int> = emptyList()) : ShellPopup
 }
 
 enum class PowerAction(val title: String, val question: String) {
@@ -87,6 +93,9 @@ data class ShellUiState(
     val wifiToggle: Boolean = false,
     val desktopItems: List<DesktopItem> = emptyList(),
     val popup: ShellPopup? = null,
+    val trayItems: List<TrayItem> = emptyList(),
+    /** The whole menu behind [ShellPopup.TrayMenu]. */
+    val trayMenu: TrayMenuEntry? = null,
     val windowManager: String? = null,
 )
 
@@ -110,6 +119,7 @@ class ShellViewModel(
     private val power: PowerActions = PowerActions(),
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val desktopDir: File = desktopDirectory(),
+    private val tray: TrayService? = null,
 ) {
     private val _state = MutableStateFlow(ShellUiState())
     val state: StateFlow<ShellUiState> = _state.asStateFlow()
@@ -127,6 +137,7 @@ class ShellViewModel(
     private var lastFocusOrder = ArrayList<Long>()
 
     fun start() {
+        startTray()
         scope.launch {
             val wm = withContext(io) { windowSource.managerName() }
             _state.update { it.copy(windowManager = wm, brightnessSettable = brightnessControl.canSet(), wifiToggle = networkMonitor.canToggleWifi()) }
@@ -338,6 +349,118 @@ class ShellViewModel(
         val show = !_state.value.showingDesktop
         io { windowSource.setShowingDesktop(show) }
         _state.update { it.copy(showingDesktop = show) }
+    }
+
+    // ------------------------------------------------------------ system tray
+
+    /** Follows the tray icons; part of [start]. */
+    internal fun startTray() {
+        val tray = tray ?: return
+        scope.launch {
+            tray.items.collect { items ->
+                _state.update { it.copy(trayItems = items) }
+                val open = _state.value.popup as? ShellPopup.TrayMenu
+                if (open != null && items.none { it.key == open.key }) closePopup()
+            }
+        }
+        scope.launch {
+            tray.menuChanges.collect { key ->
+                if ((_state.value.popup as? ShellPopup.TrayMenu)?.key == key) tray.menu(key, opening = null)?.let { showTrayMenu(key, it) }
+            }
+        }
+        tray.start(scope)
+    }
+
+    private var trayJob: Job? = null
+
+    /** The last click counts: an application slow to answer must not open its menu later. */
+    private fun withTray(block: suspend (TrayService) -> Unit) {
+        val tray = tray ?: return
+        trayJob?.cancel()
+        trayJob = scope.launch { block(tray) }
+    }
+
+    /** Left click at a screen position in device pixels. */
+    fun onTrayClick(key: String, x: Int, y: Int) {
+        val item = _state.value.trayItems.firstOrNull { it.key == key } ?: return
+        if (closedTrayMenu(key)) return
+        closePopup()
+        withTray { tray ->
+            // Items made with libappindicator only have a menu and refuse the click.
+            val taken = !(item.menuOnly && item.hasMenu) && tray.activate(key, x, y)
+            if (!taken && item.hasMenu) openTrayMenu(tray, key, x, y)
+        }
+    }
+
+    fun onTrayMiddleClick(key: String, x: Int, y: Int) {
+        closePopup()
+        withTray { it.secondaryActivate(key, x, y) }
+    }
+
+    /** Right click: the application's menu, drawn here or, without dbusmenu, by itself. */
+    fun onTrayMenu(key: String, x: Int, y: Int) {
+        if (closedTrayMenu(key)) return
+        closePopup()
+        withTray { openTrayMenu(it, key, x, y) }
+    }
+
+    private suspend fun openTrayMenu(tray: TrayService, key: String, x: Int, y: Int) {
+        val hasMenu = _state.value.trayItems.any { it.key == key && it.hasMenu }
+        val menu = if (hasMenu) tray.menu(key) else null
+        if (menu == null || menu.children.isEmpty()) {
+            tray.contextMenu(key, x, y)
+        } else {
+            _state.update { it.copy(trayMenu = menu, popup = ShellPopup.TrayMenu(key)) }
+        }
+    }
+
+    /** True when this click only closed the icon's open menu, directly or by taking its focus. */
+    private fun closedTrayMenu(key: String): Boolean {
+        val dismissed = lastDismissed
+        val open = _state.value.popup
+        return when {
+            open is ShellPopup.TrayMenu && open.key == key -> {
+                closePopup()
+                true
+            }
+            dismissed is ShellPopup.TrayMenu && dismissed.key == key && System.currentTimeMillis() - lastDismissedAt < 350 -> {
+                lastDismissed = null
+                true
+            }
+            else -> false
+        }
+    }
+
+    /** A line of the open tray menu was chosen. */
+    fun onTrayMenuEntry(id: Int) {
+        val open = _state.value.popup as? ShellPopup.TrayMenu ?: return
+        val entry = _state.value.trayMenu?.at(open.path)?.children?.firstOrNull { it.id == id } ?: return
+        if (!entry.enabled || entry.separator) return
+        if (entry.submenu) {
+            withTray { tray ->
+                val menu = tray.menu(open.key, opening = id)
+                if (menu != null && _state.value.popup == open) {
+                    _state.update { it.copy(popup = open.copy(path = open.path + id)) }
+                    showTrayMenu(open.key, menu)
+                }
+            }
+        } else {
+            closePopup()
+            withTray { it.menuClicked(open.key, id) }
+        }
+    }
+
+    fun trayMenuBack() {
+        _state.update { s -> (s.popup as? ShellPopup.TrayMenu)?.let { s.copy(popup = it.copy(path = it.path.dropLast(1))) } ?: s }
+    }
+
+    /** Puts [menu] into the open popup, leaving submenus it no longer has. */
+    private fun showTrayMenu(key: String, menu: TrayMenuEntry) = _state.update { s ->
+        val open = s.popup as? ShellPopup.TrayMenu
+        if (open?.key != key) return@update s
+        var path = open.path
+        while (menu.at(path) == null) path = path.dropLast(1)
+        s.copy(trayMenu = menu, popup = open.copy(path = path))
     }
 
     // ----------------------------------------------------------------- popups

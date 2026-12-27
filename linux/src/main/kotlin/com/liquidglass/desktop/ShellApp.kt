@@ -51,7 +51,9 @@ import com.liquidglass.desktop.ui.shell.ShellPanel
 import com.liquidglass.desktop.ui.shell.TaskMenuActions
 import com.liquidglass.desktop.ui.shell.TaskMenuContent
 import com.liquidglass.desktop.ui.shell.ToastContent
+import com.liquidglass.desktop.ui.shell.TrayMenuContent
 import com.liquidglass.desktop.ui.shell.taskMenuHeight
+import com.liquidglass.desktop.ui.shell.trayMenuHeight
 import com.liquidglass.desktop.wayland.WaylandConnection
 import com.liquidglass.desktop.x11.X11Bridge
 import com.sun.jna.Native
@@ -225,6 +227,16 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
                 shellVm.switchDesktop(index)
             }
             override fun toggleShowDesktop() = shellVm.toggleShowDesktop()
+            override fun onTrayClick(key: String, x: Float, y: Float) = tray(x, y) { sx, sy -> shellVm.onTrayClick(key, sx, sy) }
+            override fun onTrayMiddleClick(key: String, x: Float, y: Float) = tray(x, y) { sx, sy -> shellVm.onTrayMiddleClick(key, sx, sy) }
+            override fun onTrayMenu(key: String, x: Float, y: Float) = tray(x, y) { sx, sy -> shellVm.onTrayMenu(key, sx, sy) }
+
+            /** Applications expect screen pixels; the panel knows its own. */
+            private fun tray(x: Float, y: Float, action: (Int, Int) -> Unit) {
+                popupAnchorRight = x / screen.scale.toFloat()
+                val top = (screen.bounds.y + screen.bounds.height - PANEL_HEIGHT) * screen.scale
+                action((screen.bounds.x * screen.scale + x).toInt(), (top + y).toInt())
+            }
         }
     }
     Window(
@@ -273,6 +285,8 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
             is ShellPopup.Power -> 300 to (if (popup.confirm != null) 170 else 272)
             is ShellPopup.TaskMenu -> 300 to (shell.entries.firstOrNull { it.key == popup.key }?.let(::taskMenuHeight) ?: 120)
             ShellPopup.DesktopMenu -> 250 to 186
+            is ShellPopup.TrayMenu -> 300 to trayMenuHeight(shell.trayMenu?.at(popup.path)?.children.orEmpty())
+                .coerceAtMost(screen.bounds.height - PANEL_HEIGHT - 16)
         }
         val margin = 8
         val bottom = screen.bounds.y + screen.bounds.height - PANEL_HEIGHT - margin
@@ -282,7 +296,7 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
                 (screen.bounds.y + desktopMenuAt.y.toInt()).coerceAtMost(bottom - h),
                 w, h,
             )
-            is ShellPopup.TaskMenu -> Rectangle(
+            is ShellPopup.TaskMenu, is ShellPopup.TrayMenu -> Rectangle(
                 (popupAnchorRight.toInt() - w / 2).coerceIn(screen.bounds.x + margin, screen.bounds.x + screen.bounds.width - w - margin),
                 bottom - h, w, h,
             )
@@ -334,6 +348,13 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
                                         override fun closeAll(key: String) = shellVm.closeAllWindows(key)
                                     },
                                 )
+                            }
+                        }
+                        is ShellPopup.TrayMenu -> {
+                            val item = shell.trayItems.firstOrNull { it.key == popup.key }
+                            val menu = shell.trayMenu?.at(popup.path)
+                            if (item != null && menu != null) {
+                                TrayMenuContent(item, menu, submenu = popup.path.isNotEmpty(), onEntry = shellVm::onTrayMenuEntry, onBack = shellVm::trayMenuBack)
                             }
                         }
                         ShellPopup.DesktopMenu -> DesktopMenuContent(
@@ -396,6 +417,10 @@ private fun PopupWindow(
         },
         dispose = ComposeWindow::dispose,
     ) {
+        // An open tray menu can grow or shrink.
+        LaunchedEffect(bounds) {
+            if (window.bounds != bounds) window.bounds = bounds
+        }
         LaunchedEffect(Unit) {
             if (focusable) {
                 window.toFront()
