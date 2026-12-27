@@ -1,6 +1,17 @@
 package com.liquidglass.desktop.ui.shell
 
+import com.liquidglass.code.CodeSuggestion
+import com.liquidglass.desktop.model.DesktopApp
+import com.liquidglass.desktop.state.LauncherUiState
+import com.liquidglass.desktop.ui.CodeModeLayers
+import com.liquidglass.desktop.ui.CodeToolsView
+import com.liquidglass.desktop.ui.GlassPalette
+import com.liquidglass.desktop.ui.LaunchTile
+import com.liquidglass.desktop.ui.Look
+import com.liquidglass.desktop.ui.codePage
 import com.liquidglass.desktop.ui.staggeredEntrance
+import androidx.compose.foundation.ContextMenuItem
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,20 +72,64 @@ import java.time.format.DateTimeFormatter
 private const val CELL_W = 104
 private const val CELL_H = 100
 
-/**
- * The desktop layer under every window: wallpaper, a glass clock and the files of the XDG
- * desktop folder. Double click opens; right click on empty space opens the desktop menu at
- * [onContextMenu]'s pointer position (window pixels).
- */
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+/** What the desktop can ask for. */
+interface DesktopActions {
+    fun open(item: DesktopItem)
+    fun launch(app: DesktopApp)
+    /** Right click on empty space, in window pixels. */
+    fun openMenu(at: Offset)
+    fun onBackgroundClick()
+    fun enterCodeMode()
+    fun exitCodeMode()
+    fun openSuggestion(tool: CodeSuggestion)
+}
+
+/** The desktop layer under every window: the user's own, or code mode's tools over it. */
 @Composable
-fun DesktopView(
-    items: List<DesktopItem>,
-    showClock: Boolean,
-    onOpen: (DesktopItem) -> Unit,
-    onContextMenu: (Offset) -> Unit,
-    onBackgroundClick: () -> Unit,
-) {
+fun ShellDesktop(launcher: LauncherUiState, items: List<DesktopItem>, actions: DesktopActions) {
+    val settings = launcher.settings
+    CodeModeLayers(
+        on = settings.codeMode,
+        canHold = { !launcher.loading },
+        onEnter = actions::enterCodeMode,
+        onExit = actions::exitCodeMode,
+        home = {
+            Look(GlassPalette.of(settings.theme), launcher.wallpaper) { DesktopView(items, settings.showWidgets, actions) }
+        },
+        code = { exit ->
+            Look(GlassPalette.CODE, launcher.codeWallpaper) {
+                Box(Modifier.fillMaxSize().codePage().desktopClicks(actions::openMenu, actions::onBackgroundClick), contentAlignment = Alignment.TopCenter) {
+                    CodeToolsView(
+                        tools = launcher.codeTools,
+                        loading = launcher.loading,
+                        iconSize = settings.iconSize.dp,
+                        onExit = exit,
+                        onSuggestion = actions::openSuggestion,
+                        modifier = Modifier.padding(top = 44.dp, bottom = 12.dp),
+                    ) { app ->
+                        LaunchTile(app, settings.iconSize.dp, onLaunch = { actions.launch(app) }) { listOf(ContextMenuItem("Aç") { actions.launch(app) }) }
+                    }
+                }
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+private fun Modifier.desktopClicks(onMenu: (Offset) -> Unit, onClick: () -> Unit): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val e = awaitPointerEvent()
+            if (e.type == PointerEventType.Press && e.changes.none { it.isConsumed }) {
+                if (e.button == PointerButton.Secondary) onMenu(e.changes.first().position) else onClick()
+            }
+        }
+    }
+}
+
+/** Wallpaper, a glass clock and the files of the XDG desktop folder. Double click opens. */
+@Composable
+private fun DesktopView(items: List<DesktopItem>, showClock: Boolean, actions: DesktopActions) {
     val palette = LocalPalette.current
     val wallpaper = LocalWallpaper.current
     val root = LocalRootSize.current
@@ -88,21 +143,16 @@ fun DesktopView(
             .drawBehind {
                 if (wallpaper != null && root.width > 0) drawCover(wallpaper.sharp, root, Offset.Zero) else drawRect(fallbackGradient(palette.dark))
             }
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val e = awaitPointerEvent()
-                        if (e.type == PointerEventType.Press && e.changes.none { it.isConsumed }) {
-                            selected = null
-                            if (e.button == PointerButton.Secondary) {
-                                onContextMenu(e.changes.first().position)
-                            } else {
-                                onBackgroundClick()
-                            }
-                        }
-                    }
-                }
-            },
+            .desktopClicks(
+                onMenu = {
+                    selected = null
+                    actions.openMenu(it)
+                },
+                onClick = {
+                    selected = null
+                    actions.onBackgroundClick()
+                },
+            ),
     ) {
         if (showClock) DesktopClock(Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 40.dp))
         val rows = with(density) { ((size.height.toDp().value - 70) / CELL_H).toInt().coerceAtLeast(1) }
@@ -115,7 +165,7 @@ fun DesktopView(
                 modifier = Modifier.offset(x = (16 + col * CELL_W).dp, y = (16 + row * CELL_H).dp)
                     .staggeredEntrance(index, key = item.file.path, stepMs = 50),
                 onSelect = { selected = item.file.path },
-                onOpen = { onOpen(item) },
+                onOpen = { actions.open(item) },
             )
         }
     }

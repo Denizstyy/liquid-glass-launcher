@@ -72,6 +72,10 @@ interface SettingsActions {
     fun checkUpdate() = Unit
     fun installUpdate() = Unit
     fun restartForUpdate() = Unit
+    fun saveBackup() = Unit
+    fun openBackup() = Unit
+    fun confirmRestore() = Unit
+    fun cancelRestore() = Unit
 }
 
 /** One line on where the updater stands. */
@@ -101,6 +105,8 @@ fun SettingsPanel(
     hasOldKey: Boolean = false,
     update: UpdateState? = null,
     appVersion: String = "",
+    /** What restoring the picked backup would do; null when none is waiting. */
+    restoreText: String? = null,
 ) {
     val palette = LocalPalette.current
     Box(
@@ -285,6 +291,23 @@ fun SettingsPanel(
                                     UpdateState.Checking, is UpdateState.Downloading, is UpdateState.Installing -> Unit
                                     else -> PillButton("Şimdi denetle", actions::checkUpdate)
                                 }
+                            }
+                        }
+                    }
+                    Section("Yedekleme") {
+                        Text(
+                            restoreText ?: "Ana ekranın, dock, görünüm ve kilit ayarları tek bir dosyaya kaydedilir. Parola, sohbet ya da kullanım geçmişi girmez.",
+                            color = if (restoreText != null) palette.content else palette.secondary,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(8.dp)) {
+                            if (restoreText != null) {
+                                PillButton("Geri yükle", actions::confirmRestore, destructive = true)
+                                PillButton("Vazgeç", actions::cancelRestore)
+                            } else {
+                                PillButton("Yedek al…", actions::saveBackup)
+                                PillButton("Yedekten geri yükle…", actions::openBackup)
                             }
                         }
                     }

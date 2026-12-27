@@ -1,6 +1,12 @@
 package com.liquidglass.desktop.state
 
 import androidx.compose.runtime.Immutable
+import com.liquidglass.backup.BackupException
+import com.liquidglass.code.CodeApp
+import com.liquidglass.code.CodeSuggestion
+import com.liquidglass.code.CodeSuggestions
+import com.liquidglass.code.CodeToolbox
+import com.liquidglass.code.CodeTools
 import com.liquidglass.desktop.ai.DesktopTini
 import com.liquidglass.desktop.ai.DesktopTiniParts
 import com.liquidglass.desktop.data.JsonFileStore
@@ -15,6 +21,8 @@ import com.liquidglass.desktop.model.MediaInfo
 import com.liquidglass.desktop.model.ThemeMode
 import com.liquidglass.desktop.model.ViewMode
 import com.liquidglass.desktop.system.Autostart
+import com.liquidglass.desktop.system.CodeWallpaper
+import com.liquidglass.desktop.system.FileOpener
 import com.liquidglass.desktop.system.BatteryReader
 import com.liquidglass.desktop.system.DirWatcher
 import com.liquidglass.desktop.system.MediaSource
@@ -45,6 +53,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 @Immutable
 data class LauncherUiState(
@@ -70,7 +79,15 @@ data class LauncherUiState(
     val autostart: Boolean = false,
     val focusSearchTick: Int = 0,
     val assistantAvailable: Boolean = false,
+    /** Installed security, network, terminal and coding apps, and tools worth adding. */
+    val codeTools: CodeToolbox<DesktopApp> = CodeToolbox(),
+    /** Code mode's page of source code; null while the mode is off. */
+    val codeWallpaper: WallpaperImages? = null,
+    /** A backup the user picked, waiting for their yes. */
+    val restore: RestorePreview? = null,
 ) {
+    /** The wallpaper on the screen now. */
+    val shownWallpaper: WallpaperImages? get() = if (settings.codeMode) codeWallpaper else wallpaper
     val pageSize: Int get() = settings.columns * settings.rows
     val pageCount: Int get() = if (homeApps.isEmpty()) 1 else (homeApps.size + pageSize - 1) / pageSize
     fun isFavorite(app: DesktopApp): Boolean = app.id in settings.favorites
@@ -80,6 +97,7 @@ data class LauncherUiState(
 sealed interface LauncherEvent {
     data class Message(val text: String) : LauncherEvent
     data object PickWallpaper : LauncherEvent
+    data class PickBackupFile(val save: Boolean) : LauncherEvent
     data object Quit : LauncherEvent
 }
 
@@ -102,6 +120,9 @@ class LauncherViewModel(
     private val tini: DesktopTiniParts? = null,
     /** Where wallpapers painted for the user go. */
     private val wallpaperDir: java.io.File? = null,
+    /** Paints code mode's page for a blur radius. */
+    private val paintCode: (Int) -> WallpaperImages = CodeWallpaper::create,
+    private val openUrl: (String) -> Boolean = FileOpener::openUrl,
 ) {
     private val _state = MutableStateFlow(LauncherUiState(visible = startVisible))
     val state: StateFlow<LauncherUiState> = _state.asStateFlow()
@@ -111,6 +132,7 @@ class LauncherViewModel(
 
     private var usage = UsageData()
     private var wallpaperJob: Job? = null
+    private var codeWallpaperJob: Job? = null
     /** One writer, latest value only: quick changes in a row never save an older one last. */
     private val settingsWrites = Channel<LauncherSettings>(Channel.CONFLATED)
 
@@ -185,6 +207,7 @@ class LauncherViewModel(
             assistant?.start()
             reloadApps()
             reloadWallpaper()
+            if (settings.codeMode) prepareCodeWallpaper()
         }
         scope.launch {
             var last = withContext(io) { scanner.fingerprint() }
@@ -228,14 +251,17 @@ class LauncherViewModel(
 
     fun reloadApps() {
         scope.launch {
-            val apps = withContext(io) { scanner.scan() }
-            _state.update { recompute(it.copy(apps = apps, loading = false)) }
+            val (apps, tools) = withContext(io) { scanner.scan().let { it to codeTools(it) } }
+            _state.update { recompute(it.copy(apps = apps, codeTools = tools, loading = false)) }
             // First run (or an older settings file): the home page starts with system apps only.
             if (_state.value.settings.homeApps == null && apps.isNotEmpty()) {
                 updateSettings { it.copy(homeApps = HomeApps.starting(apps)) }
             }
         }
     }
+
+    private fun codeTools(apps: List<DesktopApp>): CodeToolbox<DesktopApp> =
+        CodeTools.build(apps, CodeSuggestions.linux) { CodeApp(it.id, it.name, it.categories, isGame = "Game" in it.categories) }
 
     private fun recompute(s: LauncherUiState): LauncherUiState {
         val byId = s.apps.associateBy { it.id }
@@ -350,6 +376,7 @@ class LauncherViewModel(
         val s = _state.value
         when {
             assistant?.state?.value?.open == true -> assistant.close()
+            s.restore != null -> cancelRestore()
             s.settingsOpen -> _state.update { it.copy(settingsOpen = false) }
             s.openCategory != null -> _state.update { it.copy(openCategory = null) }
             s.query.isNotEmpty() -> onQueryChange("")
@@ -371,7 +398,7 @@ class LauncherViewModel(
 
     fun hide() {
         assistant?.close()
-        _state.update { it.copy(visible = false, query = "", results = emptyList(), settingsOpen = false, openCategory = null) }
+        _state.update { it.copy(visible = false, query = "", results = emptyList(), settingsOpen = false, openCategory = null, restore = null) }
     }
 
     fun toggle() {
@@ -435,15 +462,19 @@ class LauncherViewModel(
     // -------------------------------------------------------------- settings
 
     fun openSettings(open: Boolean) {
-        _state.update { it.copy(settingsOpen = open) }
+        _state.update { it.copy(settingsOpen = open, restore = null) }
     }
 
     /** Safe from any thread: Tini changes settings while it answers. */
     @Synchronized
     fun updateSettings(transform: (LauncherSettings) -> LauncherSettings) {
         val before = _state.value.settings
-        val after = transform(before).sanitized()
+        var after = transform(before).sanitized()
         if (after == before) return
+        // A new theme or wallpaper could not be seen behind code mode, so choosing one ends it.
+        if (before.codeMode && (after.theme != before.theme || after.wallpaperPath != before.wallpaperPath)) {
+            after = after.copy(codeMode = false)
+        }
         _state.update { recompute(it.copy(settings = after, assistantAvailable = assistant != null && after.assistantEnabled)) }
         settingsWrites.trySend(after)
         val keep = after.keepsTini()
@@ -453,6 +484,89 @@ class LauncherViewModel(
         }
         if (after.blurRadius != before.blurRadius || after.wallpaperPath != before.wallpaperPath || after.theme != before.theme) {
             reloadWallpaper()
+        }
+        if (after.codeMode && after.blurRadius != before.blurRadius) prepareCodeWallpaper()
+        if (before.codeMode && !after.codeMode) releaseCodeWallpaper()
+    }
+
+    // ---------------------------------------------------------------- backup
+
+    fun pickBackupFile(save: Boolean) {
+        scope.launch { _events.send(LauncherEvent.PickBackupFile(save)) }
+    }
+
+    /** The file dialog's answer: writes a backup there, or reads it and asks before restoring. */
+    fun onBackupFilePicked(save: Boolean, file: File?, appVersion: String) {
+        if (file == null) return
+        scope.launch {
+            val s = _state.value
+            try {
+                if (save) {
+                    withContext(io) { DesktopBackup.save(DesktopBackup.create(s.settings, s.apps, appVersion), file) }
+                    _events.send(LauncherEvent.Message("Yedek kaydedildi: ${file.path}"))
+                } else {
+                    val preview = withContext(io) { DesktopBackup.preview(DesktopBackup.load(file), s.settings, s.apps) }
+                    _state.update { it.copy(restore = preview) }
+                }
+            } catch (e: BackupException) {
+                _events.send(LauncherEvent.Message(e.message.orEmpty()))
+            } catch (e: IOException) {
+                _events.send(LauncherEvent.Message(if (save) "Yedek bu klasöre yazılamadı" else "Yedek dosyası açılamadı"))
+            }
+        }
+    }
+
+    fun cancelRestore() {
+        _state.update { it.copy(restore = null) }
+    }
+
+    fun confirmRestore() {
+        val backup = _state.value.restore?.backup ?: return
+        cancelRestore()
+        updateSettings { DesktopBackup.apply(backup, it) }
+        scope.launch { _events.send(LauncherEvent.Message("Yedek geri yüklendi")) }
+    }
+
+    // ------------------------------------------------------------- code mode
+
+    /** Security and coding tools over a page of code; everything the user set up stays stored as it is. */
+    fun enterCodeMode() {
+        if (_state.value.settings.codeMode) return
+        prepareCodeWallpaper()
+        onQueryChange("")
+        updateSettings { it.copy(codeMode = true) }
+    }
+
+    fun exitCodeMode() {
+        onQueryChange("")
+        updateSettings { it.copy(codeMode = false) }
+    }
+
+    private fun prepareCodeWallpaper() {
+        codeWallpaperJob?.cancel()
+        codeWallpaperJob = scope.launch {
+            val page = withContext(io) { paintCode(_state.value.settings.blurRadius) }
+            _state.update { it.copy(codeWallpaper = page) }
+        }
+    }
+
+    /** Frees the page once the mode has folded away on the screen. */
+    private fun releaseCodeWallpaper() {
+        codeWallpaperJob?.cancel()
+        codeWallpaperJob = scope.launch {
+            delay(CODE_PAGE_LINGER_MS)
+            _state.update { if (it.settings.codeMode) it else it.copy(codeWallpaper = null) }
+        }
+    }
+
+    /** The page a missing tool can be installed from. */
+    fun openSuggestion(tool: CodeSuggestion) {
+        scope.launch {
+            if (!withContext(io) { openUrl(tool.url) }) {
+                _events.send(LauncherEvent.Message("Tarayıcı açılamadı. Adres: ${tool.url}"))
+            } else if (_state.value.settings.hideOnLaunch) {
+                hide()
+            }
         }
     }
 
@@ -512,3 +626,6 @@ class LauncherViewModel(
         }
     }
 }
+
+/** Longer than the circle takes to close, in every window that shows it. */
+private const val CODE_PAGE_LINGER_MS = 1_200L

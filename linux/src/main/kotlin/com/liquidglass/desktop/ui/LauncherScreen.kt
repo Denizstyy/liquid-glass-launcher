@@ -27,8 +27,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -67,6 +69,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -91,9 +94,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.liquidglass.code.CodeSuggestion
 import com.liquidglass.desktop.model.AppCategory
 import com.liquidglass.desktop.model.DesktopApp
 import com.liquidglass.desktop.model.ViewMode
@@ -123,6 +128,9 @@ interface LauncherActions {
     fun mediaPrevious()
     /** Opens the assistant; [question] is sent right away when given. */
     fun askAssistant(question: String?)
+    fun enterCodeMode()
+    fun exitCodeMode()
+    fun openSuggestion(tool: CodeSuggestion)
 }
 
 private val TurkishLocale: Locale = Locale.forLanguageTag("tr")
@@ -138,7 +146,8 @@ fun LauncherScreen(
     assistant: AssistantUiState? = null,
     assistantActions: AssistantActions? = null,
 ) {
-    val palette = GlassPalette.of(state.settings.theme)
+    val codeMode = state.settings.codeMode
+    val palette = GlassPalette.of(state.settings)
     var rootSize by remember { mutableStateOf(IntSize.Zero) }
     val motion = state.settings.motion
     // Every time the window is shown the content zooms in from slightly smaller, like a sheet settling.
@@ -149,103 +158,49 @@ fun LauncherScreen(
             entrance.animateTo(1f, if (motion == MotionLevel.RICH) spring(dampingRatio = 0.72f, stiffness = 320f) else tween(200))
         }
     }
+    val settling = Modifier.fillMaxSize()
+        .graphicsLayer {
+            val p = entrance.value
+            alpha = (0.2f + 0.8f * p).coerceIn(0f, 1f)
+            val sc = 1.06f - 0.06f * p
+            scaleX = sc
+            scaleY = sc
+        }
+        .padding(top = 36.dp, bottom = 20.dp)
     CompositionLocalProvider(
         LocalMotion provides motion,
         LocalPalette provides palette,
         LocalGlassIntensity provides state.settings.glassIntensity,
-        LocalWallpaper provides state.wallpaper,
+        LocalWallpaper provides state.shownWallpaper,
         LocalRootSize provides rootSize,
     ) {
         Box(
             Modifier
                 .fillMaxSize()
                 .onSizeChanged { rootSize = it }
-                .drawBehind {
-                    val wp = state.wallpaper
-                    if (wp != null && rootSize.width > 0) {
-                        drawCover(wp.blurred, rootSize, Offset.Zero)
-                    } else {
-                        drawRect(fallbackGradient(palette.dark))
-                    }
-                    drawRect(palette.scrim)
-                }
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                     actions.onBackgroundClick()
                 },
         ) {
-            Column(
-                Modifier.fillMaxSize()
-                    .graphicsLayer {
-                        val p = entrance.value
-                        alpha = (0.2f + 0.8f * p).coerceIn(0f, 1f)
-                        val sc = 1.06f - 0.06f * p
-                        scaleX = sc
-                        scaleY = sc
+            CodeModeLayers(
+                on = codeMode,
+                canHold = {
+                    state.viewMode == ViewMode.HOME && !state.loading && state.query.isEmpty() &&
+                        !state.settingsOpen && state.openCategory == null && assistant?.open != true
+                },
+                onEnter = actions::enterCodeMode,
+                onExit = actions::exitCodeMode,
+                home = {
+                    Look(GlassPalette.of(state.settings.theme), state.wallpaper) {
+                        HomeLayer(state, actions, assistant != null, settling, searchFocus.takeUnless { codeMode }, onSearchFocusChanged)
                     }
-                    .padding(top = 36.dp, bottom = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                SearchField(state, actions, searchFocus, onSearchFocusChanged)
-                Spacer(Modifier.height(18.dp))
-                AnimatedContent(
-                    targetState = state.query.isNotBlank(),
-                    modifier = Modifier.weight(1f),
-                    transitionSpec = {
-                        if (motion == MotionLevel.REDUCED) {
-                            fadeIn(tween(120)) togetherWith fadeOut(tween(90))
-                        } else {
-                            (fadeIn(tween(220)) + slideInVertically { it / 14 }) togetherWith (fadeOut(tween(140)) + slideOutVertically { -it / 20 })
-                        }
-                    },
-                    label = "searchSwap",
-                ) { searching ->
-                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (searching) {
-                    SearchResults(state, actions, Modifier.weight(1f))
-                } else {
-                    ModeSwitch(state.viewMode, actions::setViewMode)
-                    Spacer(Modifier.height(16.dp))
-                    if (state.settings.showWidgets && state.viewMode == ViewMode.HOME) {
-                        WidgetRow(state, actions)
-                        Spacer(Modifier.height(18.dp))
+                },
+                code = { exit ->
+                    Look(GlassPalette.CODE, state.codeWallpaper) {
+                        CodeLayer(state, actions, assistant != null, settling, searchFocus.takeIf { codeMode }, onSearchFocusChanged, exit)
                     }
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        when {
-                            state.loading -> CenterNote("Uygulamalar yükleniyor…")
-                            state.apps.isEmpty() -> CenterNote("Hiç uygulama bulunamadı. ~/.local/share/applications ve /usr/share/applications klasörlerini kontrol et.")
-                            state.viewMode == ViewMode.HOME && state.homeApps.isEmpty() ->
-                                CenterNote("Ana ekran boş. Kütüphane'de veya aramada bir uygulamaya sağ tıklayıp \"Ana ekrana ekle\"yi seç.")
-                            state.viewMode == ViewMode.HOME -> HomePages(state, actions)
-                            else -> LibraryGrid(state, actions)
-                        }
-                    }
-                }
-                }
-                }
-                Spacer(Modifier.height(12.dp))
-                Dock(state, actions)
-            }
-
-            // Assistant and settings buttons, top right.
-            Row(Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 28.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (assistant != null && state.settings.assistantEnabled) {
-                    val interaction = remember { MutableInteractionSource() }
-                    Box(
-                        Modifier.size(44.dp).pressScale(interaction, 0.86f).floating(2.dp).clip(CircleShape)
-                            .background(Brush.linearGradient(AURORA))
-                            .clickable(interactionSource = interaction, indication = null, onClickLabel = "Asistan") { actions.askAssistant(null) },
-                        contentAlignment = Alignment.Center,
-                    ) { GlyphIcon(Glyph.Sparkle, Color.White, size = 20.dp) }
-                }
-                val settingsInteraction = remember { MutableInteractionSource() }
-                val spin by animateFloatAsState(if (state.settingsOpen) 90f else 0f, bouncy(motion), label = "gear")
-                GlassSurface(
-                    modifier = Modifier.size(44.dp).pressScale(settingsInteraction, 0.86f)
-                        .clickable(interactionSource = settingsInteraction, indication = null) { actions.openSettings(true) },
-                    shape = CircleShape,
-                    contentAlignment = Alignment.Center,
-                ) { GlyphIcon(Glyph.Settings, palette.content, Modifier.graphicsLayer { rotationZ = spin }, size = 20.dp) }
-            }
+                },
+            )
 
             var lastCategory by remember { mutableStateOf<AppCategory?>(null) }
             if (state.openCategory != null) lastCategory = state.openCategory
@@ -290,6 +245,134 @@ fun LauncherScreen(
     }
 }
 
+/** The user's own launcher: search, widgets, app pages or the Library, and the dock. */
+@Composable
+private fun HomeLayer(
+    state: LauncherUiState,
+    actions: LauncherActions,
+    hasAssistant: Boolean,
+    settling: Modifier,
+    searchFocus: FocusRequester?,
+    onSearchFocusChanged: (Boolean) -> Unit,
+) {
+    val palette = LocalPalette.current
+    val wallpaper = LocalWallpaper.current
+    val root = LocalRootSize.current
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            if (wallpaper != null && root.width > 0) {
+                drawCover(wallpaper.blurred, root, Offset.Zero)
+            } else {
+                drawRect(fallbackGradient(palette.dark))
+            }
+            drawRect(palette.scrim)
+        },
+    ) {
+        Column(settling, horizontalAlignment = Alignment.CenterHorizontally) {
+            SearchField(state, actions, searchFocus, onSearchFocusChanged)
+            Spacer(Modifier.height(18.dp))
+            SearchOr(state, actions, Modifier.weight(1f)) {
+                ModeSwitch(state.viewMode, actions::setViewMode)
+                Spacer(Modifier.height(16.dp))
+                if (state.settings.showWidgets && state.viewMode == ViewMode.HOME) {
+                    WidgetRow(state, actions)
+                    Spacer(Modifier.height(18.dp))
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        state.loading -> CenterNote("Uygulamalar yükleniyor…")
+                        state.apps.isEmpty() -> CenterNote("Hiç uygulama bulunamadı. ~/.local/share/applications ve /usr/share/applications klasörlerini kontrol et.")
+                        state.viewMode == ViewMode.HOME && state.homeApps.isEmpty() ->
+                            CenterNote("Ana ekran boş. Kütüphane'de veya aramada bir uygulamaya sağ tıklayıp \"Ana ekrana ekle\"yi seç.")
+                        state.viewMode == ViewMode.HOME -> HomePages(state, actions)
+                        else -> LibraryGrid(state, actions)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Dock(state, actions)
+        }
+        CornerButtons(state, actions, hasAssistant)
+    }
+}
+
+/** Code mode: the same search on top of the software tools. */
+@Composable
+private fun CodeLayer(
+    state: LauncherUiState,
+    actions: LauncherActions,
+    hasAssistant: Boolean,
+    settling: Modifier,
+    searchFocus: FocusRequester?,
+    onSearchFocusChanged: (Boolean) -> Unit,
+    exit: (Offset) -> Unit,
+) {
+    Box(Modifier.fillMaxSize().codePage()) {
+        Column(settling, horizontalAlignment = Alignment.CenterHorizontally) {
+            SearchField(state, actions, searchFocus, onSearchFocusChanged)
+            Spacer(Modifier.height(30.dp))
+            SearchOr(state, actions, Modifier.weight(1f)) {
+                CodeToolsView(
+                    tools = state.codeTools,
+                    loading = state.loading,
+                    iconSize = state.settings.iconSize.dp,
+                    onExit = exit,
+                    onSuggestion = actions::openSuggestion,
+                    modifier = Modifier.weight(1f),
+                ) { app -> AppTile(app, state.settings.iconSize.dp, state.isFavorite(app), actions, onHome = state.isOnHome(app)) }
+            }
+        }
+        CornerButtons(state, actions, hasAssistant)
+    }
+}
+
+/** Search results while something is typed, [content] otherwise. */
+@Composable
+private fun SearchOr(state: LauncherUiState, actions: LauncherActions, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val motion = LocalMotion.current
+    AnimatedContent(
+        targetState = state.query.isNotBlank(),
+        modifier = modifier,
+        transitionSpec = {
+            if (motion == MotionLevel.REDUCED) {
+                fadeIn(tween(120)) togetherWith fadeOut(tween(90))
+            } else {
+                (fadeIn(tween(220)) + slideInVertically { it / 14 }) togetherWith (fadeOut(tween(140)) + slideOutVertically { -it / 20 })
+            }
+        },
+        label = "searchSwap",
+    ) { searching ->
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (searching) SearchResults(state, actions, Modifier.weight(1f)) else content()
+        }
+    }
+}
+
+/** Assistant and settings buttons, top right. */
+@Composable
+private fun BoxScope.CornerButtons(state: LauncherUiState, actions: LauncherActions, hasAssistant: Boolean) {
+    val palette = LocalPalette.current
+    Row(Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 28.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (hasAssistant && state.settings.assistantEnabled) {
+            val interaction = remember { MutableInteractionSource() }
+            Box(
+                Modifier.size(44.dp).pressScale(interaction, 0.86f).floating(2.dp).clip(CircleShape)
+                    .background(Brush.linearGradient(AURORA))
+                    .clickable(interactionSource = interaction, indication = null, onClickLabel = "Asistan") { actions.askAssistant(null) },
+                contentAlignment = Alignment.Center,
+            ) { GlyphIcon(Glyph.Sparkle, Color.White, size = 20.dp) }
+        }
+        val settingsInteraction = remember { MutableInteractionSource() }
+        val spin by animateFloatAsState(if (state.settingsOpen) 90f else 0f, bouncy(LocalMotion.current), label = "gear")
+        GlassSurface(
+            modifier = Modifier.size(44.dp).pressScale(settingsInteraction, 0.86f)
+                .clickable(interactionSource = settingsInteraction, indication = null) { actions.openSettings(true) },
+            shape = CircleShape,
+            contentAlignment = Alignment.Center,
+        ) { GlyphIcon(Glyph.Settings, palette.content, Modifier.graphicsLayer { rotationZ = spin }, size = 20.dp) }
+    }
+}
+
 @Composable
 private fun CenterNote(text: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -301,10 +384,14 @@ private fun CenterNote(text: String) {
 private fun SearchField(
     state: LauncherUiState,
     actions: LauncherActions,
-    focus: FocusRequester,
+    /** Null while this field is on its way off the screen: typing goes to the other layer's. */
+    activeFocus: FocusRequester?,
     onFocusChanged: (Boolean) -> Unit,
 ) {
     val palette = LocalPalette.current
+    val ownFocus = remember { FocusRequester() }
+    val focus = activeFocus ?: ownFocus
+    val query by rememberUpdatedState(state.query)
     LaunchedEffect(state.focusSearchTick, state.visible) {
         if (state.visible) {
             delay(60)
@@ -317,7 +404,7 @@ private fun SearchField(
     }
     val fieldState = rememberTextFieldState(state.query)
     LaunchedEffect(fieldState) {
-        snapshotFlow { fieldState.text.toString() }.collect { text -> if (text != state.query) actions.onQueryChange(text) }
+        snapshotFlow { fieldState.text.toString() }.collect { text -> if (text != query) actions.onQueryChange(text) }
     }
     LaunchedEffect(state.query) {
         if (fieldState.text.toString() != state.query) fieldState.setTextAndPlaceCursorAtEnd(state.query)
@@ -341,7 +428,7 @@ private fun SearchField(
                     cursorBrush = SolidColor(palette.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                     onKeyboardAction = { actions.launchSelected() },
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { onFocusChanged(it.isFocused) },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { if (activeFocus != null) onFocusChanged(it.isFocused) },
                 )
             }
             if (state.query.isNotEmpty()) {
@@ -594,25 +681,30 @@ private fun AppGrid(apps: List<DesktopApp>, state: LauncherUiState, actions: Lau
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AppTile(app: DesktopApp, iconSize: androidx.compose.ui.unit.Dp, favorite: Boolean, actions: LauncherActions, onHome: Boolean, showLabel: Boolean = true) {
+private fun AppTile(app: DesktopApp, iconSize: Dp, favorite: Boolean, actions: LauncherActions, onHome: Boolean) = LaunchTile(app, iconSize, onLaunch = { actions.launch(app) }) {
+    listOf(
+        ContextMenuItem("Aç") { actions.launch(app) },
+        ContextMenuItem(if (onHome) "Ana ekrandan kaldır" else "Ana ekrana ekle") { actions.toggleHome(app) },
+        ContextMenuItem(if (favorite) "Dock'tan kaldır" else "Dock'a sabitle") { actions.toggleFavorite(app) },
+    )
+}
+
+/** An app's icon and name; right click opens [menu]. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun LaunchTile(app: DesktopApp, iconSize: Dp, onLaunch: () -> Unit, menu: () -> List<ContextMenuItem>) {
     val palette = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val motion = LocalMotion.current
     val scale by animateFloatAsState(if (hovered && motion != MotionLevel.REDUCED) 1.1f else 1f, bouncy(motion), label = "tileHover")
     val lift by animateFloatAsState(if (hovered && motion == MotionLevel.RICH) 1f else 0f, bouncy(motion), label = "tileLift")
-    ContextMenuArea(items = {
-        listOf(
-            ContextMenuItem("Aç") { actions.launch(app) },
-            ContextMenuItem(if (onHome) "Ana ekrandan kaldır" else "Ana ekrana ekle") { actions.toggleHome(app) },
-            ContextMenuItem(if (favorite) "Dock'tan kaldır" else "Dock'a sabitle") { actions.toggleFavorite(app) },
-        )
-    }) {
+    ContextMenuArea(items = menu) {
         Column(
             Modifier
                 .hoverable(interaction)
                 .clip(RoundedCornerShape(18.dp))
-                .clickable(interactionSource = interaction, indication = null) { actions.launch(app) }
+                .clickable(interactionSource = interaction, indication = null, onClick = onLaunch)
                 .padding(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -626,18 +718,16 @@ private fun AppTile(app: DesktopApp, iconSize: androidx.compose.ui.unit.Dp, favo
                     clip = false
                 },
             ) { AppIcon(app, iconSize) }
-            if (showLabel) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    app.name,
-                    color = palette.content,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.width(iconSize * 1.5f),
-                )
-            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                app.name,
+                color = palette.content,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(iconSize * 1.5f),
+            )
         }
     }
 }

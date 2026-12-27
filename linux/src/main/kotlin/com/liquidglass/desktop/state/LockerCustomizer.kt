@@ -27,7 +27,7 @@ class LockerCustomizer(
             val why = if (result.rejected.isEmpty()) "Değerler zaten böyleydi, bir şey değişmedi." else "Geçersiz değerler: ${result.rejected.joinToString()}."
             return AiToolOutcome(ok = result.rejected.isEmpty(), text = why + " Şu anki ayarlar: " + current())
         }
-        update { result.settings }
+        update { it.withLockLookOf(result.settings) }
         val name = locker()
         val text = buildString {
             append("Kaydedildi: ").append(result.changed.joinToString())

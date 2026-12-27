@@ -74,6 +74,14 @@ class MainActivity : ComponentActivity() {
         continueLockScreenSetup()
     }
 
+    private val saveBackupLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) viewModel.writeBackup(uri)
+    }
+
+    private val pickBackupLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.readBackup(uri)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
@@ -162,6 +170,9 @@ class MainActivity : ComponentActivity() {
             is LauncherEvent.WebSearch -> webSearch(event.query)
             is LauncherEvent.OpenUrl -> safeStart(Intent(Intent.ACTION_VIEW, event.url.toUri()), "Tarayıcı bulunamadı")
             is LauncherEvent.StoreSearch -> storeSearch(event.query)
+            is LauncherEvent.SaveBackupAs -> chooseFile { saveBackupLauncher.launch(event.fileName) }
+            // Storage apps disagree on the type of a .json file, so every file is offered; the reader checks.
+            LauncherEvent.PickBackup -> chooseFile { pickBackupLauncher.launch(arrayOf("*/*")) }
             is LauncherEvent.Message -> toast(event.text)
             is LauncherEvent.StartIntent -> safeStart(event.intent, event.failure)
             LauncherEvent.OpenDefaultLauncherSettings -> openDefaultLauncherSettings()
@@ -458,6 +469,12 @@ class MainActivity : ComponentActivity() {
         false
     } catch (e: SecurityException) {
         false
+    }
+
+    private fun chooseFile(open: () -> Unit) = try {
+        open()
+    } catch (e: ActivityNotFoundException) {
+        toast("Dosya seçici bulunamadı")
     }
 
     private fun safeStart(intent: Intent, failure: String) {

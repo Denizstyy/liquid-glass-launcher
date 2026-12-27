@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.Density
+import com.liquidglass.code.CodeSuggestion
 import com.liquidglass.desktop.desktop.IconResolver
 import com.liquidglass.desktop.model.AppCategory
 import com.liquidglass.desktop.model.BatteryStatus
@@ -143,6 +144,9 @@ class ScreenshotTest {
         override fun mediaNext() = Unit
         override fun mediaPrevious() = Unit
         override fun askAssistant(question: String?) = Unit
+        override fun enterCodeMode() = Unit
+        override fun exitCodeMode() = Unit
+        override fun openSuggestion(tool: CodeSuggestion) = Unit
     }
 
     private val noSettings = object : SettingsActions {

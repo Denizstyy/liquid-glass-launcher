@@ -44,16 +44,18 @@ import com.liquidglass.desktop.ipc.SingleInstance
 import com.liquidglass.desktop.model.AppCategory
 import com.liquidglass.desktop.model.DesktopApp
 import com.liquidglass.desktop.model.LauncherSettings
-import com.liquidglass.desktop.model.ThemeMode
 import com.liquidglass.desktop.model.ViewMode
 import com.liquidglass.desktop.state.LauncherEvent
 import com.liquidglass.desktop.state.LauncherViewModel
 import com.liquidglass.desktop.system.selfCommand
+import com.liquidglass.code.CodeSuggestion
+import com.liquidglass.desktop.ui.GlassPalette
 import com.liquidglass.desktop.ui.LauncherActions
 import com.liquidglass.desktop.ui.LauncherScreen
 import com.liquidglass.desktop.ui.LocalIconResolver
 import com.liquidglass.desktop.ui.SettingsActions
 import com.liquidglass.desktop.ui.SettingsPanel
+import com.liquidglass.desktop.ui.chooseBackupFile
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -64,6 +66,8 @@ import java.awt.event.WindowEvent
 import java.io.File
 import kotlin.system.exitProcess
 import com.liquidglass.desktop.state.ShellViewModel
+import com.liquidglass.desktop.tray.StatusNotifierHost
+import com.liquidglass.desktop.tray.TrayIcons
 import com.liquidglass.desktop.wayland.ExtWorkspaces
 import com.liquidglass.desktop.wayland.ForeignToplevels
 import com.liquidglass.desktop.wayland.WaylandConnection
@@ -76,7 +80,7 @@ import com.liquidglass.desktop.x11.X11Events
 /** Set LIQUID_GLASS_DEBUG=1 to log focus and window events to stderr. */
 val DEBUG = System.getenv("LIQUID_GLASS_DEBUG") != null
 
-const val APP_VERSION = "1.9.0"
+const val APP_VERSION = "1.10.0"
 
 fun main(args: Array<String>) {
     if ("--version" in args) {
@@ -157,7 +161,7 @@ private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: 
             val shellVm = remember {
                 var onWindows: () -> Unit = {}
                 val source = windowSource(x11) { onWindows() }
-                ShellViewModel(scope = scope, windowSource = source, launcher = vm).also {
+                ShellViewModel(scope = scope, windowSource = source, launcher = vm, tray = StatusNotifierHost(TrayIcons(resolver))).also {
                     onWindows = it::requestRefresh
                     it.start()
                 }
@@ -327,6 +331,16 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
                         }
                         vm.onWallpaperPicked(path)
                     }
+                    is LauncherEvent.PickBackupFile -> {
+                        modalOpen = true
+                        val file = try {
+                            chooseBackupFile(window, event.save)
+                        } finally {
+                            modalOpen = false
+                            shownAt = System.currentTimeMillis()
+                        }
+                        vm.onBackupFilePicked(event.save, file, APP_VERSION)
+                    }
                 }
             }
         }
@@ -341,8 +355,7 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
                 if (relaunchSelf()) AppExit.exit(0) else message = "Yeniden başlatılamadı; başlatıcıyı kapatıp yeniden aç."
             }
         }
-        val dark = state.settings.theme == ThemeMode.DARK
-        MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+        MaterialTheme(colorScheme = if (GlassPalette.of(state.settings).dark) darkColorScheme() else lightColorScheme()) {
             CompositionLocalProvider(LocalIconResolver provides resolver) {
                 LauncherScreen(
                     state = state,
@@ -364,6 +377,7 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
                             hasOldKey = remember(state.settingsOpen) { oldAssistantKey().isFile },
                             update = update,
                             appVersion = APP_VERSION,
+                            restoreText = state.restore?.text,
                         )
                     },
                 )
@@ -376,6 +390,7 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
 private fun handleKey(event: KeyEvent, vm: LauncherViewModel, searchFocus: FocusRequester, searchFocused: Boolean): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
     val s = vm.state.value
+    val pages = s.query.isEmpty() && s.viewMode == ViewMode.HOME && !s.settings.codeMode
     return when {
         event.key == Key.Escape -> {
             vm.onEscape()
@@ -408,11 +423,11 @@ private fun handleKey(event: KeyEvent, vm: LauncherViewModel, searchFocus: Focus
             vm.launchSelected()
             true
         }
-        s.query.isEmpty() && s.viewMode == ViewMode.HOME && (event.key == Key.DirectionRight || event.key == Key.PageDown) -> {
+        pages && (event.key == Key.DirectionRight || event.key == Key.PageDown) -> {
             vm.setPage(s.page + 1)
             true
         }
-        s.query.isEmpty() && s.viewMode == ViewMode.HOME && (event.key == Key.DirectionLeft || event.key == Key.PageUp) -> {
+        pages && (event.key == Key.DirectionLeft || event.key == Key.PageUp) -> {
             vm.setPage(s.page - 1)
             true
         }
@@ -450,6 +465,9 @@ private class ViewModelActions(private val vm: LauncherViewModel) : LauncherActi
     override fun mediaNext() = vm.mediaNext()
     override fun mediaPrevious() = vm.mediaPrevious()
     override fun askAssistant(question: String?) = vm.askAssistant(question)
+    override fun enterCodeMode() = vm.enterCodeMode()
+    override fun exitCodeMode() = vm.exitCodeMode()
+    override fun openSuggestion(tool: CodeSuggestion) = vm.openSuggestion(tool)
 }
 
 /** Exit status that makes liquid-glass-session start the shell again. */
@@ -481,6 +499,10 @@ private class ViewModelSettingsActions(
     override fun update(transform: (LauncherSettings) -> LauncherSettings) = vm.updateSettings(transform)
     override fun pickWallpaper() = vm.pickWallpaper()
     override fun resetWallpaper() = vm.resetWallpaper()
+    override fun saveBackup() = vm.pickBackupFile(save = true)
+    override fun openBackup() = vm.pickBackupFile(save = false)
+    override fun confirmRestore() = vm.confirmRestore()
+    override fun cancelRestore() = vm.cancelRestore()
     override fun setAutostart(enabled: Boolean) = vm.setAutostart(enabled)
     override fun rescan() = vm.reloadApps()
     override fun quit() = vm.requestQuit()

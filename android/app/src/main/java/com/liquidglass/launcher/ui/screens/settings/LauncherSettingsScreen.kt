@@ -73,6 +73,8 @@ fun LauncherSettingsScreen(
     onOpenAssistant: () -> Unit = {},
     onAssistantModel: () -> Unit = {},
     onDeleteAssistantModel: () -> Unit = {},
+    onSaveBackup: () -> Unit = {},
+    onPickBackup: () -> Unit = {},
     update: com.liquidglass.launcher.update.UpdateState = com.liquidglass.launcher.update.UpdateState.Idle,
     updateActions: UpdateActions? = null,
 ) {
@@ -330,6 +332,18 @@ fun LauncherSettingsScreen(
 
                 GlassSection(title = "Sistem") {
                     GlassActionRow("Varsayılan başlatıcı olarak ayarla", onSetDefaultLauncher, glyph = Glyph.Home)
+                }
+
+                GlassSection(title = "Yedekleme") {
+                    GlassActionRow("Yedek al", onSaveBackup, glyph = Glyph.Check)
+                    GlassActionRow("Yedekten geri yükle", onPickBackup, glyph = Glyph.List)
+                    Text(
+                        text = "Ana ekran düzenin, klasörlerin, kilit ekranın ve görünüm ayarların tek bir dosyaya kaydedilir. " +
+                            "Duvar kağıdı, bildirimler ve Tini sohbeti dosyaya girmez.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = style.secondaryContent,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                    )
                 }
 
                 GlassSection(title = "Sıfırlama") {

@@ -74,6 +74,11 @@ data class LauncherSettings(
     val lockShowFailedAttempts: Boolean = true,
     /** Enter on an empty password does nothing instead of counting as a wrong attempt. */
     val lockIgnoreEmptyPassword: Boolean = true,
+    /**
+     * Code mode is on. Theme, wallpaper and home page above stay the user's own while it is, so
+     * leaving the mode only clears this flag.
+     */
+    val codeMode: Boolean = false,
 ) {
     fun sanitized(): LauncherSettings = copy(
         iconSize = iconSize.coerceIn(MIN_ICON, MAX_ICON),

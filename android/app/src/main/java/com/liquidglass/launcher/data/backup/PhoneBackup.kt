@@ -1,0 +1,153 @@
+package com.liquidglass.launcher.data.backup
+
+import com.liquidglass.backup.Backup
+import com.liquidglass.backup.BackupException
+import com.liquidglass.backup.BackupFormat
+import com.liquidglass.backup.BackupPlatform
+import com.liquidglass.launcher.model.AppInfo
+import com.liquidglass.launcher.model.FolderItem
+import com.liquidglass.launcher.model.HomeItem
+import com.liquidglass.launcher.model.HomePage
+import com.liquidglass.launcher.model.LauncherLayout
+import com.liquidglass.launcher.model.LauncherSettings
+import com.liquidglass.launcher.model.toConfig
+import com.liquidglass.launcher.ui.screens.home.LayoutEngine
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import java.time.Instant
+
+/**
+ * What a restore would do on this phone. [layout] holds only installed apps; its Android widgets
+ * still carry the ids of the phone the backup was made on, see [PhoneBackup.withWidgets].
+ */
+data class RestorePlan(
+    val settings: LauncherSettings,
+    /** Null when none of the saved apps is installed: the present home screen then stays. */
+    val layout: LauncherLayout?,
+    val text: String,
+)
+
+/** Turns the home screen and the settings into a backup and back. Pure; no Android calls. */
+object PhoneBackup {
+
+    /**
+     * Everything the user sets up. Left out: codeMode, a passing state, and whether this phone was
+     * already asked for a permission. A new setting has to be added to one of the two; a test reminds.
+     */
+    val KEYS = setOf(
+        "blurIntensity", "refractionStrength", "glassAlpha", "rimIntensity", "gridPreset", "iconScale", "showLabels",
+        "iconPackPackage", "themeMode", "backdropSource", "enableNoise", "notificationBadges", "lockScreenEnabled",
+        "lockShowNotifications", "lockShowMedia", "lockClockStyle", "lockClockFont", "lockClockSize", "lockClockLayout",
+        "lockClockColor", "lockTint", "lockDim", "lockShowDate", "lockShowInfoChips", "lockShowShortcuts", "lockMessage",
+        "motionLevel", "assistantEnabled", "tiniKeepLoaded", "autoUpdate",
+    )
+    val LEFT_OUT = setOf("codeMode", "wallpaperPermissionAsked")
+
+    fun create(
+        settings: LauncherSettings,
+        layout: LauncherLayout,
+        apps: Map<String, AppInfo>,
+        appVersion: String,
+        now: Instant = Instant.now(),
+    ): Backup = Backup(
+        platform = BackupPlatform.ANDROID,
+        appVersion = appVersion,
+        createdAt = now,
+        settings = BackupFormat.pick(LauncherSettings.serializer(), settings, KEYS),
+        // Not the list of every installed app: people may pass the file on.
+        layout = BackupFormat.json.encodeToJsonElement(LauncherLayout.serializer(), layout.copy(knownAppKeys = emptySet())).jsonObject,
+        appNames = LayoutEngine.keysOnHome(layout).mapNotNull { key -> apps[key]?.let { key to it.label } }.toMap(),
+    )
+
+    /** @throws BackupException when the backup's layout is damaged beyond single items. */
+    fun plan(
+        backup: Backup,
+        current: LauncherSettings,
+        apps: Map<String, AppInfo>,
+        iconPacks: Set<String>,
+    ): RestorePlan {
+        var settings = BackupFormat.merge(LauncherSettings.serializer(), current, backup.settings, KEYS).sanitized()
+        val lostIconPack = settings.iconPackPackage.let { it != null && it != current.iconPackPackage && it !in iconPacks }
+        if (lostIconPack) settings = settings.copy(iconPackPackage = current.iconPackPackage)
+
+        val rebuild = Rebuild(apps)
+        val layout = rebuild.layout(backup.layout ?: throw BackupException("Bu yedekte ana ekran düzeni yok; hiçbir şey değiştirilmedi."))
+        val missing = rebuild.missing.map { backup.appNames[it] ?: it.substringBefore('/') }.distinct()
+        val nothingLeft = rebuild.used.isEmpty() && missing.isNotEmpty()
+
+        val text = buildString {
+            append(backup.dateText()?.let { "$it tarihli yedek. " }.orEmpty())
+            append(
+                if (nothingLeft) {
+                    "Yedekteki uygulamaların hiçbiri bu telefonda yüklü değil: şu anki ana ekranın kalacak, yalnızca ayarların değiştirilecek."
+                } else {
+                    "Şu anki ana ekranın ve ayarların bununla değiştirilecek. Uygulamalar silinmez."
+                },
+            )
+            if (missing.isNotEmpty() && !nothingLeft) {
+                append("\n\nYüklü olmadığı için atlanacak: ${BackupFormat.nameList(missing)}. Yükledikten sonra yedeği yeniden geri yükleyebilirsin.")
+            }
+            if (lostIconPack) append("\n\nİkon paketi yüklü değil; şimdiki ikonlar kalacak.")
+        }
+        return RestorePlan(settings, layout.takeUnless { nothingLeft }?.let { LayoutEngine.reflow(it, settings.gridPreset.toConfig()) }, text)
+    }
+
+    /**
+     * Gives each Android widget the id [idFor] finds for it on this phone; widgets it has none for
+     * are left out. Returns the layout and how many were.
+     */
+    fun withWidgets(layout: LauncherLayout, idFor: (HomeItem.AndroidWidget) -> Int?): Pair<LauncherLayout, Int> {
+        var dropped = 0
+        val pages = layout.pages.map { page ->
+            page.copy(
+                items = page.items.mapNotNull { item ->
+                    if (item !is HomeItem.AndroidWidget) return@mapNotNull item
+                    idFor(item)?.let { item.copy(appWidgetId = it) }.also { if (it == null) dropped++ }
+                },
+            )
+        }
+        return LayoutEngine.removeEmptyPages(layout.copy(pages = pages)) to dropped
+    }
+
+    /**
+     * Reads a layout item by item, so that one unreadable item does not cost the rest. Ids are made
+     * anew and every app is placed once: the screen relies on both.
+     */
+    private class Rebuild(private val apps: Map<String, AppInfo>) {
+        val used = HashSet<String>()
+        val missing = LinkedHashSet<String>()
+        private val byPackage = apps.values.groupBy { it.packageName }
+
+        fun layout(saved: JsonObject) = LauncherLayout(
+            pages = BackupFormat.array(saved, "pages").filterIsInstance<JsonObject>().map { page ->
+                HomePage(LayoutEngine.newId("page"), BackupFormat.array(page, "items").mapNotNull(::item))
+            },
+            dock = BackupFormat.array(saved, "dock").mapNotNull(::item),
+            knownAppKeys = apps.keys.toSet(),
+        )
+
+        private fun item(saved: JsonElement): HomeItem? = when (val item = BackupFormat.decodeOrNull(HomeItem.serializer(), saved)) {
+            null -> null
+            is HomeItem.App -> installed(item.appKey)?.let { item.copy(id = LayoutEngine.newId("app"), appKey = it) }
+            is HomeItem.Folder -> {
+                val keys = item.folder.appKeys.mapNotNull(::installed)
+                val id = LayoutEngine.newId("folder")
+                when (keys.size) {
+                    0 -> null
+                    1 -> HomeItem.App(LayoutEngine.newId("app"), keys[0], item.x, item.y)
+                    else -> item.copy(id = id, folder = FolderItem(id, item.folder.name.trim().ifEmpty { "Klasör" }.take(40), keys))
+                }
+            }
+            is HomeItem.BuiltInWidget -> item.copy(id = LayoutEngine.newId("widget"))
+            is HomeItem.AndroidWidget -> item.copy(id = LayoutEngine.newId("awidget"))
+        }
+
+        /** The key [saved] has here; another version of an app may start from another activity. */
+        private fun installed(saved: String): String? {
+            val key = saved.takeIf { it in apps } ?: byPackage[saved.substringBefore('/')]?.singleOrNull()?.key
+            if (key == null) missing += saved
+            return key?.takeIf(used::add)
+        }
+    }
+}

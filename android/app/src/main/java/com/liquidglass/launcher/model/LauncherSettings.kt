@@ -54,6 +54,8 @@ data class LauncherSettings(
     val tiniKeepLoaded: Boolean = true,
     /** Checks GitHub for new releases and downloads them on Wi-Fi; installing always asks. */
     val autoUpdate: Boolean = true,
+    /** Code mode covers the home screen; the layout and every other setting stay as they are under it. */
+    val codeMode: Boolean = false,
 ) {
     /** Clamps values that may come from an older or corrupted store. */
     fun sanitized(): LauncherSettings = copy(
