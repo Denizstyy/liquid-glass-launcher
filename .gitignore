@@ -7,3 +7,7 @@ local.properties
 captures/
 dist/
 .vercel/
+*.p12
+*.jks
+*.keystore
+signing.properties

@@ -49,7 +49,7 @@
     <h2 id="dl-title">İndir</h2>
     <div class="dock glass">
       <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/LiquidGlassLauncher.apk">
-        <strong>Android</strong><span>APK, Android 8.0 ve üstü, 64 bit ARM, 12 MB</span>
+        <strong>Android</strong><span>1.11.0, APK, Android 8.0 ve üstü, 64 bit ARM, 12 MB. Eski sürüm yüklüyse önce kaldırın.</span>
       </a>
       <a class="dl" href="https://github.com/Denizstyy/liquid-glass-launcher/raw/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb">
         <strong>Ubuntu, Debian, Mint</strong><span>.deb paketi, Ubuntu 22.04 / Debian 12 ve sonrası, x86-64, 71 MB</span>
@@ -92,6 +92,9 @@
           <li><b>Arama ve Kütüphane.</b> Aşağı kaydırınca arama, son sayfada kategorilere ayrılmış uygulamalar.</li>
           <li><b>Simge paketleri.</b> Play Store'daki popüler simge paketleriyle uyumlu.</li>
           <li><b>Tini AI.</b> Tamamen telefonunuzda çalışan yapay zeka arkadaşı, ana ekranda sayfa noktalarının hemen yanında. API anahtarı ve ücret yok. "Müzik aç", "yarın 7'ye alarm kur", "feneri yak", "250'nin yüzde 18'i" deyin; beklemeden yapar. "Ana ekranımı koyu cam yap" ya da "duvar kağıdımı mordan turuncuya geçir" deyince temayı, simgeleri, animasyonları, duvar kâğıdını ve kilit ekranını düzenler; beğenmezseniz "geri al" yeter.</li>
+          <li><b>Yedekleme.</b> Ana ekranınızı ve ayarlarınızı tek bir dosyaya kaydedin, istediğinizde geri yükleyin.</li>
+          <li><b>Çift dokunup kilitleme.</b> Ana ekranda boş yere çift dokununca ekran kilitlenir. Android 9 ve üstünde, Ayarlar › Ana Ekran'dan açılır.</li>
+          <li><b>Simge şekli.</b> Yumuşak kare, yuvarlak, kare ya da damla.</li>
           <li><b>Kendini günceller.</b> Yeni sürüm Wi-Fi'da iner, ana ekranda "Yükle" kartı çıkar. Android her kurulumda onayınızı ister.</li>
           <li><b>Hareket ayarı.</b> Simgeler dalga gibi belirir, basınca yaylanır, sayfalar derinlikle döner. Ayarlar › Hareket'ten Az, Normal veya Bol seçin.</li>
         </ul>
@@ -140,6 +143,7 @@
     </div>
     <div class="panel glass" role="tabpanel" id="t-apk" aria-labelledby="b-apk" hidden>
       <ol>
+        <li><b>1.10.0 ya da daha eskisi yüklüyse önce onu kaldırın:</b> Ayarlar › Uygulamalar › Liquid Glass › Kaldır. 1.11.0 yeni bir imza anahtarı kullandığı için Android onu eski sürümün üstüne kurmaz. Ana ekran düzeniniz, başlatıcı ayarlarınız ve indirilmiş Tini modeli silinir; bu yalnızca bir kez gerekir.</li>
         <li>APK'yı telefonda açın ve bilinmeyen kaynaklardan kuruluma izin verin.</li>
         <li>Ana ekran tuşuna basıp <b>Liquid Glass</b>'ı varsayılan başlatıcı seçin.</li>
         <li>Kilit ekranı için Ayarlar › Kilit Ekranı'ndan "Diğer uygulamaların üzerinde göster" ve bildirim erişimi verin. Android 13 ve üstünde bildirim erişimi gri görünürse Ayarlar › Uygulamalar › Liquid Glass › ⋮ › "Kısıtlanmış ayarlara izin ver"i seçin.</li>
@@ -176,6 +180,10 @@
     <details>
       <summary>Güncellemeler nasıl geliyor?</summary>
       <p>1.6.0'dan itibaren uygulama yeni sürümü kendisi bulur ve indirir; dosya, depodaki SHA-256 özetiyle karşılaştırılmadan kurulmaz. Android'de ilk seferde "bu kaynaktan uygulama yükleme" izni istenir ve her kurulumda onayınız alınır. Linux'ta .deb kurulumu parolanızı sorar, install.sh kurulumu sormaz; ardından Ayarlar › Güncellemeler › Yeniden başlat. Daha eski bir sürümdeyseniz 1.6.0'ı bir kez elle kurun.</p>
+    </details>
+    <details>
+      <summary>Android'de "farklı bir imzayla imzalanmış" yazıyor, ne yapmalıyım?</summary>
+      <p>1.11.0 yeni bir imza anahtarıyla yayınlandı, bu yüzden 1.10.0 ve öncesinin üstüne kurulamaz. APK'yı bu sayfadan indirin, Ayarlar › Uygulamalar › Liquid Glass › Kaldır ile eski sürümü kaldırın, sonra APK'yı açıp kurun. Ana ekran düzeniniz ve ayarlarınız sıfırlanır, Tini'nin modeli yeniden indirilir. Sonraki güncellemeler yine uygulamanın içinden gelir.</p>
     </details>
     <details>
       <summary>Hangi verileri topluyor?</summary>

@@ -1,9 +1,17 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+}
+
+// Published APKs are all signed with one key, or Android refuses them as updates. The key stays
+// outside the repository: -PsigningProperties=/path/to/signing.properties names a file with
+// storeFile (next to that file), storePassword, keyAlias and keyPassword.
+val releaseSigning: File? = providers.gradleProperty("signingProperties").orNull?.let { path ->
+    File(path).also { if (!it.isFile) throw GradleException("signingProperties: $path does not exist") }
 }
 
 android {
@@ -18,9 +26,21 @@ android {
         applicationId = "com.liquidglass.launcher"
         minSdk = 26
         targetSdk = 37
-        versionCode = 12
-        versionName = "1.10.0"
+        versionCode = 13
+        versionName = "1.11.0"
         vectorDrawables.useSupportLibrary = true
+    }
+
+    signingConfigs {
+        if (releaseSigning != null) {
+            create("release") {
+                val signing = Properties().apply { releaseSigning.inputStream().use { load(it) } }
+                storeFile = releaseSigning.resolveSibling(signing.getProperty("storeFile"))
+                storePassword = signing.getProperty("storePassword")
+                keyAlias = signing.getProperty("keyAlias")
+                keyPassword = signing.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -31,8 +51,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // Debug keystore so the release APK is installable out of the box; replace for store builds.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the release key the APK gets this machine's debug key: it installs, but it
+            // cannot update the published app.
+            signingConfig = signingConfigs.getByName(if (releaseSigning != null) "release" else "debug")
         }
     }
 
