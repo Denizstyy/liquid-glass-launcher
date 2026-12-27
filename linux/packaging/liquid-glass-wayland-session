@@ -23,19 +23,45 @@ if [ -z "$app" ]; then
     exit 1
 fi
 
+# Copies of the launcher in this login. They are looked for by process name, because a copy
+# that stopped responding still holds the socket but no longer obeys --quit.
+old_copies() {
+    for pid in $(pgrep -u "$(id -u)" -x liquid-glass-la 2>/dev/null); do
+        tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | grep -qxF "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-}" && echo "$pid"
+    done
+}
+
+# A launcher left running from another desktop session would keep the shell from starting: ask
+# it to quit, then end it (SIGTERM after 3 seconds, SIGKILL after 5).
+close_old_copies() {
+    "$app" --quit >/dev/null 2>&1 || true
+    tries=0
+    while pids="$(old_copies)"; [ -n "$pids" ] && [ "$tries" -lt 30 ]; do
+        # shellcheck disable=SC2086
+        case "$tries" in
+            15) kill $pids 2>/dev/null ;;
+            25) echo "$(basename "$0"): yanıt vermeyen eski Liquid Glass kapatılıyor" >&2; kill -9 $pids 2>/dev/null ;;
+        esac
+        tries=$((tries + 1))
+        sleep 0.2
+    done
+}
+
 if [ "${1:-}" = "--inside" ]; then
     # Inside labwc: run the shell, restart it after a crash (at most 3 times a minute) and
     # end the compositor when the shell exits cleanly (Oturumu kapat).
     # Shell output goes to a log, replaced at every login, for bug reports.
     log_dir="${XDG_CACHE_HOME:-$HOME/.cache}/liquid-glass"
     mkdir -p "$log_dir" && exec >"$log_dir/wayland-session.log" 2>&1
-    "$app" --quit >/dev/null 2>&1 || true
+    close_old_copies
     crashes=0
     window_start=$(date +%s)
     while :; do
         "$app" --shell
         status=$?
         [ "$status" -eq 0 ] && break
+        # labwc is gone: this is an earlier login, and a restarted shell would get into the next one.
+        if [ -n "${LABWC_PID:-}" ] && ! kill -0 "$LABWC_PID" 2>/dev/null; then exit 0; fi
         now=$(date +%s)
         if [ $((now - window_start)) -gt 60 ]; then crashes=0; window_start=$now; fi
         crashes=$((crashes + 1))
