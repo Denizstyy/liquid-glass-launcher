@@ -117,6 +117,9 @@ import com.liquidglass.launcher.model.DockStyle
 import com.liquidglass.launcher.model.GridConfig
 import com.liquidglass.launcher.model.HomeItem
 import com.liquidglass.launcher.model.HomePage
+import com.liquidglass.launcher.model.isWidget
+import com.liquidglass.launcher.ui.widgets.LocalWorldCities
+import androidx.compose.foundation.layout.BoxWithConstraints
 import com.liquidglass.launcher.ui.components.AppIconView
 import com.liquidglass.launcher.ui.components.BaseIconSize
 import com.liquidglass.launcher.ui.components.DoubleTapDetector
@@ -380,6 +383,7 @@ fun HomeScreen(
             LocalGlassBackdrop provides if (codeMode) codeBackdrop else backdrop,
             LocalIconCache provides iconCache,
             LocalWidgetHost provides widgetHost,
+            LocalWorldCities provides state.settings.worldCities,
             LocalNotificationHub provides viewModel.notificationHub,
             LocalNotificationBadges provides if (state.settings.notificationBadges) notifications.badges else emptyMap(),
         ) {
@@ -735,6 +739,13 @@ fun HomeScreen(
                     )
                 }
                 AnimatedVisibility(
+                    visible = state.overlay == Overlay.WorldCities,
+                    enter = sheetEnter(motion),
+                    exit = sheetExit(motion),
+                ) {
+                    WorldCitiesSheet(state.settings.worldCities, viewModel::toggleWorldCity, viewModel::dismissOverlay)
+                }
+                AnimatedVisibility(
                     visible = state.overlay == Overlay.WidgetPicker,
                     enter = riseEnter(motion),
                     exit = riseExit(motion),
@@ -1040,6 +1051,27 @@ private fun HomePageGrid(
                         viewModel = viewModel,
                         modifier = Modifier.fillMaxSize(),
                     )
+                }
+            }
+        }
+        if (state.isJiggleMode && !dragState.isDragging) {
+            val widgets = page.items.filter { it.isWidget }
+            val host = LocalWidgetHost.current
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val cellWidth = constraints.maxWidth.toFloat() / grid.columns
+                val cellHeight = constraints.maxHeight.toFloat() / grid.rows
+                HomeGridLayout(items = widgets, grid = grid, modifier = Modifier.fillMaxSize()) {
+                    widgets.forEach { item ->
+                        key(item.id) {
+                            Box(Modifier.fillMaxSize()) {
+                                val info = remember(item.id) { (item as? HomeItem.AndroidWidget)?.let { host.providerInfo(it.appWidgetId) } }
+                                val limits = spanLimits(item, info, cellWidth, cellHeight, grid)
+                                if (!limits.isFixed) {
+                                    ResizeGrip(item, limits, cellWidth, cellHeight, { x, y -> viewModel.resizeWidget(item.id, x, y) }, Modifier.align(Alignment.BottomEnd))
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

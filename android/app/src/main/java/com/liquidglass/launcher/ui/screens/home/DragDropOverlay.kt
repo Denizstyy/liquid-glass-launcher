@@ -28,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
@@ -254,12 +253,10 @@ fun DragPreview(state: DragDropState, content: @Composable (HomeItem) -> Unit) {
                 IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt())
             }
             .size(with(density) { size.width.toDp() }, with(density) { size.height.toDp() })
+            // Fully opaque: a translucent layer is cut to its size before it is lifted.
             .graphicsLayer {
                 scaleX = lift.value
                 scaleY = lift.value
-                alpha = 0.96f
-                // Without a buffer of its own size, which would cut off the label.
-                compositingStrategy = CompositingStrategy.ModulateAlpha
             },
         contentAlignment = Alignment.Center,
     ) {

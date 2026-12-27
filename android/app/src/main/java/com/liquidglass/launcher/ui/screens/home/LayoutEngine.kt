@@ -304,6 +304,26 @@ object LayoutEngine {
         else -> item
     }
 
+    /**
+     * Gives a widget another size where it stands. Only free cells are taken: when the wished size
+     * does not fit, one side of it may; otherwise nothing changes.
+     */
+    fun resizeWidget(layout: LauncherLayout, id: String, spanX: Int, spanY: Int, grid: GridConfig): LauncherLayout {
+        val page = layout.pages.getOrNull(pageIndexOf(layout, id)) ?: return layout
+        val item = page.items.first { it.id == id }
+        if (!item.isWidget) return layout
+        val occ = occupancy(page.items, grid, exclude = setOf(id))
+        val size = listOf(spanX to spanY, spanX to item.spanY, item.spanX to spanY)
+            .firstOrNull { (x, y) -> x > 0 && y > 0 && fits(occ, item.x, item.y, x, y, grid) } ?: return layout
+        return replaceItem(layout, id) {
+            when (it) {
+                is HomeItem.BuiltInWidget -> it.copy(spanX = size.first, spanY = size.second)
+                is HomeItem.AndroidWidget -> it.copy(spanX = size.first, spanY = size.second)
+                else -> it
+            }
+        }
+    }
+
     /** First free spot starting at [startPage]; appends a page when everything is full. */
     fun placeAnywhere(layout: LauncherLayout, item: HomeItem, grid: GridConfig, startPage: Int = 0): LauncherLayout {
         val fitted = clampSpan(item, grid)

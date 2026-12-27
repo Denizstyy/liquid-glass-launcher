@@ -50,6 +50,7 @@ import com.liquidglass.launcher.model.HomeItem
 import com.liquidglass.launcher.model.appKeys
 import com.liquidglass.launcher.model.LauncherLayout
 import com.liquidglass.launcher.model.LauncherSettings
+import com.liquidglass.launcher.model.WorldCity
 import com.liquidglass.launcher.model.toConfig
 import com.liquidglass.launcher.ui.theme.CodeWallpaper
 import com.liquidglass.launcher.ui.theme.WallpaperState
@@ -92,6 +93,8 @@ sealed interface Overlay {
     /** Why locking by a double tap needs an accessibility service, before Android asks for it. */
     data class ScreenLockAccess(val fromSettings: Boolean) : Overlay
     data object Assistant : Overlay
+    /** Which cities the world clock shows. */
+    data object WorldCities : Overlay
     /** Menu of an app, opened by holding its icon anywhere. */
     data class AppActions(
         val appKey: String,
@@ -380,8 +383,27 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             is HomeItem.Folder -> {
                 _uiState.update { it.copy(openFolderId = item.id) }
             }
+            is HomeItem.BuiltInWidget -> if (!state.isJiggleMode) onWidgetTap(item.type)
             else -> Unit
         }
+    }
+
+    private fun onWidgetTap(type: BuiltInWidgetType) = when (type) {
+        BuiltInWidgetType.CALENDAR ->
+            send(LauncherEvent.StartIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR), "Takvim uygulaması bulunamadı"))
+        BuiltInWidgetType.WORLD_CLOCK -> _uiState.update { it.copy(overlay = Overlay.WorldCities) }
+        else -> Unit
+    }
+
+    /** Adds a city to the world clock or takes it off; a full clock takes no more. */
+    fun toggleWorldCity(city: WorldCity) = updateSettings {
+        val shown = it.worldCities
+        it.copy(worldCities = if (city.name in shown) shown - city.name else if (shown.size < WorldCity.MAX_SHOWN) shown + city.name else shown)
+    }
+
+    fun resizeWidget(itemId: String, spanX: Int, spanY: Int) {
+        val grid = _uiState.value.grid
+        mutateLayout { LayoutEngine.resizeWidget(it, itemId, spanX, spanY, grid) }
     }
 
     fun onAppTap(app: AppInfo, bounds: Rect?) {
