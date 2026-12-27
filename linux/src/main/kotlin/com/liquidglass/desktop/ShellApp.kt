@@ -123,7 +123,7 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
     // Rounded popups need per-pixel translucency, which only works under a compositor; under
     // Wayland the compositor blends XWayland windows itself.
     val translucentPopups = remember {
-        (x11.compositing() || WaylandConnection.socketPath() != null) && GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice
+        popupsMayBeTranslucent(x11.compositing(), wayland = WaylandConnection.socketPath() != null, nvidia = NVIDIA_DRIVER.exists()) && GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice
             .isWindowTranslucencySupported(java.awt.GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSLUCENT)
     }
 
@@ -391,6 +391,17 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
         }
     }
 }
+
+/** Present while NVIDIA's own kernel driver is loaded (not with nouveau). */
+private val NVIDIA_DRIVER = java.io.File("/proc/driver/nvidia/version")
+
+/**
+ * Whether popups get rounded, see-through corners. With NVIDIA's driver under Wayland they are
+ * opaque: opening one, the shell's only kind of transparent window, froze the whole screen
+ * (seen with an RTX 3050 on labwc 0.9.3).
+ */
+internal fun popupsMayBeTranslucent(compositing: Boolean, wayland: Boolean, nvidia: Boolean): Boolean =
+    if (wayland) !nvidia else compositing
 
 /** How long a window must stay unfocused before it counts as left (focus can bounce). */
 const val FOCUS_SETTLE_MS = 250L
