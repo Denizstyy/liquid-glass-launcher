@@ -216,7 +216,7 @@ class MainActivity : ComponentActivity() {
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", event.packageName, null)),
                 "Uygulama bilgisi açılamadı",
             )
-            is LauncherEvent.StartWidgetBinding -> startWidgetBinding(event.provider, event.page)
+            is LauncherEvent.StartWidgetBinding -> startWidgetBinding(event.provider, event.page, event.itemId)
             is LauncherEvent.WebSearch -> webSearch(event.query)
             is LauncherEvent.OpenUrl -> safeStart(Intent(Intent.ACTION_VIEW, event.url.toUri()), "Tarayıcı bulunamadı")
             is LauncherEvent.StoreSearch -> storeSearch(event.query)
@@ -460,7 +460,7 @@ class MainActivity : ComponentActivity() {
 
     // ---------------------------------------------------------------- widgets
 
-    private fun startWidgetBinding(provider: ComponentName, page: Int) {
+    private fun startWidgetBinding(provider: ComponentName, page: Int, itemId: String?) {
         val host = container.widgetHostManager
         val id = try {
             host.allocateId()
@@ -468,7 +468,7 @@ class MainActivity : ComponentActivity() {
             viewModel.onAndroidWidgetFailed("Widget için yer ayrılamadı")
             return
         }
-        val pending = PendingWidget(id, provider, page)
+        val pending = PendingWidget(id, provider, page, itemId)
         pendingWidget = pending
         if (host.bindIfAllowed(id, provider)) {
             continueWidgetSetup(pending)
@@ -520,11 +520,15 @@ class MainActivity : ComponentActivity() {
         val cellW = cellWidthPx.takeIf { it > 0f } ?: (metrics.widthPixels / grid.columns.toFloat())
         val cellH = cellHeightPx.takeIf { it > 0f } ?: (metrics.heightPixels * 0.7f / grid.rows)
         val (spanX, spanY) = if (info != null) {
-            host.spanFor(info.minWidth, info.minHeight, cellW, cellH, grid.columns, grid.rows)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellWidth > 0 && info.targetCellHeight > 0) {
+                info.targetCellWidth.coerceAtMost(grid.columns) to info.targetCellHeight.coerceAtMost(grid.rows)
+            } else {
+                host.spanFor(info.minWidth, info.minHeight, cellW, cellH, grid.columns, grid.rows)
+            }
         } else {
             2 to 2
         }
-        viewModel.onAndroidWidgetReady(pending.appWidgetId, pending.provider, spanX, spanY, pending.page)
+        viewModel.onAndroidWidgetReady(pending.appWidgetId, pending.provider, spanX, spanY, pending.page, pending.itemId)
     }
 
     private fun abandonWidget(pending: PendingWidget, message: String?) {
@@ -558,23 +562,25 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
     }
 
-    private data class PendingWidget(val appWidgetId: Int, val provider: ComponentName, val page: Int) {
+    private data class PendingWidget(val appWidgetId: Int, val provider: ComponentName, val page: Int, val itemId: String?) {
         fun writeTo(bundle: Bundle) {
             bundle.putInt(KEY_ID, appWidgetId)
             bundle.putString(KEY_PROVIDER, provider.flattenToString())
             bundle.putInt(KEY_PAGE, page)
+            bundle.putString(KEY_ITEM, itemId)
         }
 
         companion object {
             private const val KEY_ID = "pending_widget_id"
             private const val KEY_PROVIDER = "pending_widget_provider"
             private const val KEY_PAGE = "pending_widget_page"
+            private const val KEY_ITEM = "pending_widget_item"
 
             fun fromBundle(bundle: Bundle): PendingWidget? {
                 val id = bundle.getInt(KEY_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
                 if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return null
                 val provider = bundle.getString(KEY_PROVIDER)?.let(ComponentName::unflattenFromString) ?: return null
-                return PendingWidget(id, provider, bundle.getInt(KEY_PAGE, 0))
+                return PendingWidget(id, provider, bundle.getInt(KEY_PAGE, 0), bundle.getString(KEY_ITEM))
             }
         }
     }

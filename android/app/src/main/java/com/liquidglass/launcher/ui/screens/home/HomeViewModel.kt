@@ -154,7 +154,7 @@ sealed interface LauncherEvent {
     data class Uninstall(val app: AppInfo) : LauncherEvent
     data class OpenAppDetails(val packageName: String) : LauncherEvent
     data class ScrollToPage(val page: Int, val animate: Boolean) : LauncherEvent
-    data class StartWidgetBinding(val provider: ComponentName, val page: Int) : LauncherEvent
+    data class StartWidgetBinding(val provider: ComponentName, val page: Int, /** The widget it is for, when it is on the home screen already. */ val itemId: String? = null) : LauncherEvent
     data class WebSearch(val query: String) : LauncherEvent
     data class StoreSearch(val query: String) : LauncherEvent
     data class CopyText(val text: String) : LauncherEvent
@@ -475,7 +475,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             }
             is HomeItem.Shortcut -> if (!state.isJiggleMode) send(LauncherEvent.LaunchPinned(item, bounds))
             is HomeItem.BuiltInWidget -> if (!state.isJiggleMode) onWidgetTap(item.type)
-            else -> Unit
+            is HomeItem.AndroidWidget -> if (!state.isJiggleMode && widgetHost.providerInfo(item.appWidgetId) == null) setUpWidget(item)
         }
     }
 
@@ -934,11 +934,29 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         send(LauncherEvent.StartWidgetBinding(entry.provider, currentPage))
     }
 
-    /** Called by the activity once the widget id is bound (and configured if required). */
-    fun onAndroidWidgetReady(appWidgetId: Int, provider: ComponentName, spanX: Int, spanY: Int, page: Int) {
+    /** A widget Android no longer knows: from a backup, or its app was away. */
+    fun setUpWidget(item: HomeItem.AndroidWidget) {
+        val provider = ComponentName.unflattenFromString(item.provider)
+        if (provider == null || !widgetHost.isInstalled(provider)) {
+            send(LauncherEvent.Message("Bu widget'ın uygulaması yüklü değil"))
+        } else {
+            send(LauncherEvent.StartWidgetBinding(provider, currentPage, item.id))
+        }
+    }
+
+    /** Called by the activity once the widget id is bound (and configured if required); [itemId] is the widget that waited for it. */
+    fun onAndroidWidgetReady(appWidgetId: Int, provider: ComponentName, spanX: Int, spanY: Int, page: Int, itemId: String? = null) {
         viewModelScope.launch {
             // Android may have ended the launcher while the widget's setup screen was open.
-            val grid = uiState.first { it.isReady }.grid
+            val ready = uiState.first { it.isReady }
+            val grid = ready.grid
+            val waiting = ready.layout.pages.flatMap { it.items }.firstOrNull { it.id == itemId } as? HomeItem.AndroidWidget
+            if (waiting != null) {
+                mutateLayout { LayoutEngine.withWidgetId(it, waiting.id, appWidgetId) }
+                widgetHost.release(appWidgetId)
+                if (waiting.appWidgetId != LayoutEngine.NO_WIDGET) widgetHost.deleteId(waiting.appWidgetId)
+                return@launch
+            }
             val widget = HomeItem.AndroidWidget(
                 id = LayoutEngine.newId("awidget"),
                 appWidgetId = appWidgetId,
@@ -1129,7 +1147,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 send(LauncherEvent.ScrollToPage(0, animate = true))
             }
             val lost = bound?.second ?: 0
-            send(LauncherEvent.Message(if (lost == 0) "Yedek geri yüklendi" else "Yedek geri yüklendi; $lost widget'ı elle yeniden ekle"))
+            send(LauncherEvent.Message(if (lost == 0) "Yedek geri yüklendi" else "Yedek geri yüklendi; $lost widget'ı kurmak için üstüne dokun"))
             if (plan.settings.lockScreenEnabled && !state.settings.lockScreenEnabled) send(LauncherEvent.LockScreenSetup)
         }
     }
@@ -1137,10 +1155,14 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private suspend fun installedIconPacks(): Set<String> =
         container.iconPackManager.discoverPacks().mapTo(HashSet()) { it.packageName }
 
-    /** Widgets already on the home screen keep their id, and with it whatever was set up in them. */
+    /**
+     * Widgets already on the home screen keep their id, and with it whatever was set up in them. Those
+     * that need the user's yes stay in their place, waiting for a tap; the second value counts them.
+     */
     private fun bindWidgets(layout: LauncherLayout, now: LauncherLayout): Pair<LauncherLayout, Int> {
         val free = now.pages.flatMap { it.items }.filterIsInstance<HomeItem.AndroidWidget>()
             .filter { widgetHost.providerInfo(it.appWidgetId) != null }.toMutableList()
+        var waiting = 0
         return PhoneBackup.withWidgets(layout) { widget ->
             val same = free.filter { it.provider == widget.provider }
             val mine = same.firstOrNull { it.appWidgetId == widget.appWidgetId } ?: same.firstOrNull()
@@ -1148,9 +1170,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 free.remove(mine)
                 mine.appWidgetId
             } else {
-                ComponentName.unflattenFromString(widget.provider)?.let(widgetHost::bindSilently)
+                ComponentName.unflattenFromString(widget.provider)?.takeIf(widgetHost::isInstalled)?.let { provider ->
+                    widgetHost.bindSilently(provider) ?: LayoutEngine.NO_WIDGET.also { waiting++ }
+                }
             }
-        }
+        }.first to waiting
     }
 
     fun markWallpaperPermissionAsked() = updateSettings { it.copy(wallpaperPermissionAsked = true) }

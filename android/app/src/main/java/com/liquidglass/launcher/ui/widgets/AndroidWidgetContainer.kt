@@ -1,5 +1,25 @@
 package com.liquidglass.launcher.ui.widgets
 
+import androidx.compose.foundation.text.input.maxLengthTrim
+import com.liquidglass.launcher.ui.components.glassTapTarget
+import com.liquidglass.launcher.data.widgets.WidgetPreview
+import com.liquidglass.launcher.data.apps.AppSearchEngine
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.imePadding
+import android.widget.FrameLayout
 import com.liquidglass.launcher.ui.glass.LocalGlassBackdrop
 import com.liquidglass.launcher.ui.glass.GlassBackdrop
 import androidx.compose.runtime.CompositionLocalProvider
@@ -82,12 +102,17 @@ private val WidgetShape = RoundedCornerShape(26.dp)
  * (jiggle mode) a transparent layer swallows touches so the provider never receives them.
  */
 @Composable
-fun AndroidWidgetContainer(item: HomeItem.AndroidWidget, interactive: Boolean, modifier: Modifier = Modifier) {
+fun AndroidWidgetContainer(item: HomeItem.AndroidWidget, interactive: Boolean, onSetUp: (HomeItem.AndroidWidget) -> Unit, modifier: Modifier = Modifier) {
     val host = LocalWidgetHost.current
-    val available = remember(item.appWidgetId) { host.providerInfo(item.appWidgetId) != null }
+    var available by remember(item.appWidgetId) { mutableStateOf(host.providerInfo(item.appWidgetId) != null) }
+    // The widget's app may have been updated or installed again meanwhile.
+    LifecycleResumeEffect(item.appWidgetId) {
+        available = host.providerInfo(item.appWidgetId) != null
+        onPauseOrDispose { }
+    }
     GlassSurface(modifier = modifier, shape = WidgetShape, pressScaleFactor = 1f) {
         if (!available) {
-            UnavailableWidget(item)
+            UnavailableWidget(item, onSetUp = if (interactive) ({ onSetUp(item) }) else null)
         } else {
             BoxWithConstraints(Modifier.fillMaxSize().clip(WidgetShape)) {
                 val widthDp = maxWidth.value.roundToInt()
@@ -126,21 +151,37 @@ fun AndroidWidgetContainer(item: HomeItem.AndroidWidget, interactive: Boolean, m
     }
 }
 
+/** [onSetUp] is only for screen readers: the cell around the widget takes the taps. */
 @Composable
-private fun UnavailableWidget(item: HomeItem.AndroidWidget) {
+private fun UnavailableWidget(item: HomeItem.AndroidWidget, onSetUp: (() -> Unit)?) {
     val style = LocalGlassStyle.current
-    val label = remember(item.provider) {
-        ComponentName.unflattenFromString(item.provider)?.packageName ?: item.provider
-    }
+    val host = LocalWidgetHost.current
+    val app = remember(item.provider) { ComponentName.unflattenFromString(item.provider)?.let(host::appLabel) }
     Column(
-        modifier = Modifier.fillMaxSize().padding(14.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .semantics(mergeDescendants = true) { if (app != null && onSetUp != null) onClick("Kur") { onSetUp(); true } }
+            .padding(10.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         GlassGlyph(Glyph.Widget, style.secondaryContent, size = 22.dp)
         Spacer(Modifier.height(6.dp))
-        Text("Widget kullanılamıyor", color = style.content, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-        Text(label, color = style.secondaryContent, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            app ?: "Widget kullanılamıyor",
+            color = style.content,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            if (app != null) "Kurmak için dokun" else "Uygulaması yüklü değil",
+            color = style.secondaryContent,
+            style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -152,11 +193,16 @@ fun WidgetPickerSheet(
     providers: List<WidgetProviderEntry>,
     onAddBuiltIn: (BuiltInWidgetType, Int, Int) -> Unit,
     onAddAndroid: (WidgetProviderEntry) -> Unit,
+    cellsOf: (WidgetProviderEntry) -> Pair<Int, Int>,
     onDismiss: () -> Unit,
 ) {
     val style = LocalGlassStyle.current
-    val grouped = remember(providers) {
-        providers.groupBy { it.appLabel }.entries.sortedWith(compareBy(turkishOrder()) { it.key })
+    val filterState = rememberTextFieldState()
+    val filter = AppSearchEngine.normalize(filterState.text.toString())
+    fun fits(vararg texts: String) = texts.any { filter in AppSearchEngine.normalize(it) }
+    val builtIn = remember(filter) { BuiltInWidgetType.entries.filter { fits(it.displayName, it.description) } }
+    val grouped = remember(providers, filter) {
+        providers.filter { fits(it.appLabel, it.label) }.groupBy { it.appLabel }.entries.sortedWith(compareBy(turkishOrder()) { it.key })
     }
     Box(
         Modifier
@@ -182,20 +228,21 @@ fun WidgetPickerSheet(
                     Text("Widget Ekle", style = MaterialTheme.typography.headlineSmall, color = style.content, modifier = Modifier.weight(1f))
                     GlassPillButton(onClick = onDismiss, text = "Kapat")
                 }
+                PickerSearchField(filterState)
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().imePadding(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 14.dp, end = 14.dp, bottom = 24.dp),
                 ) {
-                    item(key = "builtin_header") { SectionHeader("LIQUID GLASS") }
-                    items(BuiltInWidgetType.entries, key = { "builtin_${it.name}" }) { type ->
+                    if (builtIn.isNotEmpty()) item(key = "builtin_header") { SectionHeader("LIQUID GLASS") }
+                    items(builtIn, key = { "builtin_${it.name}" }) { type ->
                         BuiltInPickerCard(type, onAddBuiltIn)
                     }
-                    item(key = "android_header") { SectionHeader("Uygulama Widget'ları") }
-                    if (grouped.isEmpty()) {
+                    if (filter.isEmpty() || grouped.isNotEmpty()) item(key = "android_header") { SectionHeader("Uygulama Widget'ları") }
+                    if (grouped.isEmpty() && (filter.isEmpty() || builtIn.isEmpty())) {
                         item(key = "android_empty") {
                             Text(
-                                "Yüklü uygulama widget'ı bulunamadı ya da liste yükleniyor.",
+                                if (filter.isEmpty()) "Yüklü uygulama widget'ı bulunamadı ya da liste yükleniyor." else "Eşleşen widget yok",
                                 color = style.secondaryContent,
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(horizontal = 8.dp),
@@ -207,7 +254,7 @@ fun WidgetPickerSheet(
                             Text(appLabel, color = style.content, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
                         }
                         items(entries, key = { it.provider.flattenToString() }) { entry ->
-                            AndroidProviderCard(entry, onAddAndroid)
+                            AndroidProviderCard(entry, cellsOf(entry), onAddAndroid)
                         }
                     }
                 }
@@ -277,59 +324,119 @@ private fun BuiltInPickerCard(type: BuiltInWidgetType, onAdd: (BuiltInWidgetType
 }
 
 @Composable
-private fun AndroidProviderCard(entry: WidgetProviderEntry, onAdd: (WidgetProviderEntry) -> Unit) {
+private fun PickerSearchField(state: TextFieldState) {
+    val style = LocalGlassStyle.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
+            .height(44.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(style.content.copy(alpha = 0.10f))
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlassGlyph(Glyph.Search, style.secondaryContent, size = 16.dp)
+        Spacer(Modifier.width(10.dp))
+        BasicTextField(
+            state = state,
+            lineLimits = TextFieldLineLimits.SingleLine,
+            inputTransformation = InputTransformation.maxLengthTrim(60),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = style.content),
+            cursorBrush = SolidColor(style.accent),
+            modifier = Modifier.weight(1f).semantics { contentDescription = "Widget ara" },
+            decorator = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (state.text.isEmpty()) Text("Widget ya da uygulama ara", style = MaterialTheme.typography.bodyLarge, color = style.secondaryContent)
+                    inner()
+                }
+            },
+        )
+        if (state.text.isNotEmpty()) {
+            Box(Modifier.semantics { contentDescription = "Aramayı temizle" }.glassTapTarget { state.clearText() }) { GlassGlyph(Glyph.Close, style.secondaryContent, size = 15.dp) }
+        }
+    }
+}
+
+private val PreviewHeight = 120.dp
+
+@Composable
+private fun AndroidProviderCard(entry: WidgetProviderEntry, cells: Pair<Int, Int>, onAdd: (WidgetProviderEntry) -> Unit) {
     val style = LocalGlassStyle.current
     val host = LocalWidgetHost.current
     val density = LocalDensity.current
-    var preview by remember(entry.provider) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(entry.provider) {
-        val dpi = (density.density * 160f).roundToInt()
-        val drawable: Drawable? = host.loadPreview(entry.provider, dpi)
-        preview = drawable?.let { d ->
-            withContext(Dispatchers.Default) {
-                try {
-                    val maxPx = with(density) { 220.dp.roundToPx() }
-                    val w = d.intrinsicWidth.takeIf { it > 0 } ?: maxPx
-                    val h = d.intrinsicHeight.takeIf { it > 0 } ?: maxPx
-                    val scale = minOf(1f, maxPx.toFloat() / maxOf(w, h))
-                    d.toBitmap((w * scale).roundToInt().coerceAtLeast(1), (h * scale).roundToInt().coerceAtLeast(1)).asImageBitmap()
-                } catch (e: RuntimeException) {
-                    null
-                } catch (e: OutOfMemoryError) {
-                    null
-                }
+    val context = LocalContext.current
+    var preview by remember(entry.provider) { mutableStateOf<WidgetPreview?>(null) }
+    LaunchedEffect(entry.provider) { preview = host.loadPreview(entry.provider, (density.density * 160f).roundToInt()) }
+    // Its layout is the other app's; one that cannot be shown here is left out.
+    val live = remember(preview) {
+        (preview as? WidgetPreview.Live)?.let { shown ->
+            try {
+                shown.views.apply(context, FrameLayout(context))
+            } catch (e: RuntimeException) {
+                null
             }
         }
+    }
+    val still = (preview as? WidgetPreview.Live)?.other ?: preview
+    val image by produceState<ImageBitmap?>(null, still) {
+        val drawable = when (val shown = still) {
+            is WidgetPreview.Picture -> shown.image
+            is WidgetPreview.Icon -> shown.image
+            else -> null
+        }
+        value = drawable?.let { withContext(Dispatchers.Default) { it.toPicture(with(density) { 260.dp.roundToPx() }) } }
     }
     GlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         onClick = { onAdd(entry) },
     ) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(72.dp).clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                val bitmap = preview
-                if (bitmap != null) {
-                    Image(bitmap, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-                } else {
-                    GlassGlyph(Glyph.Widget, style.secondaryContent, size = 26.dp)
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            val picture = image?.takeIf { still is WidgetPreview.Picture }
+            if (live != null || picture != null) {
+                Box(Modifier.fillMaxWidth().padding(bottom = 10.dp), contentAlignment = Alignment.Center) {
+                    if (live != null) {
+                        Box(Modifier.miniature(DpSize(80.dp * cells.first, 90.dp * cells.second), PreviewHeight).clip(RoundedCornerShape(20.dp))) {
+                            AndroidView(factory = { live }, modifier = Modifier.fillMaxSize())
+                        }
+                        // The sample's own buttons do nothing; the card takes the tap.
+                        Box(Modifier.matchParentSize().pointerInput(Unit) { })
+                    } else if (picture != null) {
+                        Image(picture, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.height(PreviewHeight))
+                    }
                 }
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(entry.label, color = style.content, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val dpW = with(density) { entry.minWidthPx.toDp().value.roundToInt() }
-                val dpH = with(density) { entry.minHeightPx.toDp().value.roundToInt() }
-                Text(
-                    text = buildString {
-                        append("${dpW}×${dpH} dp")
-                        if (entry.needsConfiguration) append(" · Yapılandırma gerekir")
-                    },
-                    color = style.secondaryContent,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (live == null && picture == null) {
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                        image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
+                            ?: GlassGlyph(Glyph.Widget, style.secondaryContent, size = 26.dp)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(entry.label, color = style.content, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        text = "${cells.first}×${cells.second}" + if (entry.needsConfiguration) " · Eklerken ayarları açılır" else "",
+                        color = style.secondaryContent,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                GlassGlyph(Glyph.Plus, style.accent, size = 20.dp)
             }
-            GlassGlyph(Glyph.Plus, style.accent, size = 20.dp)
         }
     }
+}
+
+/** At most [maxPx] on its longer side; null when it cannot be drawn. */
+private fun Drawable.toPicture(maxPx: Int): ImageBitmap? = try {
+    val w = intrinsicWidth.takeIf { it > 0 } ?: maxPx
+    val h = intrinsicHeight.takeIf { it > 0 } ?: maxPx
+    val scale = minOf(1f, maxPx.toFloat() / maxOf(w, h))
+    toBitmap((w * scale).roundToInt().coerceAtLeast(1), (h * scale).roundToInt().coerceAtLeast(1)).asImageBitmap()
+} catch (e: RuntimeException) {
+    null
+} catch (e: OutOfMemoryError) {
+    null
 }

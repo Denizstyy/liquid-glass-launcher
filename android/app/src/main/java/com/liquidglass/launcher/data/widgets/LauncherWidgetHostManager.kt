@@ -8,10 +8,12 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.widget.RemoteViews
 import androidx.compose.runtime.Immutable
 import com.liquidglass.launcher.data.apps.turkishOrder
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +29,19 @@ data class WidgetProviderEntry(
     val minWidthPx: Int,
     val minHeightPx: Int,
     val needsConfiguration: Boolean,
+    /** The size its app wishes for on a home screen, in cells; 0 when it does not say. */
+    val cellsX: Int = 0,
+    val cellsY: Int = 0,
 )
+
+/** What a widget looks like, as far as its app tells. */
+sealed interface WidgetPreview {
+    /** The widget itself with sample content; [other] is for when it cannot be drawn here. */
+    data class Live(val views: RemoteViews, val other: WidgetPreview?) : WidgetPreview
+    data class Picture(val image: Drawable) : WidgetPreview
+    /** Only the app's icon. */
+    data class Icon(val image: Drawable) : WidgetPreview
+}
 
 /**
  * Thin, defensive wrapper over [AppWidgetHost] / [AppWidgetManager]. Every platform call is
@@ -109,7 +123,7 @@ class LauncherWidgetHostManager(context: Context) {
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider)
 
     fun providerInfo(appWidgetId: Int): AppWidgetProviderInfo? = try {
-        appWidgetManager.getAppWidgetInfo(appWidgetId)
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) null else appWidgetManager.getAppWidgetInfo(appWidgetId)
     } catch (e: RuntimeException) {
         null
     }
@@ -180,6 +194,8 @@ class LauncherWidgetHostManager(context: Context) {
                     minWidthPx = info.minWidth,
                     minHeightPx = info.minHeight,
                     needsConfiguration = needsConfiguration(info),
+                    cellsX = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) info.targetCellWidth else 0,
+                    cellsY = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) info.targetCellHeight else 0,
                 )
             } catch (e: RuntimeException) {
                 null
@@ -187,10 +203,33 @@ class LauncherWidgetHostManager(context: Context) {
         }.sortedWith(compareBy<WidgetProviderEntry, String>(turkishOrder()) { it.appLabel }.thenBy(turkishOrder()) { it.label })
     }
 
-    suspend fun loadPreview(provider: ComponentName, density: Int): Drawable? = withContext(Dispatchers.IO) {
+    /** Whether the widget's app is on this phone. */
+    fun isInstalled(provider: ComponentName): Boolean = try {
+        appWidgetManager.installedProviders.any { it.provider == provider }
+    } catch (e: RuntimeException) {
+        false
+    }
+
+    /** The name of the app [provider] is from; null when it is not installed. */
+    fun appLabel(provider: ComponentName): String? = try {
+        val pm = appContext.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(provider.packageName, 0)).toString()
+    } catch (e: PackageManager.NameNotFoundException) {
+        null
+    }
+
+    suspend fun loadPreview(provider: ComponentName, density: Int): WidgetPreview? = withContext(Dispatchers.IO) {
         try {
             val info = appWidgetManager.installedProviders.firstOrNull { it.provider == provider } ?: return@withContext null
-            info.loadPreviewImage(appContext, density) ?: info.loadIcon(appContext, density)
+            val still = info.loadPreviewImage(appContext, density)?.let(WidgetPreview::Picture) ?: info.loadIcon(appContext, density)?.let(WidgetPreview::Icon)
+            // Newer apps draw their preview; many of them no longer bring a picture.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                appWidgetManager.getWidgetPreview(provider, null, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)?.let { return@withContext WidgetPreview.Live(it, still) }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.previewLayout != 0) {
+                return@withContext WidgetPreview.Live(RemoteViews(provider.packageName, info.previewLayout), still)
+            }
+            still
         } catch (e: RuntimeException) {
             null
         } catch (e: OutOfMemoryError) {

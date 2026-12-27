@@ -1,22 +1,33 @@
 package com.liquidglass.launcher
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import com.liquidglass.launcher.data.notifications.LockNotification
 import com.liquidglass.launcher.data.notifications.NotificationsState
 import com.liquidglass.launcher.model.LauncherSettings
 import com.liquidglass.launcher.model.LockNotificationPrivacy
 import com.liquidglass.launcher.ui.screens.lock.LockScreen
 import com.liquidglass.launcher.ui.screens.lock.LockScreenModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w393dp-h868dp-440dpi")
@@ -62,6 +73,45 @@ class LockPrivacyTest {
         count("Uygulama", 0)
         count("Gizli metin", 0)
         rule.onNodeWithText("2 bildirim").assertIsDisplayed()
+    }
+
+    @Test fun anAppsNotificationsLieInOnePile() {
+        val now = System.currentTimeMillis()
+        val items = MutableStateFlow(
+            listOf("chat" to "Üçüncü", "bank" to "Dekont", "chat" to "İkinci", "chat" to "Birinci").mapIndexed { i, (app, title) ->
+                LockNotification("k$i", app, "Uygulama $app", title, "metin", now - i * 60_000, redacted = false)
+            },
+        )
+        // As Android does: this one may not be cleared.
+        val dismiss = { key: String -> if (key != "k1") items.value = items.value.filter { it.key != key } }
+        lateinit var view: View
+        rule.setContent {
+            view = LocalView.current
+            val list by items.collectAsState()
+            val model = LockScreenModel(LauncherSettings(), false, NotificationsState(connected = true, lockItems = list), null, emptyMap(), false, false, false)
+            LockScreen(model, {}, {}, dismiss, {}, {}, {}, {}, {}, {})
+        }
+        count("Üçüncü", 1)
+        count("Birinci", 0)
+        count("Dekont", 1)
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        File("build/screenshots").apply { mkdirs() }.resolve("lock-pile.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        rule.onNodeWithText("2 bildirim daha").performClick()
+        count("Birinci", 1)
+        count("bildirim daha", 0)
+
+        // One that stays comes back into view.
+        rule.onNodeWithText("Dekont").performTouchInput { swipeLeft(startX = right * 0.9f, endX = -width * 1f) }
+        rule.mainClock.advanceTimeBy(3000)
+        rule.onNodeWithText("Dekont").assertIsDisplayed()
+
+        rule.onNodeWithText("İkinci").performTouchInput { swipeLeft(startX = right * 0.9f, endX = -width * 1f) }
+        rule.mainClock.advanceTimeBy(3000)
+        assertEquals(listOf("k0", "k1", "k3"), items.value.map { it.key })
+        rule.onNodeWithText("Tümünü temizle").performClick()
+        assertEquals(listOf("k1"), items.value.map { it.key })
+        count("Tümünü temizle", 0)
     }
 
     @Test fun resettingTheLookRevealsNothing() {
