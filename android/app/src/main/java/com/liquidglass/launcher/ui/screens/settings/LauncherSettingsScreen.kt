@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -105,6 +106,8 @@ fun LauncherSettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    // Ends the list above the keyboard, so the text field being typed in scrolls into view.
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 14.dp)
                     .navigationBarsPadding(),

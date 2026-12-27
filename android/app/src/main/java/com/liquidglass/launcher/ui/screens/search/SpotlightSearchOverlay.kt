@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -42,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -202,7 +204,19 @@ fun SpotlightSearchOverlay(
                 )
             }
             Spacer(Modifier.height(16.dp))
+            // The list holds on to the row at its top by key. The best match arrives above rows that are
+            // already there, so without this it would land out of sight.
+            val listState = rememberLazyListState()
+            val shown = Triple(query, results.query, results.bestMatch?.key)
+            val lastShown = remember { arrayOf<Any?>(shown) }
+            SideEffect {
+                if (lastShown[0] != shown) {
+                    lastShown[0] = shown
+                    listState.requestScrollToItem(0)
+                }
+            }
             LazyColumn(
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(18.dp),
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {

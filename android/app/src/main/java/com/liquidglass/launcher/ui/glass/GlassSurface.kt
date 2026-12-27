@@ -48,7 +48,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -254,9 +256,10 @@ fun GlassSurface(
                     try {
                         if (!clickable) {
                             while (true) {
-                                val event = awaitPointerEvent()
+                                // The light goes out when a page swipe or a list takes the finger over.
+                                val event = awaitPointerEvent(PointerEventPass.Final)
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
+                                if (!change.pressed || (change.isConsumed && change.positionChangedIgnoreConsumed())) break
                                 touch.position = change.position
                             }
                         } else {

@@ -179,7 +179,7 @@ fun WidgetPickerSheet(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 14.dp, end = 14.dp, bottom = 24.dp),
                 ) {
-                    item(key = "builtin_header") { SectionHeader("Liquid Glass") }
+                    item(key = "builtin_header") { SectionHeader("LIQUID GLASS") }
                     items(BuiltInWidgetType.entries, key = { "builtin_${it.name}" }) { type ->
                         BuiltInPickerCard(type, onAddBuiltIn)
                     }
@@ -219,7 +219,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.consumeT
 @Composable
 private fun SectionHeader(title: String) {
     Text(
-        text = title.uppercase(),
+        text = title.uppercase(TurkishLocale),
         color = LocalGlassStyle.current.secondaryContent,
         style = MaterialTheme.typography.labelMedium,
         modifier = Modifier.padding(start = 8.dp, top = 8.dp),

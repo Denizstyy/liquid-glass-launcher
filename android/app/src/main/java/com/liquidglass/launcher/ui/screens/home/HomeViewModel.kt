@@ -79,6 +79,7 @@ sealed interface Overlay {
     data object WidgetPicker : Overlay
     data class RemoveConfirm(val itemId: String) : Overlay
     data object ResetConfirm : Overlay
+    data object SettingsResetConfirm : Overlay
     /** A backup was picked; [text] says what restoring it would do. */
     data class RestoreConfirm(val backup: Backup, val text: String) : Overlay
     /** Why locking by a double tap needs an accessibility service, before Android asks for it. */
@@ -103,8 +104,6 @@ data class HomeUiState(
     val library: LibraryState = LibraryState.Empty,
     val iconPacks: List<IconPackInfo> = emptyList(),
     val widgetProviders: List<WidgetProviderEntry> = emptyList(),
-    val isLibraryVisible: Boolean = false,
-    val currentPage: Int = 0,
     /** What code mode shows, kept ready so the mode opens at once. */
     val codeTools: CodeToolbox<AppInfo> = CodeToolbox(),
 ) {
@@ -229,6 +228,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         ),
         keepLoaded = { _uiState.value.settings.tiniKeepLoaded },
     )
+
+    // Where the pager rests. Not part of the UI state: nothing draws it, and a change there would
+    // recompose every icon at the end of each swipe.
+    private var currentPage = 0
+    private var isLibraryVisible = false
 
     init {
         assistant.start()
@@ -378,9 +382,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun onCurrentPageChanged(page: Int, libraryVisible: Boolean) {
-        val state = _uiState.value
-        if (state.currentPage == page && state.isLibraryVisible == libraryVisible) return
-        _uiState.update { it.copy(currentPage = page, isLibraryVisible = libraryVisible) }
+        currentPage = page
+        isLibraryVisible = libraryVisible
     }
 
     // ------------------------------------------------------------------ removal
@@ -416,7 +419,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             return
         }
         val homePages = state.layout.pages.size
-        val start = if (state.isLibraryVisible) 0 else state.currentPage.coerceIn(0, (homePages - 1).coerceAtLeast(0))
+        val start = if (isLibraryVisible) 0 else currentPage.coerceIn(0, (homePages - 1).coerceAtLeast(0))
         mutateLayout { LayoutEngine.addApp(it, appKey, state.grid, start) }
         val page = _uiState.value.layout.pages.indexOfFirst { p -> p.items.any { appKey in it.appKeys } }.coerceAtLeast(0)
         query.value = ""
@@ -455,7 +458,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val state = _uiState.value
         mutateLayout { layout ->
             val removed = LayoutEngine.removeFromFolder(layout, folderId, appKey)
-            LayoutEngine.placeAnywhere(removed, HomeItem.App(LayoutEngine.newId("app"), appKey), state.grid, state.currentPage)
+            LayoutEngine.placeAnywhere(removed, HomeItem.App(LayoutEngine.newId("app"), appKey), state.grid, currentPage)
         }
         if (LayoutEngine.findFolder(_uiState.value.layout, folderId) == null) closeFolder()
     }
@@ -544,6 +547,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         _uiState.update { it.copy(overlay = Overlay.ResetConfirm) }
     }
 
+    fun requestSettingsReset() {
+        _uiState.update { it.copy(overlay = Overlay.SettingsResetConfirm) }
+    }
+
     fun dismissOverlay() {
         val overlay = _uiState.value.overlay
         if (overlay == Overlay.None) return
@@ -554,6 +561,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 _uiState.update { it.copy(overlay = Overlay.None) }
                 send(LauncherEvent.HideKeyboard)
             }
+            Overlay.SettingsResetConfirm -> _uiState.update { it.copy(overlay = Overlay.Settings) }
             is Overlay.ScreenLockAccess -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
             is Overlay.AppActions -> _uiState.update { it.copy(overlay = if (overlay.fromSearch) Overlay.Search else Overlay.None) }
             else -> _uiState.update { it.copy(overlay = Overlay.None) }
@@ -571,14 +579,14 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             spanX = spanX.coerceIn(1, grid.columns),
             spanY = spanY.coerceIn(1, grid.rows),
         )
-        mutateLayout { LayoutEngine.placeAnywhere(it, widget, grid, state.currentPage) }
+        mutateLayout { LayoutEngine.placeAnywhere(it, widget, grid, currentPage) }
         dismissOverlay()
         scrollToItem(widget.id)
     }
 
     fun requestAndroidWidget(entry: WidgetProviderEntry) {
         dismissOverlay()
-        send(LauncherEvent.StartWidgetBinding(entry.provider, _uiState.value.currentPage))
+        send(LauncherEvent.StartWidgetBinding(entry.provider, currentPage))
     }
 
     /** Called by the activity once the widget id is bound (and configured if required). */
@@ -647,6 +655,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun resetSettings() {
         updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked) }
+        _uiState.update { it.copy(overlay = Overlay.Settings) }
         send(LauncherEvent.Message("Ayarlar varsayılana döndürüldü"))
     }
 
@@ -858,7 +867,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             state.overlay == Overlay.Search -> closeSearch()
             state.openFolderId != null -> closeFolder()
             state.overlay != Overlay.None -> dismissOverlay()
-            state.isLibraryVisible -> send(LauncherEvent.ScrollToPage((state.layout.pages.size - 1).coerceAtLeast(0), animate = true))
+            isLibraryVisible -> send(LauncherEvent.ScrollToPage((state.layout.pages.size - 1).coerceAtLeast(0), animate = true))
             state.isJiggleMode -> exitJiggle()
         }
     }
