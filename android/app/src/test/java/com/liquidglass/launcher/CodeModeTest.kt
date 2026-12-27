@@ -231,11 +231,11 @@ class CodeModeTest {
         val x = 42f + 287f * (icon.x + 0.5f)
         val y = 36f + 360f * (icon.y + 0.5f)
 
-        // A long press on an icon starts dragging it (and adds an empty page to drop it on).
+        // A long press lifts the icon; nothing changes until the finger moves or lets go.
         finger.send(MotionEvent.ACTION_DOWN, x, y)
         pump(1_500)
-        assertTrue(vm.uiState.value.isJiggleMode)
-        assertEquals("the press is on the icon", before.layout.pages.size + 1, vm.uiState.value.layout.pages.size)
+        assertFalse(vm.uiState.value.isJiggleMode)
+        assertEquals(before.layout, vm.uiState.value.layout)
         pump(1_700)
         finger.send(MotionEvent.ACTION_UP, x, y)
         pump(200)
@@ -243,6 +243,7 @@ class CodeModeTest {
         assertTrue(open.isCodeMode)
         assertFalse(open.isJiggleMode)
         assertEquals(before.layout, open.layout)
+        assertEquals("the release opens no menu", Overlay.None, open.overlay)
         vm.exitCodeMode()
         pump(300)
         assertEquals(before.layout, vm.uiState.value.layout)

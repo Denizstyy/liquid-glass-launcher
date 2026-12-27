@@ -123,8 +123,8 @@ data class DragStartInfo(
 
 /**
  * Tap / long-press / edit-mode drag detection for launcher items (icons, folders, widgets).
- * Long press always starts a drag (the caller also enters edit mode); in edit mode a drag
- * starts as soon as the finger passes touch slop. Use [pass] = Initial for hosts whose
+ * Long press always hands the item to the drag layer, which tells a hold from a drag; in edit
+ * mode a drag starts as soon as the finger passes touch slop. Use [pass] = Initial for hosts whose
  * children consume events themselves (Android widget views).
  */
 @Composable

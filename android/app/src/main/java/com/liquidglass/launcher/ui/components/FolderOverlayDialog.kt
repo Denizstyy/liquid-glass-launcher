@@ -145,7 +145,6 @@ fun FolderOverlay(
     onAppTap: (AppInfo, androidx.compose.ui.geometry.Rect?) -> Unit,
     onAppDragStart: (AppInfo, DragStartInfo) -> Unit,
     onRemoveFromFolder: (String) -> Unit,
-    onEnterJiggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val style = LocalGlassStyle.current
@@ -228,10 +227,7 @@ fun FolderOverlay(
                                         key = app.key,
                                         allowDragStart = { isJiggle },
                                         onTap = { bounds -> if (!isJiggle) onAppTap(app, bounds) },
-                                        onDragStart = { info ->
-                                            if (!isJiggle) onEnterJiggle()
-                                            onAppDragStart(app, info)
-                                        },
+                                        onDragStart = { info -> onAppDragStart(app, info) },
                                     ),
                                 badge = if (isJiggle) {
                                     { RemoveBadge(onClick = { onRemoveFromFolder(app.key) }) }

@@ -79,12 +79,30 @@ class DragDropState {
 
     val isDragging: Boolean get() = payload != null
 
-    fun start(payload: DragPayload, info: DragStartInfo) {
+    /**
+     * False while a long press only holds the item. Letting go then opens its menu; edit mode and the
+     * drop targets wait for the finger to move.
+     */
+    var hasMoved by mutableStateOf(false)
+        private set
+    private var startPosition = Offset.Zero
+
+    fun start(payload: DragPayload, info: DragStartInfo, moved: Boolean) {
+        this.hasMoved = moved
+        this.startPosition = info.rootPosition
         this.grabOffset = info.grabOffset
         this.itemSize = info.itemSize
         this.pointerId = info.pointerId
         this.position = info.rootPosition
         this.payload = payload
+    }
+
+    /** Follows the finger; true once, when the hold turns into a drag. */
+    fun moveTo(position: Offset, slop: Float): Boolean {
+        this.position = position
+        if (hasMoved || (position - startPosition).getDistance() <= slop) return false
+        hasMoved = true
+        return true
     }
 
     fun end(): DragPayload? {
@@ -100,9 +118,10 @@ class DragDropState {
 /**
  * Root-level pointer tracker. Once a drag started (from any item, even one that is later
  * disposed by the pager), this follows the pointer in the Initial pass and consumes it so the
- * pager and items underneath stay still. Release calls [onRelease].
+ * pager and items underneath stay still. [onMoved] tells that a held item started to move,
+ * release calls [onRelease], with true when the system took the touch away instead.
  */
-fun Modifier.dragTracker(state: DragDropState, onRelease: () -> Unit): Modifier = pointerInput(state) {
+fun Modifier.dragTracker(state: DragDropState, onMoved: (DragPayload) -> Unit, onRelease: (cancelled: Boolean) -> Unit): Modifier = pointerInput(state) {
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -111,14 +130,17 @@ fun Modifier.dragTracker(state: DragDropState, onRelease: () -> Unit): Modifier 
             val change = event.changes.firstOrNull { it.id == id }
             if (change == null) {
                 // The dragging pointer vanished (e.g. it was released before tracking began).
-                if (event.changes.any { it.changedToDown() }) onRelease()
+                if (event.changes.any { it.changedToDown() }) onRelease(true)
                 continue
             }
+            // Nothing above this layer consumes touches, so a consumed release is Compose's own cancel.
+            val cancelled = change.isConsumed
             event.changes.forEach { it.consume() }
             if (change.pressed) {
-                state.position = change.position
+                // A finger resting on an icon wanders more than one that taps.
+                if (state.moveTo(change.position, viewConfiguration.touchSlop * 1.5f)) state.payload?.let(onMoved)
             } else {
-                onRelease()
+                onRelease(cancelled)
             }
         }
     }
