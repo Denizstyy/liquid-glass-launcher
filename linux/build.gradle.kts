@@ -82,8 +82,15 @@ val distDir = layout.buildDirectory.dir("dist")
 
 // jpackage copies resources without their permissions; the engine is a program.
 tasks.matching { it.name == "createDistributableImpl" }.configureEach {
-    val server = layout.buildDirectory.file("compose/binaries/main/app/liquid-glass-launcher/lib/app/resources/tini/llama-server")
-    doLast { server.get().asFile.let { if (it.isFile) it.setExecutable(true, false) } }
+    val app = layout.buildDirectory.dir("compose/binaries/main/app/liquid-glass-launcher")
+    val scripts = layout.projectDirectory.dir("packaging")
+    inputs.files(listOf("prepare-app.sh", "launch.sh", "make-class-archive.sh", "classes.lst").map(scripts::file))
+    doLast {
+        app.get().file("lib/app/resources/tini/llama-server").asFile.let { if (it.isFile) it.setExecutable(true, false) }
+        // What makes the start quick is the same in the .deb and the .tar.gz.
+        val prepare = ProcessBuilder("sh", scripts.file("prepare-app.sh").asFile.path, app.get().asFile.path).inheritIO().start()
+        check(prepare.waitFor() == 0) { "packaging/prepare-app.sh failed" }
+    }
 }
 
 /** The packages must start on every distribution the site lists, and carry the engine. */

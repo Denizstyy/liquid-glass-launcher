@@ -122,7 +122,7 @@ private fun Header(state: AssistantUiState, actions: AssistantActions) {
     val palette = LocalPalette.current
     Row(Modifier.fillMaxWidth().padding(start = 26.dp, end = 16.dp, top = 20.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(40.dp).floating(2.dp).clip(CircleShape)
+            Modifier.size(40.dp).floating(state.busy, 2.dp).clip(CircleShape)
                 .background(Brush.linearGradient(AURORA)),
             contentAlignment = Alignment.Center,
         ) { GlyphIcon(Glyph.Sparkle, Color.White, size = 20.dp) }

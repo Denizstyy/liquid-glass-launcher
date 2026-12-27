@@ -229,7 +229,7 @@ private fun AssistantButton(onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(30.dp).floating(1.5.dp).clip(RoundedCornerShape(9.dp)).background(Brush.linearGradient(AURORA)),
+            Modifier.size(30.dp).floating(hovered, 1.5.dp).clip(RoundedCornerShape(9.dp)).background(Brush.linearGradient(AURORA)),
             contentAlignment = Alignment.Center,
         ) { GlyphIcon(Glyph.Sparkle, Color.White, size = 16.dp) }
     }

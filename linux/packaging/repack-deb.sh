@@ -40,6 +40,7 @@ install -D -m 0644 "$here/liquid-glass-wayland.session.desktop" "$work/pkg/usr/s
 rm -f "$work/pkg/opt/liquid-glass-launcher/lib/liquid-glass-launcher-liquid-glass-launcher.desktop"
 # jpackage copies resources without their permissions; Tini's engine is a program.
 chmod 0755 "$work/pkg/opt/liquid-glass-launcher/lib/app/resources/tini/llama-server"
+sh "$here/prepare-app.sh" "$work/pkg/opt/liquid-glass-launcher"
 
 for script in postinst postrm; do
     cat > "$work/pkg/DEBIAN/$script" <<'SCRIPT'
@@ -51,7 +52,16 @@ exit 0
 SCRIPT
     chmod 0755 "$work/pkg/DEBIAN/$script"
 done
-rm -f "$work/pkg/DEBIAN/prerm"
+# The class archive is made on the user's computer (see make-class-archive.sh), so dpkg does not
+# know the file and it has to go before the folder can.
+sed -i '2a if [ "$1" = configure ]; then sh /opt/liquid-glass-launcher/lib/app/make-class-archive.sh || true; fi' "$work/pkg/DEBIAN/postinst"
+cat > "$work/pkg/DEBIAN/prerm" <<'SCRIPT'
+#!/bin/sh
+set -e
+if [ "$1" = remove ]; then rm -f /opt/liquid-glass-launcher/lib/app/classes.jsa; fi
+exit 0
+SCRIPT
+chmod 0755 "$work/pkg/DEBIAN/prerm"
 
 size_kb="$(du -sk "$work/pkg" --exclude=DEBIAN | cut -f1)"
 sed -i "s/^Installed-Size: .*/Installed-Size: $size_kb/" "$control"

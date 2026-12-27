@@ -120,9 +120,12 @@ fun Modifier.pressBounce(pressedScale: Float = 0.88f): Modifier = composed {
         }
 }
 
-/** Gentle up-and-down drift for idle decorative elements. */
-fun Modifier.floating(amplitude: Dp = 3.dp, periodMs: Int = 3_200): Modifier = composed {
-    if (LocalMotion.current != MotionLevel.RICH) return@composed this
+/**
+ * Gentle up-and-down drift while [active]. An endless animation redraws the screen on every frame,
+ * so it must not run while nothing is happening.
+ */
+fun Modifier.floating(active: Boolean, amplitude: Dp = 3.dp, periodMs: Int = 3_200): Modifier = composed {
+    if (!active || LocalMotion.current != MotionLevel.RICH) return@composed this
     val t = rememberInfiniteTransition(label = "float")
     val y by t.animateFloat(-1f, 1f, infiniteRepeatable(tween(periodMs, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "y")
     graphicsLayer { translationY = y * amplitude.toPx() }

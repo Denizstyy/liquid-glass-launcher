@@ -141,7 +141,8 @@ class Autostart(
 
 /** The command that starts this launcher: the jpackage launcher when installed, else java. */
 fun selfCommand(): String =
-    System.getProperty("jpackage.app-path")?.takeIf { File(it).canExecute() }
+    // Packages start the app as "…-app" through a script that answers shortcuts without a JVM.
+    System.getProperty("jpackage.app-path")?.removeSuffix("-app")?.takeIf { File(it).canExecute() }
         ?: "/opt/liquid-glass-launcher/bin/liquid-glass-launcher".takeIf { File(it).canExecute() }
         ?: "liquid-glass-launcher"
 
