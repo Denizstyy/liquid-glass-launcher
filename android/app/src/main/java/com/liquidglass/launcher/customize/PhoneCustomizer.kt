@@ -186,6 +186,7 @@ class PhoneCustomizer(
             if (a.refractionStrength != b.refractionStrength) add("kırılma")
             if (a.rimIntensity != b.rimIntensity) add("parlama")
             if (a.iconScale != b.iconScale) add("simge boyutu")
+            if (a.iconShape != b.iconShape) add("simge şekli")
             if (a.showLabels != b.showLabels) add("uygulama adları")
             if (a.gridPreset != b.gridPreset) add("ızgara")
             if (a.motionLevel != b.motionLevel) add("animasyon")

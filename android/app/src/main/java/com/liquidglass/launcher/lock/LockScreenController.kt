@@ -35,6 +35,8 @@ data class LockScreenPermissions(
     val postNotifications: Boolean,
     /** Exempt from battery optimisation, so the keep-alive service is not killed. */
     val batteryUnrestricted: Boolean = false,
+    /** Accessibility access for [ScreenLockService]: locking by a double tap. */
+    val screenLock: Boolean = false,
 )
 
 /** Outcome of the last attempt to put the glass lock screen up, shown in settings. */
@@ -200,7 +202,7 @@ class LockScreenController(context: Context) {
         }
         val post = NotificationManagerCompat.from(appContext).areNotificationsEnabled()
         val battery = appContext.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(appContext.packageName) == true
-        return LockScreenPermissions(overlay, access, post, battery)
+        return LockScreenPermissions(overlay, access, post, battery, ScreenLockService.isAllowed(appContext))
     }
 
     private companion object {

@@ -134,6 +134,12 @@ class AppContainer(val application: Application) {
         }
         appScope.launch {
             preferences.settings
+                .map { it.iconShape }
+                .distinctUntilChanged()
+                .collect(iconCache::setIconShape)
+        }
+        appScope.launch {
+            preferences.settings
                 .map { it.lockScreenEnabled }
                 .distinctUntilChanged()
                 .collect { enabled -> lockScreenController.setEnabled(enabled) }

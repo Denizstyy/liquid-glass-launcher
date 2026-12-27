@@ -29,6 +29,7 @@ import com.liquidglass.launcher.data.backup.PhoneBackup
 import com.liquidglass.launcher.customize.PhoneCustomizer
 import com.liquidglass.launcher.customize.WallpaperPainter
 import com.liquidglass.launcher.lock.LockScreenCustomizer
+import com.liquidglass.launcher.lock.ScreenLockService
 import com.liquidglass.launcher.data.apps.AppLibraryBuilder
 import com.liquidglass.launcher.data.apps.AppSearchEngine
 import com.liquidglass.launcher.data.apps.AppsSnapshot
@@ -80,6 +81,8 @@ sealed interface Overlay {
     data object ResetConfirm : Overlay
     /** A backup was picked; [text] says what restoring it would do. */
     data class RestoreConfirm(val backup: Backup, val text: String) : Overlay
+    /** Why locking by a double tap needs an accessibility service, before Android asks for it. */
+    data class ScreenLockAccess(val fromSettings: Boolean) : Overlay
     data object Assistant : Overlay
     /** Actions for an app opened by a long press in the App Library or search. */
     data class AppActions(val appKey: String, val fromSearch: Boolean) : Overlay
@@ -129,6 +132,7 @@ sealed interface LauncherEvent {
     data object OpenBackgroundStartPermission : LauncherEvent
     data object OpenBatteryOptimization : LauncherEvent
     data object OpenNotificationAccess : LauncherEvent
+    data object OpenScreenLockAccess : LauncherEvent
     data object PreviewLockScreen : LauncherEvent
     data object HideKeyboard : LauncherEvent
     data class OpenUrl(val url: String) : LauncherEvent
@@ -252,6 +256,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private suspend fun bootstrap() {
         val settings = prefs.settings.first()
         container.keepTiniLoaded = settings.tiniKeepLoaded
+        container.iconCache.setIconShape(settings.iconShape)
         _uiState.update { it.copy(settings = settings) }
         if (settings.codeMode) prepareCodeWallpaper()
         val snapshot = appRepository.state.first { it.loaded }
@@ -549,6 +554,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 _uiState.update { it.copy(overlay = Overlay.None) }
                 send(LauncherEvent.HideKeyboard)
             }
+            is Overlay.ScreenLockAccess -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
             is Overlay.AppActions -> _uiState.update { it.copy(overlay = if (overlay.fromSearch) Overlay.Search else Overlay.None) }
             else -> _uiState.update { it.copy(overlay = Overlay.None) }
         }
@@ -620,6 +626,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             viewModelScope.launch { mutateLayoutAsync { LayoutEngine.reflow(it, grid) } }
         }
         if (new.iconPackPackage != old.iconPackPackage) container.iconCache.setIconPack(new.iconPackPackage)
+        container.iconCache.setIconShape(new.iconShape)
         if (new.backdropSource != old.backdropSource) container.wallpaperRepository.setSource(new.backdropSource)
         if (new.blurIntensity != old.blurIntensity) container.wallpaperRepository.setFallbackBlur(new.blurIntensity)
     }
@@ -754,6 +761,33 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun openOverlayPermission() = send(LauncherEvent.OpenOverlayPermission)
     fun openBackgroundStartPermission() = send(LauncherEvent.OpenBackgroundStartPermission)
     fun openBatteryOptimization() = send(LauncherEvent.OpenBatteryOptimization)
+
+    // ------------------------------------------------------------------ double tap to lock
+
+    fun setDoubleTapLock(enabled: Boolean) {
+        updateSettings { it.copy(doubleTapLock = enabled) }
+        if (enabled && !ScreenLockService.isAllowed(container.application)) explainScreenLockAccess()
+    }
+
+    fun explainScreenLockAccess() = _uiState.update { it.copy(overlay = Overlay.ScreenLockAccess(fromSettings = it.overlay == Overlay.Settings)) }
+
+    fun openScreenLockAccess() {
+        dismissOverlay()
+        send(LauncherEvent.OpenScreenLockAccess)
+    }
+
+    /** Two quick taps on an empty spot of a home page. */
+    fun onEmptySpaceDoubleTap() {
+        val state = _uiState.value
+        if (!ScreenLockService.SUPPORTED || !state.settings.doubleTapLock) return
+        if (state.isJiggleMode || state.isCodeMode || state.overlay != Overlay.None || state.openFolderId != null) return
+        when {
+            ScreenLockService.lock() -> Unit
+            ScreenLockService.isAllowed(container.application) ->
+                send(LauncherEvent.Message("Kilitleme hizmeti yanıt vermiyor. Erişilebilirlik ayarlarından kapatıp yeniden aç."))
+            else -> explainScreenLockAccess()
+        }
+    }
 
     fun openNotificationAccess() = send(LauncherEvent.OpenNotificationAccess)
 

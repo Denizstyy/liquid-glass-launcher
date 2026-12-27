@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,10 +55,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.liquidglass.launcher.model.AppInfo
 import com.liquidglass.launcher.model.FolderItem
+import com.liquidglass.launcher.model.IconShape
 import com.liquidglass.launcher.ui.glass.GlassSurface
+import com.liquidglass.launcher.ui.glass.outline
 import com.liquidglass.launcher.ui.theme.LocalGlassStyle
 
-/** Folder tile on the home screen: glass squircle with a 3×3 preview of its apps. */
+/** Folder tile on the home screen: glass in the shape of the icons with a 3×3 preview of its apps. */
 @Composable
 fun FolderIconView(
     folder: FolderItem,
@@ -74,6 +77,7 @@ fun FolderIconView(
         animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
         label = "folderMerge",
     )
+    val shape by LocalIconCache.current.shape.collectAsState()
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
             GlassSurface(
@@ -83,11 +87,11 @@ fun FolderIconView(
                         scaleX = scale.value
                         scaleY = scale.value
                     },
-                shape = IconSquircle,
+                shape = shape.outline,
                 borderHighlightWidth = 0.8.dp,
                 contentAlignment = Alignment.Center,
             ) {
-                FolderPreviewGrid(folder, apps, iconSize)
+                FolderPreviewGrid(folder, apps, iconSize, shape)
             }
             if (notificationCount > 0 && badge == null) {
                 NotificationBadge(notificationCount, Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-7).dp))
@@ -104,8 +108,9 @@ fun FolderIconView(
 }
 
 @Composable
-fun FolderPreviewGrid(folder: FolderItem, apps: Map<String, AppInfo>, iconSize: Dp) {
-    val padding = iconSize * 0.13f
+fun FolderPreviewGrid(folder: FolderItem, apps: Map<String, AppInfo>, iconSize: Dp, shape: IconShape) {
+    // Round tiles have no corners to put icons in.
+    val padding = iconSize * if (shape == IconShape.CIRCLE || shape == IconShape.TEARDROP) 0.18f else 0.13f
     val gap = iconSize * 0.05f
     val mini = (iconSize - padding * 2 - gap * 2) / 3
     val preview = remember(folder.appKeys, apps) { folder.appKeys.mapNotNull { apps[it] }.take(9) }

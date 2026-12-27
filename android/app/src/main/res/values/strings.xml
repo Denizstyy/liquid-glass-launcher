@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Liquid Glass</string>
+    <string name="screen_lock_label">Liquid Glass: çift dokunup kilitleme</string>
+    <string name="screen_lock_summary">Ana ekranda boş yere çift dokununca ekranı kilitler</string>
+    <string name="screen_lock_description">Ana ekranda boş bir yere çift dokunduğunuzda ekranı kilitler. Yalnızca ekranı kilitlemek için kullanılır: ekranınızdaki içeriği okumaz, yazdıklarınızı görmez, hiçbir veri toplamaz. Parmak izi ve yüz ile açma çalışmaya devam eder.</string>
 </resources>

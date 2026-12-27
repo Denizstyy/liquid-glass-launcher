@@ -2,6 +2,7 @@ package com.liquidglass.launcher
 
 import android.Manifest
 import com.liquidglass.launcher.data.notifications.LauncherNotificationListener
+import com.liquidglass.launcher.lock.ScreenLockService
 import androidx.core.net.toUri
 import android.app.ActivityOptions
 import android.app.SearchManager
@@ -186,6 +187,7 @@ class MainActivity : ComponentActivity() {
             LauncherEvent.OpenBackgroundStartPermission -> openBackgroundStartPermission()
             LauncherEvent.OpenBatteryOptimization -> openBatteryOptimization()
             LauncherEvent.OpenNotificationAccess -> openNotificationAccess()
+            LauncherEvent.OpenScreenLockAccess -> safeStart(ScreenLockService.settingsIntent(this), "Erişilebilirlik ayarları açılamadı")
             LauncherEvent.PreviewLockScreen -> container.lockScreenController.showLockScreen(preview = true)
             // Handled inside the composition.
             is LauncherEvent.ScrollToPage, LauncherEvent.HideKeyboard -> Unit

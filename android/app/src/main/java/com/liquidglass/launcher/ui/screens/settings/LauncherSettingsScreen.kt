@@ -4,6 +4,7 @@ import android.os.Build
 import com.liquidglass.launcher.lock.LockLaunchResult
 import com.liquidglass.launcher.lock.LockScreenPermissions
 import com.liquidglass.launcher.lock.LockScreenStatus
+import com.liquidglass.launcher.lock.ScreenLockService
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,7 @@ import com.liquidglass.launcher.data.apps.IconPackInfo
 import com.liquidglass.launcher.model.BackdropSource
 import com.liquidglass.launcher.model.GlassThemeMode
 import com.liquidglass.launcher.model.GridPreset
+import com.liquidglass.launcher.model.IconShape
 import com.liquidglass.launcher.model.LauncherSettings
 import com.liquidglass.launcher.model.MotionLevel
 import com.liquidglass.launcher.ui.components.GlassActionRow
@@ -63,6 +65,8 @@ fun LauncherSettingsScreen(
     onResetSettings: () -> Unit,
     lockPermissions: LockScreenPermissions,
     onLockScreenEnabled: (Boolean) -> Unit,
+    onDoubleTapLock: (Boolean) -> Unit,
+    onScreenLockAccess: () -> Unit,
     onOpenOverlayPermission: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
     onPreviewLockScreen: () -> Unit,
@@ -165,6 +169,15 @@ fun LauncherSettingsScreen(
                         valueRange = LauncherSettings.MIN_ICON_SCALE..LauncherSettings.MAX_ICON_SCALE,
                         valueText = "${(settings.iconScale * 100).roundToInt()}%",
                     )
+                    IconShapePicker(settings.iconShape, onSelect = { v -> onUpdate { it.copy(iconShape = v) } })
+                    if (settings.iconPackPackage != null && settings.iconShape != IconShape.SQUIRCLE) {
+                        Text(
+                            text = "İkon paketindeki serbest biçimli ikonlar kırpılmaz, paketteki gibi kalır.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = style.secondaryContent,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                        )
+                    }
                     GlassSwitchRow(
                         label = "Uygulama etiketleri",
                         checked = settings.showLabels,
@@ -178,6 +191,17 @@ fun LauncherSettingsScreen(
                     )
                     if (settings.notificationBadges && !lockPermissions.notificationAccess) {
                         GlassActionRow("Bildirim erişimi ver", onOpenNotificationAccess, glyph = Glyph.Bell, trailing = "Gerekli")
+                    }
+                    if (ScreenLockService.SUPPORTED) {
+                        GlassSwitchRow(
+                            label = "Çift dokunup kilitle",
+                            subtitle = "Boş bir yere iki kez dokununca ekran kilitlenir; parmak iziyle açılır",
+                            checked = settings.doubleTapLock,
+                            onCheckedChange = onDoubleTapLock,
+                        )
+                        if (settings.doubleTapLock && !lockPermissions.screenLock) {
+                            GlassActionRow("Erişilebilirlik izni ver", onScreenLockAccess, glyph = Glyph.LockClosed, trailing = "Gerekli")
+                        }
                     }
                     GlassActionRow("Widget ekle", onAddWidget, glyph = Glyph.Widget)
                 }
@@ -246,7 +270,7 @@ fun LauncherSettingsScreen(
 
                 GlassSection(title = "İkon Paketi") {
                     GlassActionRow(
-                        label = "Sistem ikonları (Squircle)",
+                        label = "Sistem ikonları",
                         onClick = { onUpdate { it.copy(iconPackPackage = null) } },
                         selected = settings.iconPackPackage == null,
                     )

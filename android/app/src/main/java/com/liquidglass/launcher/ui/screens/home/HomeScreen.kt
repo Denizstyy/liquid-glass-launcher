@@ -114,6 +114,7 @@ import com.liquidglass.launcher.model.HomeItem
 import com.liquidglass.launcher.model.HomePage
 import com.liquidglass.launcher.ui.components.AppIconView
 import com.liquidglass.launcher.ui.components.BaseIconSize
+import com.liquidglass.launcher.ui.components.DoubleTapDetector
 import com.liquidglass.launcher.ui.components.FolderIconView
 import com.liquidglass.launcher.ui.components.FolderOverlay
 import com.liquidglass.launcher.ui.components.GlassDockView
@@ -655,6 +656,20 @@ fun HomeScreen(
                     )
                 }
                 AnimatedVisibility(
+                    visible = state.overlay is Overlay.ScreenLockAccess,
+                    enter = sheetEnter(motion),
+                    exit = sheetExit(motion),
+                ) {
+                    ConfirmSheet(
+                        title = "Çift dokunup kilitlemek için izin gerekli",
+                        message = SCREEN_LOCK_ACCESS_TEXT,
+                        confirmLabel = "Ayarları Aç",
+                        onConfirm = viewModel::openScreenLockAccess,
+                        onDismiss = viewModel::dismissOverlay,
+                        destructive = false,
+                    )
+                }
+                AnimatedVisibility(
                     visible = state.overlay == Overlay.WidgetPicker,
                     enter = riseEnter(motion),
                     exit = riseExit(motion),
@@ -687,6 +702,8 @@ fun HomeScreen(
                         onResetSettings = viewModel::resetSettings,
                         lockPermissions = lockPermissions,
                         onLockScreenEnabled = viewModel::setLockScreenEnabled,
+                        onDoubleTapLock = viewModel::setDoubleTapLock,
+                        onScreenLockAccess = viewModel::explainScreenLockAccess,
                         onOpenOverlayPermission = viewModel::openOverlayPermission,
                         onOpenNotificationAccess = viewModel::openNotificationAccess,
                         onPreviewLockScreen = viewModel::previewLockScreen,
@@ -884,11 +901,18 @@ private fun HomePageGrid(
             .fillMaxSize()
             .padding(horizontal = 14.dp, vertical = 4.dp)
             .pointerInput(viewModel) {
-                // Empty-space gestures: long press enters edit mode, tap leaves it.
+                // Empty-space gestures: long press enters edit mode, tap leaves it, double tap locks.
+                val taps = DoubleTapDetector(viewConfiguration.doubleTapTimeoutMillis, 100.dp.toPx())
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    when (awaitPressOutcome(down, allowDragStart = false, longPressEnabled = true)) {
-                        PressOutcome.Tap -> if (isJiggle) viewModel.exitJiggle()
+                    val outcome = awaitPressOutcome(down, allowDragStart = false, longPressEnabled = true)
+                    if (outcome != PressOutcome.Tap || isJiggle) taps.reset()
+                    when (outcome) {
+                        PressOutcome.Tap -> if (isJiggle) {
+                            viewModel.exitJiggle()
+                        } else if (taps.tap(down.uptimeMillis, currentEvent.changes.first().uptimeMillis, down.position)) {
+                            viewModel.onEmptySpaceDoubleTap()
+                        }
                         PressOutcome.LongPress -> if (!isJiggle && !dragState.isDragging) {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             viewModel.enterJiggle()

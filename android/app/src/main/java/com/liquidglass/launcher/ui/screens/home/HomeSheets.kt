@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.liquidglass.launcher.model.AppInfo
 import com.liquidglass.launcher.model.HomeItem
 import com.liquidglass.launcher.ui.components.AppIconImage
+import android.os.Build
 import com.liquidglass.launcher.ui.components.GlassPillButton
 import com.liquidglass.launcher.ui.components.Glyph
 import com.liquidglass.launcher.ui.glass.GlassSurface
@@ -105,16 +106,29 @@ fun ConfirmSheet(
     confirmLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    destructive: Boolean = true,
 ) {
     val style = LocalGlassStyle.current
     GlassAlert(onDismiss) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
         Text(message, style = MaterialTheme.typography.bodyMedium, color = style.secondaryContent, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
-        GlassPillButton(onClick = onConfirm, text = confirmLabel, destructive = true, modifier = Modifier.fillMaxWidth())
+        GlassPillButton(onClick = onConfirm, text = confirmLabel, accent = !destructive, destructive = destructive, modifier = Modifier.fillMaxWidth())
         GlassPillButton(onClick = onDismiss, text = "Vazgeç", modifier = Modifier.fillMaxWidth())
     }
 }
+
+/** Shown before Android's own accessibility screen, which says little about why. */
+val SCREEN_LOCK_ACCESS_TEXT: String = "Android, bir uygulamanın ekranı kilitlemesine yalnızca erişilebilirlik hizmeti olarak izin verir. " +
+    "Liquid Glass bu izni yalnızca ekranı kilitlemek için kullanır: ekrandakileri okumaz, yazdıklarını görmez. " +
+    "Parmak izi ve yüz ile açma çalışmaya devam eder.\n\n" +
+    "Açılan ekranda “Liquid Glass: çift dokunup kilitleme” hizmetini aç." +
+    (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        " Gri görünüyorsa: telefonun Ayarlar › Uygulamalar › Liquid Glass › ⋮ › “Kısıtlanmış ayarlara izin ver”."
+    } else {
+        ""
+    }) +
+    "\n\nBazı banka uygulamaları açık erişilebilirlik hizmetleri için uyarı gösterebilir; istediğin an kapatabilirsin."
 
 /** Long-press actions for an app in the App Library or search. */
 @Composable
