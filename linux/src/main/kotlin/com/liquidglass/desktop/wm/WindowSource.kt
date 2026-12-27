@@ -1,5 +1,6 @@
 package com.liquidglass.desktop.wm
 
+import com.liquidglass.desktop.wayland.ExtWorkspaces
 import com.liquidglass.desktop.wayland.ForeignToplevels
 import com.liquidglass.desktop.wayland.Toplevel
 import com.liquidglass.desktop.x11.ClientWindow
@@ -57,12 +58,15 @@ class X11WindowSource(private val x11: X11Bridge, private val ownPid: Int = Proc
 
 /**
  * Windows of a wlroots-style Wayland compositor. Native Wayland and XWayland apps both appear,
- * identified by their app id. There are no virtual desktops or window icons in the protocol:
- * the pager hides itself and icons come from the matching desktop entry.
+ * identified by their app id. The protocol has no window icons, they come from the matching
+ * desktop entry, and does not say which virtual desktop a window is on: the task bar lists the
+ * windows of all of them. The desktops themselves come from [workspaces]; without it the pager
+ * hides itself.
  */
 class WaylandWindowSource(
     private val toplevels: ForeignToplevels,
     private val compositorName: String? = null,
+    private val workspaces: ExtWorkspaces? = null,
 ) : WindowSource {
     /** Windows minimised by "show desktop", restored when it is turned off. */
     private val hiddenByShowDesktop = LinkedHashSet<Long>()
@@ -80,7 +84,14 @@ class WaylandWindowSource(
             showing = false
         }
         val active = resolveActive(toplevels.toplevels(), all)
-        return WindowSnapshot(windows, active, currentDesktop = 0, desktopCount = 1, showingDesktop = showing)
+        val desktops = workspaces?.workspaces().orEmpty()
+        return WindowSnapshot(
+            windows,
+            active,
+            currentDesktop = desktops.indexOfFirst { it.active }.coerceAtLeast(0),
+            desktopCount = desktops.size.coerceAtLeast(1),
+            showingDesktop = showing,
+        )
     }
 
     /** Last app window that had focus; the panel taking focus on a click does not count. */
@@ -119,7 +130,9 @@ class WaylandWindowSource(
 
     override fun minimize(id: Long) = toplevels.minimize(id)
     override fun close(id: Long) = toplevels.close(id)
-    override fun switchDesktop(index: Int) = Unit
+    override fun switchDesktop(index: Int) {
+        workspaces?.run { workspaces().getOrNull(index)?.let { activate(it.id) } }
+    }
 
     override fun setShowingDesktop(show: Boolean) {
         if (show) {
