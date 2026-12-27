@@ -116,8 +116,19 @@ class TiniModelStore(
     private fun follow(id: Long) {
         follower?.cancel()
         follower = scope.launch(Dispatchers.IO) {
+            var unanswered = 0
             while (isActive) {
-                val row = query(id)
+                val row = try {
+                    query(id)
+                } catch (e: RuntimeException) {
+                    // Android's download service was busy or restarting; the download itself goes on.
+                    if (++unanswered < MAX_UNANSWERED) {
+                        delay(POLL_MS * unanswered)
+                        continue
+                    }
+                    null
+                }
+                unanswered = 0
                 if (row == null) {
                     prefs.edit().remove(KEY_ID).apply()
                     _state.value = ModelState.Missing
@@ -169,8 +180,10 @@ class TiniModelStore(
 
     private data class Row(val status: Int, val reason: Int, val done: Long, val total: Long)
 
-    private fun query(id: Long): Row? = try {
-        downloads.query(DownloadManager.Query().setFilterById(id))?.use { c ->
+    /** Null when Android no longer knows the download. */
+    private fun query(id: Long): Row? {
+        val cursor = downloads.query(DownloadManager.Query().setFilterById(id)) ?: throw IllegalStateException("no answer")
+        return cursor.use { c ->
             if (!c.moveToFirst()) return null
             Row(
                 status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)),
@@ -179,8 +192,6 @@ class TiniModelStore(
                 total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)),
             )
         }
-    } catch (e: RuntimeException) {
-        null
     }
 
     private fun failureMessage(reason: Int): String = when (reason) {
@@ -194,6 +205,7 @@ class TiniModelStore(
         private const val PREFS = "tini_model"
         private const val KEY_ID = "download_id"
         private const val POLL_MS = 700L
+        private const val MAX_UNANSWERED = 10
 
         /** Phones with less memory than this can run the model, but slowly and with other apps closed. */
         private const val COMFORTABLE_RAM = 6L * 1024 * 1024 * 1024

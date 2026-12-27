@@ -1,5 +1,8 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import android.os.Build
 import com.liquidglass.launcher.ui.components.sheetExit
 import com.liquidglass.launcher.ui.components.sheetEnter
 import com.liquidglass.launcher.ui.components.riseExit
@@ -213,6 +216,7 @@ fun HomeScreen(
         val homePages = state.layout.pages.size.coerceAtLeast(1)
         val homePagesState = rememberUpdatedState(homePages)
         val pagerState = rememberPagerState(initialPage = 0) { homePagesState.value + 1 }
+        val shownPages = remember { mutableIntStateOf(0) }
         val viewport = remember { mutableStateOf(IntSize.Zero) }
         val parallax: () -> Float = remember(pagerState) {
             {
@@ -281,7 +285,14 @@ fun HomeScreen(
                     viewModel.events.collect { event ->
                         when (event) {
                             is LauncherEvent.ScrollToPage -> {
-                                val target = event.page.coerceIn(0, homePagesState.value)
+                                // A page the view model just added counts only once the pager shows it: scrolled to
+                                // sooner, its place still belongs to the App Library, and the pager stays with that.
+                                if (!stateRef.value.isCodeMode) {
+                                    withTimeoutOrNull(PAGES_WAIT_MS) {
+                                        snapshotFlow { shownPages.intValue }.first { it == viewModel.uiState.value.layout.pages.size.coerceAtLeast(1) }
+                                    }
+                                }
+                                val target = event.page.coerceIn(0, viewModel.uiState.value.layout.pages.size.coerceAtLeast(1))
                                 if (stateRef.value.isCodeMode) {
                                     // The pages are not on the screen, and scrolling would wait for them.
                                     pagerState.requestScrollToPage(target)
@@ -400,11 +411,14 @@ fun HomeScreen(
                             if (dim > 0.002f) {
                                 val radius = 26.dp.toPx() * dim
                                 renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                                // Android 11 and older cannot blur: fade instead, or text would lie on text.
+                                alpha = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) 1f - 0.85f * dim else 1f
                                 val s = 1f - 0.05f * dim
                                 scaleX = s
                                 scaleY = s
                             } else {
                                 renderEffect = null
+                                alpha = 1f
                                 scaleX = 1f
                                 scaleY = 1f
                             }
@@ -428,6 +442,7 @@ fun HomeScreen(
                                     iconSize = iconSize,
                                     folderBounds = folderBounds,
                                     viewModel = viewModel,
+                                    onPagesShown = { shownPages.intValue = it },
                                     onGridCellSize = onGridCellSize,
                                     entranceTick = entranceTick,
                                     update = update,
@@ -774,6 +789,7 @@ private fun HomeContent(
     iconSize: Dp,
     folderBounds: MutableMap<String, Rect>,
     viewModel: HomeViewModel,
+    onPagesShown: (Int) -> Unit,
     onGridCellSize: (Float, Float) -> Unit,
     entranceTick: Int,
     onSearchDrag: (Float) -> Unit,
@@ -785,12 +801,14 @@ private fun HomeContent(
     val motion = LocalMotion.current
     val pages = state.layout.pages
     val homePageCount = pages.size.coerceAtLeast(1)
+    SideEffect { onPagesShown(homePageCount) }
     val grid = state.grid
     Column(Modifier.fillMaxSize()) {
         Spacer(
             Modifier
                 .statusBarsPadding()
-                .height(if (state.isJiggleMode) 52.dp else 8.dp),
+                // The bar over it holds text, so it grows with the font size.
+                .height(if (state.isJiggleMode) 52.dp + 24.dp * (LocalDensity.current.fontScale - 1f).coerceIn(0f, 1f) else 8.dp),
         )
         Box(
             modifier = Modifier
@@ -1212,3 +1230,6 @@ private fun JiggleTopBar(onAddWidget: () -> Unit, onSettings: () -> Unit, onDone
         GlassPillButton(onClick = onDone, text = "Bitti", accent = true)
     }
 }
+
+/** Longest wait for the pager to show a page that was just added or removed. */
+private const val PAGES_WAIT_MS = 500L
