@@ -32,8 +32,8 @@ data class RestorePlan(
 object PhoneBackup {
 
     /**
-     * Everything the user sets up. Left out: codeMode, a passing state, and whether this phone was
-     * already asked for a permission. A new setting has to be added to one of the two; a test reminds.
+     * Everything the user sets up. Left out: codeMode, a passing state, whether this phone was
+     * already asked for a permission, and the hidden apps: people may pass the file on. A new setting has to be added to one of the two; a test reminds.
      */
     val KEYS = setOf(
         "blurIntensity", "refractionStrength", "glassAlpha", "rimIntensity", "gridPreset", "iconScale", "iconShape",
@@ -42,9 +42,9 @@ object PhoneBackup {
         "lockShowNotifications", "lockNotificationPrivacy", "lockShowMedia", "lockClockStyle", "lockClockFont", "lockClockSize", "lockClockLayout",
         "lockClockColor", "lockTint", "lockDim", "lockShowDate", "lockShowInfoChips", "lockShowShortcuts", "lockMessage",
         "motionLevel", "assistantEnabled", "tiniKeepLoaded", "autoUpdate",
-        "dockStyle", "dockIconScale", "swipeUpLibrary", "worldCities", "searchAnswers", "searchPhoneSettings", "searchRecents", "searchWeb",
+        "dockStyle", "dockIconScale", "swipeUpLibrary", "autoRotate", "appNames", "lockLayout", "addNewApps", "worldCities", "searchAnswers", "searchPhoneSettings", "searchRecents", "searchWeb",
     )
-    val LEFT_OUT = setOf("codeMode", "wallpaperPermissionAsked")
+    val LEFT_OUT = setOf("codeMode", "wallpaperPermissionAsked", "hiddenApps")
 
     fun create(
         settings: LauncherSettings,
@@ -56,7 +56,7 @@ object PhoneBackup {
         platform = BackupPlatform.ANDROID,
         appVersion = appVersion,
         createdAt = now,
-        settings = BackupFormat.pick(LauncherSettings.serializer(), settings, KEYS),
+        settings = BackupFormat.pick(LauncherSettings.serializer(), settings.copy(appNames = settings.appNames - settings.hiddenApps.toSet()), KEYS),
         // Not the list of every installed app: people may pass the file on.
         layout = BackupFormat.json.encodeToJsonElement(LauncherLayout.serializer(), layout.copy(knownAppKeys = emptySet())).jsonObject,
         appNames = LayoutEngine.keysOnHome(layout).mapNotNull { key -> apps[key]?.let { key to it.label } }.toMap(),

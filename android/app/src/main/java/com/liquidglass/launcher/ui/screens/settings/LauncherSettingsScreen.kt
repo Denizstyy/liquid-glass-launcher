@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.settings
 
+import com.liquidglass.launcher.ui.components.sheetWidth
+import androidx.compose.foundation.layout.wrapContentWidth
 import android.os.Build
 import com.liquidglass.launcher.lock.LockLaunchResult
 import com.liquidglass.launcher.lock.LockScreenPermissions
@@ -64,6 +66,7 @@ fun LauncherSettingsScreen(
     onChangeWallpaper: () -> Unit,
     onRequestWallpaperAccess: () -> Unit,
     onAddWidget: () -> Unit,
+    onHiddenApps: () -> Unit = {},
     onResetLayout: () -> Unit,
     onResetSettings: () -> Unit,
     lockPermissions: LockScreenPermissions,
@@ -90,6 +93,8 @@ fun LauncherSettingsScreen(
     GlassSurface(
         modifier = Modifier
             .fillMaxSize()
+            .wrapContentWidth()
+            .sheetWidth()
             .statusBarsPadding()
             .padding(top = 12.dp),
         shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp),
@@ -213,6 +218,24 @@ fun LauncherSettingsScreen(
                         checked = settings.swipeUpLibrary,
                         onCheckedChange = { v -> onUpdate { it.copy(swipeUpLibrary = v) } },
                     )
+                    GlassSwitchRow(
+                        label = "Düzeni kilitle",
+                        subtitle = "Simgeler ve widget'lar yanlışlıkla taşınmaz, silinmez",
+                        checked = settings.lockLayout,
+                        onCheckedChange = { v -> onUpdate { it.copy(lockLayout = v) } },
+                    )
+                    GlassSwitchRow(
+                        label = "Yeni uygulamaları ana ekrana ekle",
+                        checked = settings.addNewApps,
+                        onCheckedChange = { v -> onUpdate { it.copy(addNewApps = v) } },
+                    )
+                    GlassSwitchRow(
+                        label = "Ekranı döndür",
+                        subtitle = "Telefon yan çevrilince ana ekran da döner",
+                        checked = settings.autoRotate,
+                        onCheckedChange = { v -> onUpdate { it.copy(autoRotate = v) } },
+                    )
+                    GlassActionRow("Gizli uygulamalar", onHiddenApps, glyph = Glyph.Hidden, trailing = settings.hiddenApps.size.takeIf { it > 0 }?.toString())
                     GlassActionRow("Widget ekle", onAddWidget, glyph = Glyph.Widget)
                 }
 

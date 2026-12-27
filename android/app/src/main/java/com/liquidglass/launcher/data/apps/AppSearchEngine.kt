@@ -51,6 +51,8 @@ object AppSearchEngine {
             label.contains(q) -> 400 - label.indexOf(q)
             initials(label).startsWith(q) && q.length >= 2 -> 300
             isSubsequence(q, label) -> 150 - label.length
+            // A renamed app is still found by its own name.
+            app.ownLabel != app.label && normalize(app.ownLabel).contains(q) -> 200
             normalize(app.packageName).contains(q) -> 80
             normalize(app.category.displayName).startsWith(q) -> 40
             else -> 0

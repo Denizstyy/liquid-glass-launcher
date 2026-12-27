@@ -2,9 +2,19 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.12.0 ile gelenler
+## Android 1.13.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Uygulamaları gizleyin, yeniden adlandırın.** Bir uygulamaya uzun basınca açılan menüde. Gizlenenler ana ekrandan, Kütüphane'den ve aramadan çıkar; Ayarlar › Gizli uygulamalar'dan geri gelir. Bu bir kilit değildir ve gizlediğiniz uygulamalar yedek dosyasına yazılmaz.
+- **Düzeni kilitleyin.** Simgeler ve widget'lar yanlışlıkla taşınmaz, silinmez. İsterseniz yeni kurulan uygulamalar da ana ekrana kendiliğinden eklenir.
+- **Yeni widget'lar.** Takvim ve Dünya Saati (28 şehirden en çok dördü). Widget'lar düzenleme modunda köşesinden tutulup boyutlandırılır.
+- **Kilit ekranında bildirim gizliliği.** Bildirimler tam, içeriği gizli ya da yalnızca sayı olarak gösterilir.
+- **Tablet, küçük ve yan tutulan ekranlar.** Tablette ayarlar ve arama ortada, okunur genişlikte açılır; küçük ekranda simge adları kesilmez. Telefonda ana ekran artık dik durur; Ayarlar › Ekranı döndür ile yan da kullanılır.
+- **Widget seçicideki önizlemeler** gerçek görünümü küçültülmüş olarak gösterir; geniş ekranda birbirinin üstüne binmez.
+- **Tini "müzik çal" sözünü anlıyor;** "müziği durdur" da duran müziği artık başlatmıyor.
+
+### 1.12.0 ile gelmişti
 
 - **Simgeye uzun basınca menü açılıyor.** Uygulamanın kendi kısayolları (ör. yeni gizli sekme), dock'a ekleme, klasörden çıkarma, uygulama bilgisi ve silme tek yerde. Taşımak için basılı tutup sürükleyin. Kısayollar yalnızca Liquid Glass varsayılan başlatıcıyken görünür.
 - **Arama daha çok iş görüyor.** `12*7` ya da `5 mil` yazınca sonucu verir, `wifi` yazınca telefonun ayar sayfasını açar, boşken son kullandığınız uygulamaları gösterir. Hepsi Ayarlar › Arama'dan kapatılabilir.

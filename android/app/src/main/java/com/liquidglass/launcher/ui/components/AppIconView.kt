@@ -50,6 +50,9 @@ val LocalIconCache = staticCompositionLocalOf<IconCache> { error("IconCache not 
 /** Base iOS icon size; scaled by the user's icon size setting. */
 val BaseIconSize: Dp = 60.dp
 
+/** Between an icon and its label. */
+val IconLabelGap: Dp = 5.dp
+
 /** Icon bitmap from [IconCache]: synchronous cache hit, otherwise loaded off the main thread. */
 @Composable
 fun AppIconImage(app: AppInfo, size: Dp, modifier: Modifier = Modifier) {
@@ -122,7 +125,7 @@ fun AppIconView(
             }
         }
         if (showLabel) {
-            Spacer(Modifier.height(5.dp))
+            Spacer(Modifier.height(IconLabelGap))
             LauncherLabel(app.label, maxWidth = iconSize + 22.dp, color = labelColor)
         }
     }

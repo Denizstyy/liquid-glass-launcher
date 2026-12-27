@@ -1,5 +1,10 @@
 package com.liquidglass.launcher
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.filter
+import com.liquidglass.launcher.ui.applyOrientation
+import android.content.res.Configuration
 import android.Manifest
 import com.liquidglass.launcher.data.notifications.LauncherNotificationListener
 import com.liquidglass.launcher.lock.ScreenLockService
@@ -54,6 +59,7 @@ class MainActivity : ComponentActivity() {
 
     private var cellWidthPx = 0f
     private var cellHeightPx = 0f
+    private var autoRotate = false
     private var lastSystemBarsLight: Boolean? = null
 
     private class WallpaperOffset(val token: IBinder, val fraction: Float, val step: Float)
@@ -113,6 +119,12 @@ class MainActivity : ComponentActivity() {
         )
 
         lifecycleScope.launch { moveWallpaper() }
+        lifecycleScope.launch {
+            viewModel.uiState.filter { it.isReady }.map { it.settings.autoRotate }.distinctUntilChanged().collect {
+                autoRotate = it
+                applyOrientation(it)
+            }
+        }
 
         setContent {
             HomeScreen(
@@ -128,6 +140,12 @@ class MainActivity : ComponentActivity() {
                 },
             )
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // A foldable becomes a tablet and back.
+        applyOrientation(autoRotate)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

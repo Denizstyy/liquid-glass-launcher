@@ -19,6 +19,8 @@ data class AppInfo(
     val lastUpdateTime: Long,
     /** Came with the phone, also when a store update replaced it since; [isSystemApp] is false then. */
     val isPreinstalled: Boolean = isSystemApp,
+    /** The app's own name; [label] is what the user calls it. */
+    val ownLabel: String = label,
 ) {
     val componentName: ComponentName get() = ComponentName(packageName, className)
 

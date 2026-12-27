@@ -28,6 +28,16 @@ data class LauncherSettings(
     val worldCities: List<String> = WorldCity.DEFAULT,
     /** Swiping up on a home page opens the App Library. */
     val swipeUpLibrary: Boolean = true,
+    /** Keys of apps kept out of the App Library, search and Tini. */
+    val hiddenApps: List<String> = emptyList(),
+    /** Names the user gave to apps, by key. */
+    val appNames: Map<String, String> = emptyMap(),
+    /** Nothing on the home screen can be moved or removed by touch. */
+    val lockLayout: Boolean = false,
+    /** Puts a newly installed app on the home screen. */
+    val addNewApps: Boolean = false,
+    /** Lets the home and lock screens turn with a phone; tablets always turn. */
+    val autoRotate: Boolean = false,
     val themeMode: GlassThemeMode = GlassThemeMode.AUTO_WALLPAPER,
     val backdropSource: BackdropSource = BackdropSource.SYSTEM_WALLPAPER,
     val enableNoise: Boolean = true,
@@ -87,6 +97,8 @@ data class LauncherSettings(
         iconScale = iconScale.finiteOr(1f).coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE),
         dockIconScale = dockIconScale.finiteOr(1f).coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE),
         worldCities = WorldCity.of(worldCities).map { it.name },
+        hiddenApps = hiddenApps.distinct(),
+        appNames = appNames.mapValues { it.value.trim().take(MAX_APP_NAME) }.filterValues { it.isNotEmpty() },
         iconPackPackage = iconPackPackage?.takeIf { it.isNotBlank() },
         lockClockColor = normalizeHexColor(lockClockColor) ?: DEFAULT_LOCK_CLOCK_COLOR,
         lockTint = normalizeHexColor(lockTint),
@@ -140,6 +152,7 @@ data class LauncherSettings(
     }
 
     companion object {
+        const val MAX_APP_NAME = 40
         const val MIN_ICON_SCALE = 0.8f
         const val MAX_ICON_SCALE = 1.15f
         const val DEFAULT_LOCK_CLOCK_COLOR = "#FFFFFF"

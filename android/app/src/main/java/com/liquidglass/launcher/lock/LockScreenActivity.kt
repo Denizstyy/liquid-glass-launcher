@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.lock
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.liquidglass.launcher.ui.applyOrientation
 import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -88,6 +90,10 @@ class LockScreenActivity : ComponentActivity() {
 
         val appsByPackage = container.appRepository.state.map { snapshot ->
             snapshot.apps.groupBy { it.packageName }.mapValues { it.value.first() }
+        }
+
+        lifecycleScope.launch {
+            container.preferences.settings.map { it.autoRotate }.distinctUntilChanged().collect(::applyOrientation)
         }
 
         setContent {

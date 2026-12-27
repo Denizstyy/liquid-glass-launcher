@@ -1,5 +1,19 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import androidx.compose.foundation.text.input.maxLengthTrim
+import com.liquidglass.launcher.model.LauncherSettings
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -164,6 +178,73 @@ fun WorldCitiesSheet(shown: List<String>, onToggle: (WorldCity) -> Unit, onDismi
     }
 }
 
+@Composable
+fun RenameAppSheet(app: AppInfo, onRename: (String) -> Unit, onDismiss: () -> Unit) {
+    val style = LocalGlassStyle.current
+    val name = rememberTextFieldState(app.label)
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(app.key) { focus.requestFocus() }
+    GlassAlert(onDismiss) {
+        AppIconImage(app, 56.dp)
+        Text("Yeniden adlandır", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        BasicTextField(
+            state = name,
+            lineLimits = TextFieldLineLimits.SingleLine,
+            inputTransformation = InputTransformation.maxLengthTrim(LauncherSettings.MAX_APP_NAME),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = style.content, textAlign = TextAlign.Center),
+            cursorBrush = SolidColor(style.accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            onKeyboardAction = { onRename(name.text.toString()) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(style.content.copy(alpha = 0.10f))
+                .padding(horizontal = 14.dp, vertical = 14.dp)
+                .focusRequester(focus)
+                .semantics { contentDescription = "Uygulamanın adı" },
+        )
+        Text("Yalnızca Liquid Glass'ta görünen ad değişir.", style = MaterialTheme.typography.bodySmall, color = style.secondaryContent, textAlign = TextAlign.Center)
+        GlassPillButton(onClick = { onRename(name.text.toString()) }, text = "Kaydet", accent = true, modifier = Modifier.fillMaxWidth())
+        if (app.label != app.ownLabel) {
+            GlassPillButton(onClick = { onRename("") }, text = "Kendi adına dön: ${app.ownLabel}", modifier = Modifier.fillMaxWidth())
+        }
+        GlassPillButton(onClick = onDismiss, text = "Vazgeç", modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+fun HiddenAppsSheet(apps: List<AppInfo>, onShow: (AppInfo) -> Unit, onDismiss: () -> Unit) {
+    val style = LocalGlassStyle.current
+    GlassAlert(onDismiss) {
+        Text("Gizli uygulamalar", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        Text(
+            if (apps.isEmpty()) {
+                "Gizli uygulama yok. Gizlemek için bir uygulamaya uzun bas ve Gizle'yi seç."
+            } else {
+                "Kütüphane'de ve aramada görünmezler. Bu bir kilit değildir: telefonun ayarlarında ve bildirimlerde görünmeye devam ederler."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = style.secondaryContent,
+            textAlign = TextAlign.Center,
+        )
+        apps.forEach { app ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                AppIconImage(app, 40.dp)
+                Text(
+                    app.label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = style.content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                )
+                GlassPillButton(onClick = { onShow(app) }, text = "Göster", contentDescription = "${app.label} uygulamasını göster")
+            }
+        }
+        GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
+    }
+}
+
 /** Shown before Android's own accessibility screen, which says little about why. */
 val SCREEN_LOCK_ACCESS_TEXT: String = "Android, bir uygulamanın ekranı kilitlemesine yalnızca erişilebilirlik hizmeti olarak izin verir. " +
     "Liquid Glass bu izni yalnızca ekranı kilitlemek için kullanır: ekrandakileri okumaz, yazdıklarını görmez. " +
@@ -185,14 +266,17 @@ data class AppPlace(
     val inDock: Boolean = false,
     val inFolder: Boolean = false,
     val dockHasRoom: Boolean = false,
+    /** The home screen is locked: nothing on it moves or goes. */
+    val locked: Boolean = false,
 )
 
-fun appPlace(layout: LauncherLayout, menu: Overlay.AppActions, grid: GridConfig): AppPlace = AppPlace(
+fun appPlace(layout: LauncherLayout, menu: Overlay.AppActions, grid: GridConfig, locked: Boolean = false): AppPlace = AppPlace(
     onHome = menu.appKey in LayoutEngine.keysOnHome(layout),
     heldOnHome = menu.itemId != null || menu.folderId != null,
     inDock = layout.dock.any { it.id == menu.itemId },
     inFolder = menu.folderId != null,
     dockHasRoom = layout.dock.size < grid.dockCapacity,
+    locked = locked,
 )
 
 interface AppActions {
@@ -204,6 +288,8 @@ interface AppActions {
     fun takeOutOfFolder()
     fun removeFromHome()
     fun editHome()
+    fun rename()
+    fun hide()
     fun appDetails()
     fun uninstall()
     fun dismiss()
@@ -228,13 +314,15 @@ fun AppActionsSheet(app: AppInfo?, place: AppPlace, shortcuts: List<AppShortcut>
             }
             if (!place.heldOnHome) GlassActionRow("Aç", actions::open, glyph = Glyph.Play)
             if (!place.onHome) GlassActionRow("Ana Ekrana Ekle", actions::addToHome, glyph = Glyph.Plus)
-            if (place.dockHasRoom && !place.inDock && (place.heldOnHome || !place.onHome)) {
+            if (place.dockHasRoom && !place.inDock && !(place.locked && place.heldOnHome) && (place.heldOnHome || !place.onHome)) {
                 GlassActionRow("Dock'a Ekle", actions::addToDock, glyph = Glyph.Plus)
             }
-            if (place.inDock) GlassActionRow("Dock'tan Sayfaya Taşı", actions::moveOffDock, glyph = Glyph.Home)
-            if (place.inFolder) GlassActionRow("Klasörden Çıkar", actions::takeOutOfFolder, glyph = Glyph.Minus)
-            if (place.heldOnHome && !place.inFolder) GlassActionRow("Ana Ekrandan Kaldır", actions::removeFromHome, glyph = Glyph.Minus)
-            if (place.heldOnHome) GlassActionRow("Ana Ekranı Düzenle", actions::editHome, glyph = Glyph.Grid)
+            if (place.inDock && !place.locked) GlassActionRow("Dock'tan Sayfaya Taşı", actions::moveOffDock, glyph = Glyph.Home)
+            if (place.inFolder && !place.locked) GlassActionRow("Klasörden Çıkar", actions::takeOutOfFolder, glyph = Glyph.Minus)
+            if (place.heldOnHome && !place.inFolder && !place.locked) GlassActionRow("Ana Ekrandan Kaldır", actions::removeFromHome, glyph = Glyph.Minus)
+            if (place.heldOnHome && !place.locked) GlassActionRow("Ana Ekranı Düzenle", actions::editHome, glyph = Glyph.Grid)
+            GlassActionRow("Yeniden Adlandır", actions::rename, glyph = Glyph.Pencil)
+            GlassActionRow("Gizle", actions::hide, glyph = Glyph.Hidden)
             GlassActionRow("Uygulama Bilgisi", actions::appDetails, glyph = Glyph.List)
             if (!app.isSystemApp) GlassActionRow("Uygulamayı Sil", actions::uninstall, glyph = Glyph.Trash, destructive = true)
         }

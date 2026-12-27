@@ -51,7 +51,7 @@ sealed interface DeviceCommand {
 
     enum class Radio { TORCH, WIFI, BLUETOOTH, MOBILE_DATA }
     enum class Site { WEB, YOUTUBE, MAPS }
-    enum class MediaKey { PLAY_PAUSE, NEXT, PREVIOUS }
+    enum class MediaKey { PLAY, PAUSE, NEXT, PREVIOUS }
 }
 
 /** A new volume or brightness, in percent. */
@@ -308,7 +308,9 @@ object Commands {
             !song -> null
             Regex("\\b(onceki|basa al)\\b").containsMatchIn(t) -> DeviceCommand.MediaKey.PREVIOUS
             Regex("\\b(sonraki|siradaki|degistir|atla|gec)\\b").containsMatchIn(t) -> DeviceCommand.MediaKey.NEXT
-            Regex("\\b(durdur|duraklat|devam et|devam ettir|surdur|kapat)\\b").containsMatchIn(t) -> DeviceCommand.MediaKey.PLAY_PAUSE
+            Regex("\\b(durdur|duraklat|kapat|kes|sustur)(sana|ur musun|ir misin|er misin)?\\b").containsMatchIn(t) -> DeviceCommand.MediaKey.PAUSE
+            // "müziği aç" is left alone: that is also how the Music app is asked for.
+            Regex("\\b(cal|oynat|baslat|surdur|devam et|devam ettir)(sana|ar misin|ir misin|er misin)?\\b").containsMatchIn(t) -> DeviceCommand.MediaKey.PLAY
             else -> null
         }
     }

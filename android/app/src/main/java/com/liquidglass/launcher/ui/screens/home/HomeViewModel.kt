@@ -95,6 +95,9 @@ sealed interface Overlay {
     data object Assistant : Overlay
     /** Which cities the world clock shows. */
     data object WorldCities : Overlay
+    data class RenameApp(val appKey: String) : Overlay
+    /** The hidden apps, to bring them back. */
+    data object HiddenApps : Overlay
     /** Menu of an app, opened by holding its icon anywhere. */
     data class AppActions(
         val appKey: String,
@@ -260,23 +263,33 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     /** Newest first. Not part of the UI state either: an app opening must not redraw the home screen behind it. */
     private var recentKeys: List<String> = emptyList()
 
+    /** What the App Library, search and code mode show. */
+    private val visibleApps: Flow<List<AppInfo>> = combine(
+        appRepository.state.map { it.apps }.distinctUntilChanged(),
+        _uiState.map { it.settings.hiddenApps }.distinctUntilChanged(),
+        ::visible,
+    ).distinctUntilChanged()
+
+    private fun visible(apps: List<AppInfo>, hidden: List<String>): List<AppInfo> =
+        if (hidden.isEmpty()) apps else hidden.toHashSet().let { keys -> apps.filterNot { it.key in keys } }
+
     init {
         assistant.start()
         viewModelScope.launch { bootstrap() }
         viewModelScope.launch { layoutWrites.debounce(300).collect { prefs.saveLayout(it) } }
         viewModelScope.launch { settingsWrites.debounce(250).collect { prefs.saveSettings(it) } }
         viewModelScope.launch {
-            combine(query, appRepository.state.map { it.apps }.distinctUntilChanged()) { q, apps -> q to apps }
+            combine(query, visibleApps) { q, apps -> q to apps }
                 .mapLatest { (q, apps) -> withContext(Dispatchers.Default) { search(q, apps) } }
                 .collect { results -> _uiState.update { it.copy(searchResults = results) } }
         }
         viewModelScope.launch {
-            appRepository.state.map { it.apps }.distinctUntilChanged()
+            visibleApps
                 .mapLatest { apps -> withContext(Dispatchers.Default) { AppLibraryBuilder.build(apps) } }
                 .collect { library -> _uiState.update { it.copy(library = library) } }
         }
         viewModelScope.launch {
-            appRepository.state.map { it.apps }.distinctUntilChanged()
+            visibleApps
                 .mapLatest { apps -> withContext(Dispatchers.Default) { buildCodeTools(apps) } }
                 .collect { tools -> _uiState.update { it.copy(codeTools = tools) } }
         }
@@ -309,11 +322,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 // Older stores without knownAppKeys must not re-add every app.
                 val known = stored.knownAppKeys.ifEmpty { installedOrdered.toSet() }
                 val current = LayoutEngine.migrate(stored, snapshot.apps, snapshot.defaultDockPackages, grid)
-                LayoutEngine.sync(LayoutEngine.reflow(current.copy(knownAppKeys = known), grid), installedOrdered, grid)
+                LayoutEngine.sync(LayoutEngine.reflow(current.copy(knownAppKeys = known), grid), installedOrdered, grid, settings.addNewApps)
             }
         }
         _uiState.update {
-            it.copy(isReady = true, layout = initial, apps = snapshot.byKey, allApps = snapshot.apps)
+            it.copy(isReady = true, layout = initial, apps = snapshot.byKey, allApps = visible(snapshot.apps, it.settings.hiddenApps))
         }
         layoutWrites.tryEmit(initial)
         withContext(Dispatchers.IO) { widgetHost.cleanupOrphans { LayoutEngine.widgetIds(_uiState.value.layout) } }
@@ -322,9 +335,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private suspend fun onAppsChanged(snapshot: AppsSnapshot) {
-        _uiState.update { it.copy(apps = snapshot.byKey, allApps = snapshot.apps) }
+        _uiState.update { it.copy(apps = snapshot.byKey, allApps = visible(snapshot.apps, it.settings.hiddenApps)) }
         val keys = snapshot.apps.map { it.key }
-        mutateLayoutAsync { layout -> LayoutEngine.sync(layout, keys, _uiState.value.grid) }
+        mutateLayoutAsync { layout -> LayoutEngine.sync(layout, keys, _uiState.value.grid, _uiState.value.settings.addNewApps) }
         // A folder whose apps vanished may have been collapsed or removed.
         val openFolder = _uiState.value.openFolderId
         if (openFolder != null && LayoutEngine.findFolder(_uiState.value.layout, openFolder) == null) {
@@ -423,7 +436,12 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun enterJiggle() {
-        if (_uiState.value.isJiggleMode) return
+        val state = _uiState.value
+        if (state.isJiggleMode) return
+        if (state.settings.lockLayout) {
+            send(LauncherEvent.Message("Ana ekran kilitli. Kilidi Ayarlar › Ana Ekran'dan açabilirsin."))
+            return
+        }
         _uiState.update { it.copy(isJiggleMode = true) }
     }
 
@@ -518,6 +536,33 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         dismissOverlay()
         send(LauncherEvent.OpenAppDetails(app.packageName))
     }
+
+    fun askNewName(app: AppInfo) {
+        closeAppMenu()
+        _uiState.update { it.copy(overlay = Overlay.RenameApp(app.key)) }
+    }
+
+    /** Blank, or the app's own name: back to that. */
+    fun renameApp(app: AppInfo, name: String) {
+        dismissOverlay()
+        send(LauncherEvent.HideKeyboard)
+        val wanted = name.trim()
+        updateSettings { it.copy(appNames = if (wanted.isEmpty() || wanted == app.ownLabel) it.appNames - app.key else it.appNames + (app.key to wanted)) }
+    }
+
+    /** Takes an app out of sight everywhere; it stays installed. */
+    fun hideApp(app: AppInfo) {
+        closeAppMenu()
+        closeFolder()
+        updateSettings { it.copy(hiddenApps = it.hiddenApps + app.key) }
+        setRecentKeys(recentKeys - app.key)
+        mutateLayout { LayoutEngine.prune(it, _uiState.value.apps.keys - app.key) }
+        send(LauncherEvent.Message("“${app.label}” gizlendi. Ayarlar › Gizli uygulamalar'dan geri getirebilirsin."))
+    }
+
+    fun unhideApp(app: AppInfo) = updateSettings { it.copy(hiddenApps = it.hiddenApps - app.key) }
+
+    fun openHiddenApps() = _uiState.update { it.copy(overlay = Overlay.HiddenApps) }
 
     fun editHome() {
         closeAppMenu()
@@ -732,7 +777,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 send(LauncherEvent.HideKeyboard)
             }
             // Asked from the settings, so "no" goes back there.
-            Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm -> _uiState.update { it.copy(overlay = Overlay.Settings) }
+            Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm, Overlay.HiddenApps -> _uiState.update { it.copy(overlay = Overlay.Settings) }
             is Overlay.ScreenLockAccess -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
             is Overlay.AppActions -> _uiState.update { it.copy(overlay = if (overlay.fromSearch) Overlay.Search else Overlay.None) }
             else -> _uiState.update { it.copy(overlay = Overlay.None) }
@@ -809,6 +854,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             val grid = new.gridPreset.toConfig()
             viewModelScope.launch { mutateLayoutAsync { LayoutEngine.reflow(it, grid) } }
         }
+        if (new.hiddenApps != old.hiddenApps) _uiState.update { it.copy(allApps = visible(it.apps.values.toList(), new.hiddenApps)) }
+        if (new.appNames != old.appNames) appRepository.setNames(new.appNames)
+        if (new.lockLayout && !old.lockLayout) exitJiggle()
         if (new.iconPackPackage != old.iconPackPackage) container.iconCache.setIconPack(new.iconPackPackage)
         container.iconCache.setIconShape(new.iconShape)
         if (new.backdropSource != old.backdropSource) container.wallpaperRepository.setSource(new.backdropSource)
@@ -830,7 +878,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun resetSettings() {
-        updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked) }
+        // Hidden and renamed apps are the user's own work, like the folders; a reset must not show what was hidden.
+        updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked, hiddenApps = it.hiddenApps, appNames = it.appNames) }
         _uiState.update { it.copy(overlay = Overlay.Settings) }
         send(LauncherEvent.Message("Ayarlar varsayılana döndürüldü"))
     }

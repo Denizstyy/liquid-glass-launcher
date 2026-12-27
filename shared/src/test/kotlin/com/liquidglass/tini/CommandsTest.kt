@@ -152,7 +152,12 @@ class CommandsTest {
         "bilgisayarı uyut" to Sleep,
         "ekranı kilitle" to LockScreen,
         "bilgisayarı kilitle" to LockScreen,
-        "müziği durdur" to Media(MediaKey.PLAY_PAUSE),
+        "müziği durdur" to Media(MediaKey.PAUSE),
+        "şarkıyı durdurur musun" to Media(MediaKey.PAUSE),
+        "müzik çal" to Media(MediaKey.PLAY),
+        "Şarkı çalar mısın?" to Media(MediaKey.PLAY),
+        "müziğe devam et" to Media(MediaKey.PLAY),
+        "çalan şarkıyı duraklat" to Media(MediaKey.PAUSE),
         "sonraki şarkı" to Media(MediaKey.NEXT),
         "önceki şarkıya geç" to Media(MediaKey.PREVIOUS),
         "0555 123 45 67'yi ara" to Call("05551234567"),
@@ -171,7 +176,7 @@ class CommandsTest {
             "Merhaba, nasılsın?", "Bana bir hikâye anlat", "Alarm nasıl kurulur?", "Bu şarkının adı ne?", "Sesin çok güzel",
             "Sen kimsin?", "Bugün çok yorgunum, sesim kısıldı", "Teşekkürler!", "Kamerayı aç", "Saat uygulamasını aç", "Ses kaydediciyi aç",
             "Fenerbahçe maçı kaç kaç?", "Duvar kağıdımı mavi yap", "Koyu temaya geç", "Bilgisayar nasıl çalışır?", "İlham verici bir söz söyle",
-            "Sesi açma", "Müziği aç", "Pil neden çabuk biter?", "Bana yemek öner", "Arayı kapatmak için ne yapmalıyım?", "Hatırlıyor musun beni",
+            "Sesi açma", "Müziği aç", "Şarkı çalma", "Müzik ruhun gıdasıdır", "Pil neden çabuk biter?", "Bana yemek öner", "Arayı kapatmak için ne yapmalıyım?", "Hatırlıyor musun beni",
             "Kilit ekranını mor yap", "İşi bırakıp kendi işimi kurmak istiyorum", "Annem beni aramadı", "Hayatımı yeniden başlatmak istiyorum",
         ).mapNotNull { t -> Commands.parse(t, noon)?.let { "$t -> $it" } }
         assertTrue(wrong.joinToString("\n", "\n"), wrong.isEmpty())
