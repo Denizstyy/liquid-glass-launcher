@@ -136,16 +136,16 @@ sh liquid-glass-launcher-1.10.0/install.sh
 
 ### Masaüstü oturumu
 
-Paket, giriş ekranına KDE Plasma'ya benzer bir kabukla iki oturum ekler: **Liquid Glass (X11)** ve **Liquid Glass (Wayland)**.
+Paket, giriş ekranına KDE Plasma'ya benzer bir kabukla **Liquid Glass (Wayland)** oturumunu ekler.
 
 - Altta yüzen cam panel: başlatıcı düğmesi, sabitlenmiş uygulamalar ve uygulamaya göre gruplanmış açık pencereler (tıkla: öne getir / küçült / sırayla geç; orta tık: yeni pencere; sağ tık: pencere listesi, sabitle, tümünü kapat)
-- Sistem tepsisi: çalışan uygulamaların simgeleri (sol tık: uygulamayı aç, sağ tık: uygulamanın menüsü, orta tık: uygulamanın ikinci eylemi). StatusNotifierItem ve dbusmenu ile iki oturumda da çalışır; oturumda D-Bus gerekir
+- Sistem tepsisi: çalışan uygulamaların simgeleri (sol tık: uygulamayı aç, sağ tık: uygulamanın menüsü, orta tık: uygulamanın ikinci eylemi). StatusNotifierItem ve dbusmenu ile çalışır; oturumda D-Bus gerekir
 - Sanal masaüstü değiştirici, ağ simgesi, pil, saat ve takvim, masaüstünü göster düğmesi
 - Hızlı ayarlar: ses, parlaklık, Wi-Fi, çalan müzik; güç menüsü: kilitle, uyku, oturumu kapat, yeniden başlat, kapat
 - Masaüstü: duvar kağıdı, cam saat, Masaüstü klasöründeki dosyalar (çift tıkla aç), sağ tık menüsü
 - Super tuşu (veya Alt+F1) başlatıcıyı açar
 
-**X11:** bir pencere yöneticisi kurun (`sudo apt install openbox`; KWin veya Xfwm4 varsa onlar tercih edilir), oturumu kapatın ve giriş ekranında **Liquid Glass (X11)**'i seçin. Pencere yöneticisini `LIQUID_GLASS_WM` ortam değişkeniyle seçebilirsiniz. Tar arşiviyle kurduysanız `install.sh --session` iki oturumu da giriş ekranına ekler.
+1.10.0 ve öncesindeki **Liquid Glass (X11)** oturumu kaldırıldı; güncelleme onu giriş ekranından siler. Tar arşiviyle kurduysanız `install.sh --session` Wayland oturumunu giriş ekranına ekler (yönetici parolası sorar). Ubuntu 22.04'ün deposunda labwc yoktur; orada başlatıcı çalışır ama bu oturum açılmaz.
 
 **Wayland:** `sudo apt install labwc xwayland swaylock` (.deb paketi labwc ve xwayland'i zaten önerir), oturumu kapatın ve **Liquid Glass (Wayland)**'i seçin. Bu oturum [labwc](https://labwc.github.io) birleştiricisini kendi ayarlarıyla başlatır; görev çubuğu hem yerel Wayland hem XWayland pencerelerini `wlr-foreign-toplevel` protokolüyle gösterir ve yönetir. Super+Boşluk veya Alt+F1 başlatıcıyı açar (yalnız Super tuşu labwc 0.7.2 ve üstünde). Kilitleme `swaylock` ile yapılır. Oturum ayarları `~/.config/liquid-glass/labwc/` altında üretilir; içinde `liquid-glass: generated` satırı olmayan dosyaları kendiniz düzenleyebilirsiniz. Günlük: `~/.cache/liquid-glass/wayland-session.log`.
 
