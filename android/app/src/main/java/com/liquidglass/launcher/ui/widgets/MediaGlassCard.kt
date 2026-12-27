@@ -167,6 +167,7 @@ private fun Controls(
                 .size(if (small) 34.dp else 42.dp)
                 .clip(CircleShape)
                 .background(style.content.copy(alpha = 0.16f))
+                .semantics { contentDescription = if (media.isPlaying) "Duraklat" else "Oynat" }
                 .glassTapTarget(onPlayPause),
             contentAlignment = Alignment.Center,
         ) {

@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.components
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.text.input.maxLengthTrim
@@ -78,7 +80,11 @@ fun FolderIconView(
         label = "folderMerge",
     )
     val shape by LocalIconCache.current.shape.collectAsState()
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    val size = remember(folder.appKeys, apps) { folder.appKeys.count { it in apps } }
+    Column(
+        modifier.semantics { contentDescription = "${folder.name} klasörü, $size uygulama" },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Box {
             GlassSurface(
                 modifier = Modifier
@@ -230,7 +236,7 @@ fun FolderOverlay(
                                         onDragStart = { info -> onAppDragStart(app, info) },
                                     ),
                                 badge = if (isJiggle) {
-                                    { RemoveBadge(onClick = { onRemoveFromFolder(app.key) }) }
+                                    { RemoveBadge(onClick = { onRemoveFromFolder(app.key) }, name = app.label) }
                                 } else {
                                     null
                                 },

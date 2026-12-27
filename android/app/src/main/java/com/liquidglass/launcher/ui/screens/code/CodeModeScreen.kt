@@ -220,6 +220,7 @@ private fun Shelf(
                                         allowDragStart = { false },
                                         onTap = { bounds -> onAppTap(app, bounds) },
                                         onDragStart = { onAppLongPress(app) },
+                                        onMenu = { onAppLongPress(app) },
                                     ),
                                 contentAlignment = Alignment.TopCenter,
                             ) {

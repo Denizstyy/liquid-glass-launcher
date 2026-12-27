@@ -1,5 +1,8 @@
 package com.liquidglass.launcher.ui.screens.assistant
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import com.liquidglass.launcher.ui.components.sheetExit
 import com.liquidglass.launcher.ui.components.sheetEnter
 import com.liquidglass.launcher.ui.components.glide
@@ -202,7 +205,8 @@ private fun HeaderButton(glyph: Glyph, label: String, enabled: Boolean = true, o
             .pressBounce(0.82f)
             .clip(CircleShape)
             .background(style.content.copy(alpha = if (enabled) 0.1f else 0.04f))
-            .clickable(enabled = enabled, onClickLabel = label, onClick = onClick),
+            .semantics { contentDescription = label }
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { GlassGlyph(glyph, style.content.copy(alpha = if (enabled) 1f else 0.35f), size = 16.dp) }
 }
@@ -402,7 +406,8 @@ private fun InputBar(state: AssistantUiState, actions: AssistantActions) {
                 onKeyboardAction = { submit() },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .focusRequester(focus),
+                    .focusRequester(focus)
+                    .semantics { contentDescription = "$ASSISTANT_NAME'a yaz" },
             )
         }
         Spacer(Modifier.width(10.dp))
@@ -417,7 +422,8 @@ private fun InputBar(state: AssistantUiState, actions: AssistantActions) {
                 .background(
                     if (state.busy) Brush.linearGradient(listOf(Color(0xFFFF6B6B), Color(0xFFFF9F43))) else Brush.linearGradient(AURORA.take(2)),
                 )
-                .clickable(onClickLabel = if (state.busy) "Durdur" else "Gönder") {
+                .semantics { contentDescription = if (state.busy) "Durdur" else "Gönder" }
+                .clickable(role = Role.Button) {
                     if (state.busy) {
                         actions.stop()
                     } else {

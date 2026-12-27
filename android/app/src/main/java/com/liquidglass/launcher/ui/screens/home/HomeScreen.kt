@@ -892,6 +892,7 @@ private fun HomeContent(
                 pagerState = pagerState,
                 homePageCount = homePageCount,
                 onSearchClick = viewModel::openSearch,
+                onEdit = viewModel::enterJiggle,
             )
             // Tini AI rides beside the page dots so it is one tap away on every page.
             if (state.settings.assistantEnabled && !state.isJiggleMode) {
@@ -1071,7 +1072,7 @@ private fun HomeItemCell(
     val isJiggleState = rememberUpdatedState(state.isJiggleMode)
     val isMergeTarget by remember(item.id) { derivedStateOf { hoverTarget.value.mergeId == item.id } }
     val badge: (@Composable () -> Unit)? = if (state.isJiggleMode) {
-        { RemoveBadge(onClick = { viewModel.requestRemove(item.id) }) }
+        { RemoveBadge(onClick = { viewModel.requestRemove(item.id) }, name = itemName(item, state)) }
     } else {
         null
     }
@@ -1096,6 +1097,8 @@ private fun HomeItemCell(
                     if (isJiggleState.value) viewModel.onDragStarted(payload)
                 },
                 pass = if (item is HomeItem.AndroidWidget) PointerEventPass.Initial else PointerEventPass.Main,
+                opens = item is HomeItem.App || item is HomeItem.Folder,
+                onMenu = { if (!isJiggleState.value) viewModel.onHeldInPlace(DragPayload(item, source)) },
                 // A long press that starts on a widget's button is still for the widget.
                 overButtons = item is HomeItem.BuiltInWidget,
             ),
@@ -1106,6 +1109,12 @@ private fun HomeItemCell(
             ItemVisual(item, state, iconSize, isMergeTarget, badge, showLabel, viewModel::openSearch)
         }
     }
+}
+
+private fun itemName(item: HomeItem, state: HomeUiState): String = when (item) {
+    is HomeItem.App -> state.apps[item.appKey]?.label ?: "Uygulama"
+    is HomeItem.Folder -> item.folder.name
+    is HomeItem.BuiltInWidget, is HomeItem.AndroidWidget -> "Widget"
 }
 
 /** Visual of a home item without gestures (also used by the drag preview). */

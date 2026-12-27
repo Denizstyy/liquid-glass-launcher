@@ -15,7 +15,7 @@ import androidx.compose.ui.semantics.semantics
 fun Modifier.glassTapTarget(onTap: () -> Unit): Modifier = composed {
     val current by rememberUpdatedState(onTap)
     this
-        .semantics {
+        .semantics(mergeDescendants = true) {
             role = Role.Button
             onClick { current(); true }
         }

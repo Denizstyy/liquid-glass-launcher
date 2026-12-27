@@ -1,5 +1,11 @@
 package com.liquidglass.launcher.ui.components
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
@@ -62,7 +68,9 @@ fun GlassPillButton(
     }
     val contentColor = if (accent || destructive) Color.White else style.content
     GlassSurface(
-        modifier = modifier.heightIn(min = 40.dp),
+        modifier = modifier
+            .heightIn(min = 40.dp)
+            .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier),
         shape = RoundedCornerShape(50),
         glassTint = tint,
         glassAlpha = if (accent || destructive) 0.85f else style.glassAlpha,
@@ -92,7 +100,7 @@ fun GlassSection(title: String?, modifier: Modifier = Modifier, content: @Compos
                 text = title.uppercase(TurkishLocale),
                 style = MaterialTheme.typography.labelMedium,
                 color = style.secondaryContent,
-                modifier = Modifier.padding(start = 18.dp, bottom = 6.dp),
+                modifier = Modifier.padding(start = 18.dp, bottom = 6.dp).semantics { heading() },
             )
         }
         GlassSurface(
@@ -131,6 +139,10 @@ fun GlassSliderRow(
             onValueChange = { v ->
                 sliderState.value = v
                 onValueChange(v)
+            },
+            modifier = Modifier.semantics {
+                contentDescription = label
+                stateDescription = valueText
             },
             colors = SliderDefaults.colors(
                 thumbColor = Color.White,
@@ -213,6 +225,7 @@ fun GlassSegmentedControl(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxSize()
+                        .semantics { selected = index == selectedIndex }
                         .glassTapTarget { onSelect(index) },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -245,6 +258,7 @@ fun GlassActionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (selected) Modifier.semantics { this.selected = true } else Modifier)
             .glassTapTarget(onClick)
             .padding(horizontal = 18.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
