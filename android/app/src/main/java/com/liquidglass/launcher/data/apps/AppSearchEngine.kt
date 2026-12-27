@@ -1,6 +1,8 @@
 package com.liquidglass.launcher.data.apps
 
 import androidx.compose.runtime.Immutable
+import com.liquidglass.launcher.data.search.PhoneSetting
+import com.liquidglass.launcher.data.search.SearchAnswer
 import com.liquidglass.launcher.model.AppCategory
 import com.liquidglass.launcher.model.AppInfo
 import java.text.Collator
@@ -12,8 +14,10 @@ data class SearchResults(
     val query: String = "",
     val bestMatch: AppInfo? = null,
     val others: List<AppInfo> = emptyList(),
+    val answer: SearchAnswer? = null,
+    val phoneSettings: List<PhoneSetting> = emptyList(),
 ) {
-    val isEmpty: Boolean get() = bestMatch == null
+    val isEmpty: Boolean get() = bestMatch == null && answer == null && phoneSettings.isEmpty()
 
     companion object {
         val Empty = SearchResults()

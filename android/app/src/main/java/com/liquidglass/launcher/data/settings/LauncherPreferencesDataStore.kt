@@ -67,6 +67,14 @@ class LauncherPreferencesDataStore(context: Context, private val json: Json) {
         prefs[KEY_LAYOUT] = json.encodeToString(LauncherLayout.serializer(), layout)
     }
 
+    /** Keys of the apps opened last, newest first. */
+    val recentApps: Flow<List<String>> = safeData
+        .map { prefs -> prefs[KEY_RECENT]?.split('\n')?.filter { it.isNotEmpty() }.orEmpty() }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.IO)
+
+    suspend fun saveRecentApps(keys: List<String>) = write { prefs -> prefs[KEY_RECENT] = keys.joinToString("\n") }
+
     suspend fun clearLayout() = write { prefs -> prefs.remove(KEY_LAYOUT) }
 
     suspend fun clearAll() = write { prefs -> prefs.clear() }
@@ -110,6 +118,7 @@ class LauncherPreferencesDataStore(context: Context, private val json: Json) {
     private companion object {
         const val TAG = "LauncherPrefs"
         val KEY_SETTINGS = stringPreferencesKey("settings_json")
+        val KEY_RECENT = stringPreferencesKey("recent_apps")
         val KEY_LAYOUT = stringPreferencesKey("layout_json")
     }
 }

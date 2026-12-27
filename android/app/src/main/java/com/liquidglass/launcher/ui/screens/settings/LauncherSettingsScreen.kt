@@ -209,6 +209,32 @@ fun LauncherSettingsScreen(
                     GlassActionRow("Widget ekle", onAddWidget, glyph = Glyph.Widget)
                 }
 
+                GlassSection(title = "Arama") {
+                    GlassSwitchRow(
+                        label = "Hesap ve birim çevirme",
+                        subtitle = "12*7, karekök 144, 5 mil, 100 f",
+                        checked = settings.searchAnswers,
+                        onCheckedChange = { v -> onUpdate { it.copy(searchAnswers = v) } },
+                    )
+                    GlassSwitchRow(
+                        label = "Telefon ayarları",
+                        subtitle = "Wi-Fi, pil, ekran gibi ayar sayfaları",
+                        checked = settings.searchPhoneSettings,
+                        onCheckedChange = { v -> onUpdate { it.copy(searchPhoneSettings = v) } },
+                    )
+                    GlassSwitchRow(
+                        label = "Son kullanılan uygulamalar",
+                        subtitle = "Yalnızca bu telefonda tutulur; kapatınca silinir",
+                        checked = settings.searchRecents,
+                        onCheckedChange = { v -> onUpdate { it.copy(searchRecents = v) } },
+                    )
+                    GlassSwitchRow(
+                        label = "Web ve Play Store araması",
+                        checked = settings.searchWeb,
+                        onCheckedChange = { v -> onUpdate { it.copy(searchWeb = v) } },
+                    )
+                }
+
                 GlassSection(title = "Kilit Ekranı") {
                     GlassSwitchRow(
                         label = "Liquid Glass kilit ekranı",

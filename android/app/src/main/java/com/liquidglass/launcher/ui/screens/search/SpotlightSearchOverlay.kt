@@ -59,6 +59,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.liquidglass.launcher.data.apps.SearchResults
+import com.liquidglass.launcher.data.search.PhoneSetting
+import com.liquidglass.launcher.data.search.SearchAnswer
 import com.liquidglass.launcher.model.AppInfo
 import com.liquidglass.launcher.ui.components.AppIconImage
 import com.liquidglass.launcher.ui.components.AppIconView
@@ -92,6 +94,10 @@ fun SpotlightSearchOverlay(
     onWebSearch: () -> Unit,
     onStoreSearch: () -> Unit,
     onDismiss: () -> Unit,
+    recentApps: List<AppInfo> = emptyList(),
+    webEnabled: Boolean = true,
+    onCopyAnswer: (SearchAnswer) -> Unit = {},
+    onPhoneSetting: (PhoneSetting) -> Unit = {},
     assistantEnabled: Boolean = false,
     onAskAssistant: () -> Unit = {},
     onOpenAssistant: () -> Unit = {},
@@ -207,7 +213,7 @@ fun SpotlightSearchOverlay(
             // The list holds on to the row at its top by key. The best match arrives above rows that are
             // already there, so without this it would land out of sight.
             val listState = rememberLazyListState()
-            val shown = Triple(query, results.query, results.bestMatch?.key)
+            val shown = listOf(query, results.query, results.bestMatch?.key, results.answer)
             val lastShown = remember { arrayOf<Any?>(shown) }
             SideEffect {
                 if (lastShown[0] != shown) {
@@ -221,6 +227,9 @@ fun SpotlightSearchOverlay(
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
                 val best = results.bestMatch
+                results.answer?.takeIf { query.isNotBlank() }?.let { answer ->
+                    item(key = "answer") { AnswerCard(answer, { onCopyAnswer(answer) }, Modifier.animateItem()) }
+                }
                 if (assistantEnabled && query.isNotBlank() && best == null) {
                     item(key = "ask") { AskAssistantCard(query, onAskAssistant, Modifier.animateItem()) }
                 }
@@ -253,36 +262,7 @@ fun SpotlightSearchOverlay(
                 if (results.others.isNotEmpty() && query.isNotBlank()) {
                     item(key = "apps") {
                         GlassSection(title = "Uygulamalar", modifier = Modifier.animateItem()) {
-                            results.others.chunked(4).forEach { row ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                                ) {
-                                    row.forEachIndexed { col, app ->
-                                        Box(
-                                            Modifier
-                                                .weight(1f)
-                                                .staggeredEntrance(col + 1, app.key, stepMs = 40),
-                                            contentAlignment = Alignment.TopCenter,
-                                        ) {
-                                            AppIconView(
-                                                app = app,
-                                                iconSize = iconSize * 0.9f,
-                                                showLabel = true,
-                                                labelColor = style.content,
-                                                modifier = Modifier.launcherItemGestures(
-                                                    key = app.key,
-                                                    allowDragStart = { false },
-                                                    onTap = { bounds -> onAppTap(app, bounds) },
-                                                    onDragStart = { onAppLongPress(app) },
-                                                ),
-                                            )
-                                        }
-                                    }
-                                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
-                                }
-                            }
+                            AppRows(results.others, iconSize, onAppTap, onAppLongPress)
                         }
                     }
                 }
@@ -290,13 +270,20 @@ fun SpotlightSearchOverlay(
                     if (assistantEnabled && best != null) {
                         item(key = "ask") { AskAssistantCard(query, onAskAssistant, Modifier.animateItem()) }
                     }
-                    item(key = "more") {
+                    if (results.phoneSettings.isNotEmpty()) {
+                        item(key = "settings") {
+                            GlassSection(title = "Ayarlar", modifier = Modifier.animateItem()) {
+                                results.phoneSettings.forEach { GlassActionRow(label = it.title, onClick = { onPhoneSetting(it) }, glyph = Glyph.Gear) }
+                            }
+                        }
+                    }
+                    if (webEnabled) item(key = "more") {
                         GlassSection(title = "Daha Fazla", modifier = Modifier.animateItem()) {
                             GlassActionRow(label = "Web'de ara: “${query.trim()}”", onClick = onWebSearch, glyph = Glyph.Search)
                             GlassActionRow(label = "Play Store'da ara", onClick = onStoreSearch, glyph = Glyph.Grid)
                         }
                     }
-                    if (best == null && results.query == query) {
+                    if (results.isEmpty && results.query == query) {
                         item(key = "empty") {
                             Text(
                                 "“${query.trim()}” için uygulama bulunamadı",
@@ -307,9 +294,16 @@ fun SpotlightSearchOverlay(
                         }
                     }
                 } else {
+                    if (recentApps.isNotEmpty()) {
+                        item(key = "recent") {
+                            GlassSection(title = "Son Kullanılanlar", modifier = Modifier.animateItem()) {
+                                AppRows(recentApps, iconSize, onAppTap, onAppLongPress)
+                            }
+                        }
+                    }
                     item(key = "hint") {
                         Text(
-                            "Uygulama adı, baş harfleri veya kategori yaz",
+                            "Uygulama adı, ayar, hesap (12*7) veya birim (5 mil) yaz",
                             style = MaterialTheme.typography.bodyMedium,
                             color = style.labelColor.copy(alpha = 0.8f),
                             modifier = Modifier.padding(horizontal = 18.dp),
@@ -355,6 +349,62 @@ private fun AskAssistantCard(query: String, onAsk: () -> Unit, modifier: Modifie
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+    }
+}
+
+/** Icons in rows of four. */
+@Composable
+private fun AppRows(apps: List<AppInfo>, iconSize: Dp, onAppTap: (AppInfo, Rect?) -> Unit, onAppLongPress: (AppInfo) -> Unit) {
+    val style = LocalGlassStyle.current
+    apps.chunked(4).forEach { row ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+        ) {
+            row.forEachIndexed { col, app ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .staggeredEntrance(col + 1, app.key, stepMs = 40),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    AppIconView(
+                        app = app,
+                        iconSize = iconSize * 0.9f,
+                        showLabel = true,
+                        labelColor = style.content,
+                        modifier = Modifier.launcherItemGestures(
+                            key = app.key,
+                            allowDragStart = { false },
+                            onTap = { bounds -> onAppTap(app, bounds) },
+                            onDragStart = { onAppLongPress(app) },
+                        ),
+                    )
+                }
+            }
+            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+/** A sum or a conversion, worked out; a tap copies the result. */
+@Composable
+private fun AnswerCard(answer: SearchAnswer, onCopy: () -> Unit, modifier: Modifier = Modifier) {
+    val style = LocalGlassStyle.current
+    GlassSurface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        onClick = onCopy,
+    ) {
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(answer.question, style = MaterialTheme.typography.bodyMedium, color = style.secondaryContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(answer.value, style = MaterialTheme.typography.headlineMedium, color = style.content, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(12.dp))
+            Text("Kopyala", style = MaterialTheme.typography.labelLarge, color = style.accent)
         }
     }
 }

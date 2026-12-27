@@ -1,6 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
 import android.content.ComponentName
+import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.Rect
@@ -32,6 +33,9 @@ import com.liquidglass.launcher.lock.LockScreenCustomizer
 import com.liquidglass.launcher.lock.ScreenLockService
 import com.liquidglass.launcher.data.apps.AppLibraryBuilder
 import com.liquidglass.launcher.data.apps.AppSearchEngine
+import com.liquidglass.launcher.data.search.PhoneSetting
+import com.liquidglass.launcher.data.search.SearchAnswer
+import com.liquidglass.launcher.data.search.SearchAnswers
 import com.liquidglass.launcher.data.apps.AppShortcut
 import com.liquidglass.launcher.data.apps.AppsSnapshot
 import com.liquidglass.launcher.data.apps.IconPackInfo
@@ -112,6 +116,8 @@ data class HomeUiState(
     val searchQuery: String = "",
     val searchResults: SearchResults = SearchResults.Empty,
     val library: LibraryState = LibraryState.Empty,
+    /** The apps opened last, as they were when search was opened. */
+    val recentApps: List<AppInfo> = emptyList(),
     /** Quick actions of the app whose menu is open; they arrive just after the menu does. */
     val appShortcuts: List<AppShortcut> = emptyList(),
     val iconPacks: List<IconPackInfo> = emptyList(),
@@ -133,8 +139,9 @@ sealed interface LauncherEvent {
     data class StartWidgetBinding(val provider: ComponentName, val page: Int) : LauncherEvent
     data class WebSearch(val query: String) : LauncherEvent
     data class StoreSearch(val query: String) : LauncherEvent
+    data class CopyText(val text: String) : LauncherEvent
     data class Message(val text: String) : LauncherEvent
-    data class StartIntent(val intent: android.content.Intent, val failure: String) : LauncherEvent
+    data class StartIntent(val intent: Intent, val failure: String) : LauncherEvent
     data object OpenDefaultLauncherSettings : LauncherEvent
     data object OpenWallpaperPicker : LauncherEvent
     data object RequestWallpaperAccess : LauncherEvent
@@ -247,6 +254,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private var currentPage = 0
     private var isLibraryVisible = false
 
+    /** Newest first. Not part of the UI state either: an app opening must not redraw the home screen behind it. */
+    private var recentKeys: List<String> = emptyList()
+
     init {
         assistant.start()
         viewModelScope.launch { bootstrap() }
@@ -254,7 +264,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { settingsWrites.debounce(250).collect { prefs.saveSettings(it) } }
         viewModelScope.launch {
             combine(query, appRepository.state.map { it.apps }.distinctUntilChanged()) { q, apps -> q to apps }
-                .mapLatest { (q, apps) -> withContext(Dispatchers.Default) { AppSearchEngine.search(q, apps) } }
+                .mapLatest { (q, apps) -> withContext(Dispatchers.Default) { search(q, apps) } }
                 .collect { results -> _uiState.update { it.copy(searchResults = results) } }
         }
         viewModelScope.launch {
@@ -270,7 +280,16 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         refreshIconPacks()
     }
 
+    private fun search(query: String, apps: List<AppInfo>): SearchResults {
+        val settings = _uiState.value.settings
+        return AppSearchEngine.search(query, apps).copy(
+            answer = if (settings.searchAnswers) SearchAnswers.answer(query) else null,
+            phoneSettings = if (settings.searchPhoneSettings) PhoneSetting.search(query) else emptyList(),
+        )
+    }
+
     private suspend fun bootstrap() {
+        recentKeys = prefs.recentApps.first()
         val settings = prefs.settings.first()
         container.keepTiniLoaded = settings.tiniKeepLoaded
         container.iconCache.setIconShape(settings.iconShape)
@@ -366,7 +385,18 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun onAppTap(app: AppInfo, bounds: Rect?) {
         send(LauncherEvent.LaunchApp(app, bounds))
+        rememberOpened(app)
         if (_uiState.value.overlay == Overlay.Search) closeSearch()
+    }
+
+    private fun rememberOpened(app: AppInfo) {
+        if (!_uiState.value.settings.searchRecents || recentKeys.firstOrNull() == app.key) return
+        setRecentKeys((listOf(app.key) + (recentKeys - app.key)).take(MAX_RECENT))
+    }
+
+    private fun setRecentKeys(keys: List<String>) {
+        recentKeys = keys
+        viewModelScope.launch { prefs.saveRecentApps(keys) }
     }
 
     fun enterJiggle() {
@@ -560,7 +590,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun openSearch() {
         closeFolder()
         exitJiggle()
-        _uiState.update { it.copy(overlay = Overlay.Search) }
+        _uiState.update { state ->
+            val recent = if (state.settings.searchRecents) recentKeys.mapNotNull(state.apps::get).take(SHOWN_RECENT) else emptyList()
+            state.copy(overlay = Overlay.Search, recentApps = recent)
+        }
     }
 
     fun closeSearch() {
@@ -579,12 +612,21 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun launchBestMatch() {
         val state = _uiState.value
         // Enter can come before the results of the last letter.
-        val results = state.searchResults.takeIf { it.query == state.searchQuery } ?: AppSearchEngine.search(state.searchQuery, state.allApps)
+        val results = state.searchResults.takeIf { it.query == state.searchQuery } ?: search(state.searchQuery, state.allApps)
         val best = results.bestMatch
         when {
+            results.answer != null -> copyAnswer(results.answer)
             best != null -> onAppTap(best, null)
-            state.searchQuery.isNotBlank() -> webSearch()
+            results.phoneSettings.isNotEmpty() -> openPhoneSetting(results.phoneSettings.first())
+            state.searchQuery.isNotBlank() && state.settings.searchWeb -> webSearch()
         }
+    }
+
+    fun copyAnswer(answer: SearchAnswer) = send(LauncherEvent.CopyText(answer.value))
+
+    fun openPhoneSetting(setting: PhoneSetting) {
+        closeSearch()
+        if (setting.action == null) openSettings() else send(LauncherEvent.StartIntent(Intent(setting.action), "${setting.title} ayarı açılamadı"))
     }
 
     fun webSearch() {
@@ -734,6 +776,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             viewModelScope.launch(Dispatchers.IO) { container.tiniServer.onKeepLoadedChanged() }
             if (new.tiniKeepLoaded) assistant.warmUp()
         }
+        if (!new.searchRecents && old.searchRecents) setRecentKeys(emptyList())
         if (new.gridPreset != old.gridPreset) {
             val grid = new.gridPreset.toConfig()
             viewModelScope.launch { mutateLayoutAsync { LayoutEngine.reflow(it, grid) } }
@@ -983,6 +1026,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     companion object {
+        private const val MAX_RECENT = 16
+        private const val SHOWN_RECENT = 8
+
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer { HomeViewModel(container) }
         }
