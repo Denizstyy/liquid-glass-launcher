@@ -90,7 +90,7 @@ Açıkça söylenen istekler modele gitmeden, birkaç milisaniyede yapılır; mo
 
 ## Hareket
 
-Animasyonların miktarını Ayarlar › Hareket'ten seçin (**Az**, **Normal**, **Bol**): dalga gibi beliren simgeler, yaylı basma, derinlikli sayfa geçişi, Linux'ta dock büyütmesi. Sistemde animasyonlar kapalıysa Android her zaman **Az**'ı kullanır.
+Animasyonların miktarını Ayarlar › Hareket'ten seçin (**Az**, **Normal**, **Bol**): dalga gibi beliren simgeler, yaylı basma, yana kayan sayfalar, Linux'ta yumuşakça açılıp kapanan başlatıcı ve menüler, dock büyütmesi. Süreler Ubuntu'nun masaüstüyle (GNOME) aynıdır. Sistemde animasyonlar kapalıysa Android de Linux da her zaman **Az**'ı kullanır.
 
 ## Yedekleme ve geri yükleme
 

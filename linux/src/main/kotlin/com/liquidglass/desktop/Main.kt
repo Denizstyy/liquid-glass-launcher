@@ -1,5 +1,7 @@
 package com.liquidglass.desktop
 
+import com.liquidglass.desktop.ui.closingTime
+import com.liquidglass.desktop.ui.lingering
 import com.liquidglass.desktop.system.AppExit
 import com.liquidglass.desktop.system.UpdateState
 import com.liquidglass.desktop.system.Updater
@@ -207,6 +209,8 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
     var modalOpen by remember { mutableStateOf(false) }
     var shownAt by remember { mutableStateOf(System.currentTimeMillis()) }
     val toggleCommand = remember { selfCommand() }
+    // The window stays a little longer than the launcher is open, for the closing animation.
+    val onScreen = lingering(Unit.takeIf { state.visible }, closingTime(state.motion)) != null
     val updateScope = rememberCoroutineScope()
     val updater = remember { Updater(updateScope, APP_VERSION, updateCacheDir()) }
     val update by updater.state.collectAsState()
@@ -262,7 +266,7 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
     Window(
         onCloseRequest = { vm.hide() },
         state = windowState,
-        visible = state.visible,
+        visible = onScreen,
         title = com.liquidglass.desktop.state.LAUNCHER_TITLE,
         icon = icon,
         undecorated = true,
@@ -390,6 +394,8 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
 private fun handleKey(event: KeyEvent, vm: LauncherViewModel, searchFocus: FocusRequester, searchFocused: Boolean): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
     val s = vm.state.value
+    // Closing: the keys belong to whatever comes next.
+    if (!s.visible) return true
     val pages = s.query.isEmpty() && s.viewMode == ViewMode.HOME && !s.settings.codeMode
     return when {
         event.key == Key.Escape -> {

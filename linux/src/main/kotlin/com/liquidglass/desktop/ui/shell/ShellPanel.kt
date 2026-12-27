@@ -1,5 +1,13 @@
 package com.liquidglass.desktop.ui.shell
 
+import com.liquidglass.desktop.ui.movingItem
+import com.liquidglass.desktop.ui.fadingColor
+import com.liquidglass.desktop.ui.glide
+import com.liquidglass.desktop.ui.Timing
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.animateContentSize
 import com.liquidglass.desktop.ui.LocalMotion
 import com.liquidglass.desktop.ui.bouncy
 import com.liquidglass.desktop.ui.floating
@@ -10,8 +18,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
@@ -125,7 +131,7 @@ fun ShellPanel(
     val motion = LocalMotion.current
     // The panel rises into place when the session starts.
     val rise = remember { Animatable(if (motion == MotionLevel.REDUCED) 1f else 0f) }
-    LaunchedEffect(Unit) { rise.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 180f)) }
+    LaunchedEffect(Unit) { rise.animateTo(1f, glide(motion, 400, EaseOutCubic)) }
     val wallpaper = LocalWallpaper.current
     val root = LocalRootSize.current
     val origin = LocalWindowOrigin.current
@@ -160,7 +166,7 @@ fun ShellPanel(
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    items(state.entries, key = { it.key }) { entry -> TaskButton(entry, actions, Modifier.animateItem()) }
+                    items(state.entries, key = { it.key }) { entry -> TaskButton(entry, actions, movingItem()) }
                 }
                 if (state.desktopCount > 1) {
                     Pager(state.currentDesktop, state.desktopCount, actions::switchDesktop)
@@ -193,7 +199,7 @@ private fun LauncherButton(active: Boolean, onClick: () -> Unit) {
             .size(40.dp)
             .graphicsLayer { scaleX = grow; scaleY = grow }
             .clip(RoundedCornerShape(12.dp))
-            .background(if (active || hovered) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+            .background(fadingColor(Color.White.copy(alpha = if (active || hovered) 0.16f else 0f)))
             .hoverable(interaction)
             .mouseClicks(onPrimary = onClick),
         contentAlignment = Alignment.Center,
@@ -221,7 +227,7 @@ private fun AssistantButton(onClick: () -> Unit) {
             .size(40.dp)
             .graphicsLayer { scaleX = grow; scaleY = grow }
             .clip(RoundedCornerShape(12.dp))
-            .background(if (hovered) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+            .background(fadingColor(Color.White.copy(alpha = if (hovered) 0.16f else 0f)))
             .hoverable(interaction)
             .mouseClicks(onPrimary = onClick),
         contentAlignment = Alignment.Center,
@@ -245,17 +251,19 @@ private fun TaskButton(entry: PanelEntry, actions: PanelActions, modifier: Modif
         when {
             entry.active -> Color.White.copy(alpha = if (palette.dark) 0.2f else 0.5f)
             hovered -> Color.White.copy(alpha = if (palette.dark) 0.12f else 0.32f)
-            else -> Color.Transparent
+            else -> Color.White.copy(alpha = 0f)
         },
-        tween(180),
+        glide(motion, Timing.POPUP),
         label = "taskBg",
     )
     val iconLift by animateFloatAsState(if (hovered && motion != MotionLevel.REDUCED) 1f else 0f, bouncy(motion), label = "taskIcon")
-    val indicator by animateDpAsState(if (entry.active) 22.dp else 8.dp, bouncy(motion), label = "taskInd")
+    val indicator by animateDpAsState(if (entry.active) 22.dp else 8.dp, glide(motion, Timing.DASH), label = "taskInd")
     Box(
         modifier
             .staggeredEntrance(0, key = entry.key)
             .height(40.dp)
+            // The button makes room for its title instead of jumping to the new width.
+            .then(if (motion == MotionLevel.REDUCED) Modifier else Modifier.animateContentSize(glide(motion, Timing.DASH)))
             .then(if (showTitle) Modifier.widthIn(min = 44.dp, max = 210.dp) else Modifier.width(44.dp))
             .onGloballyPositioned { centerX = it.boundsInWindow().center.x }
             .clip(RoundedCornerShape(10.dp))
@@ -325,13 +333,21 @@ fun EntryIcon(entry: PanelEntry, sizeDp: Int) {
 @Composable
 private fun Pager(current: Int, count: Int, onSelect: (Int) -> Unit) {
     val palette = LocalPalette.current
-    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    // The highlight slides to the desktop that is shown.
+    val at by animateFloatAsState(current.toFloat(), glide(LocalMotion.current, Timing.OVERVIEW, EaseOutCubic), label = "desktop")
+    val highlight = palette.accent.copy(alpha = 0.55f)
+    Row(
+        Modifier.drawBehind {
+            drawRoundRect(highlight, Offset(at * 29.dp.toPx(), 0f), Size(26.dp.toPx(), size.height), CornerRadius(6.dp.toPx()))
+        },
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
         for (i in 0 until count.coerceAtMost(9)) {
             Box(
                 Modifier
                     .size(width = 26.dp, height = 22.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(if (i == current) palette.accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.1f))
+                    .background(Color.White.copy(alpha = 0.1f))
                     .mouseClicks(onPrimary = { onSelect(i) }),
                 contentAlignment = Alignment.Center,
             ) {
@@ -366,7 +382,7 @@ private fun TrayButton(item: TrayItem, open: Boolean, actions: PanelActions) {
             .size(width = 32.dp, height = 36.dp)
             .onGloballyPositioned { center = it.boundsInWindow().center }
             .clip(RoundedCornerShape(10.dp))
-            .background(if (open || hovered) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+            .background(fadingColor(Color.White.copy(alpha = if (open || hovered) 0.14f else 0f)))
             .hoverable(interaction)
             .mouseClicks(
                 onPrimary = { actions.onTrayClick(item.key, center.x, center.y) },
@@ -406,7 +422,7 @@ private fun Tray(state: ShellUiState, battery: BatteryStatus?, actions: PanelAct
             .height(36.dp)
             .onGloballyPositioned { rightX = it.boundsInWindow().right }
             .clip(RoundedCornerShape(10.dp))
-            .background(if (open || hovered) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+            .background(fadingColor(Color.White.copy(alpha = if (open || hovered) 0.14f else 0f)))
             .hoverable(interaction)
             .mouseClicks(onPrimary = { actions.openPopup(ShellPopup.QuickSettings, rightX) })
             .padding(horizontal = 10.dp),
@@ -466,7 +482,7 @@ private fun Clock(actions: PanelActions) {
             .height(40.dp)
             .onGloballyPositioned { rightX = it.boundsInWindow().right }
             .clip(RoundedCornerShape(10.dp))
-            .background(if (hovered) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+            .background(fadingColor(Color.White.copy(alpha = if (hovered) 0.14f else 0f)))
             .hoverable(interaction)
             .mouseClicks(onPrimary = { actions.openPopup(ShellPopup.Calendar, rightX) })
             .padding(horizontal = 10.dp),
@@ -488,7 +504,7 @@ private fun ShowDesktopButton(showing: Boolean, onClick: () -> Unit) {
             .width(12.dp)
             .height(36.dp)
             .clip(RoundedCornerShape(6.dp))
-            .background(if (hovered || showing) palette.content.copy(alpha = 0.22f) else palette.content.copy(alpha = 0.06f))
+            .background(fadingColor(palette.content.copy(alpha = if (hovered || showing) 0.22f else 0.06f)))
             .hoverable(interaction)
             .mouseClicks(onPrimary = onClick),
     )

@@ -1,5 +1,16 @@
 package com.liquidglass.desktop.ui.shell
 
+import com.liquidglass.desktop.ui.sideways
+import com.liquidglass.desktop.ui.fadingColor
+import com.liquidglass.desktop.ui.glide
+import com.liquidglass.desktop.ui.Timing
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.EaseOutQuad
+import androidx.compose.animation.core.EaseOutBack
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.AnimatedContent
 import com.liquidglass.desktop.ui.LocalMotion
 import com.liquidglass.desktop.ui.bouncy
 import com.liquidglass.desktop.model.MotionLevel
@@ -19,7 +30,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -71,27 +81,43 @@ import java.time.format.TextStyle
 /** False when popups are opaque rectangles (no compositor): then corners must stay square. */
 val LocalPopupRounded = androidx.compose.runtime.compositionLocalOf { true }
 
+/** True while a popup is on its way out. */
+val LocalPopupLeaving = androidx.compose.runtime.compositionLocalOf { false }
+
+/**
+ * A popup rises out of the panel while fading in and leaves the same way. An opaque window keeps
+ * its card still, or the window's own colour would show around it; there only what is
+ * [inside] moves.
+ */
+@Composable
+private fun Modifier.popupMotion(inside: Boolean, rise: Dp, ms: Int = Timing.POPUP, easing: Easing = EaseOutQuad): Modifier {
+    if (inside == LocalPopupRounded.current) return this
+    val motion = LocalMotion.current
+    val leaving = LocalPopupLeaving.current
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(leaving) { shown.animateTo(if (leaving) 0f else 1f, if (leaving) glide(motion, Timing.POPUP) else glide(motion, ms, easing)) }
+    return graphicsLayer {
+        val p = shown.value
+        alpha = p.coerceIn(0f, 1f)
+        if (motion == MotionLevel.REDUCED) return@graphicsLayer
+        translationY = (1f - p) * rise.toPx()
+        if (inside) return@graphicsLayer
+        val sc = 0.96f + 0.04f * p.coerceAtMost(1f)
+        scaleX = sc
+        scaleY = sc
+        transformOrigin = TransformOrigin(0.5f, 1f)
+    }
+}
+
 /** Popup card: frosted, opaque enough to read over any window behind it. */
 @Composable
 fun PopupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val palette = LocalPalette.current
     val shape = RoundedCornerShape(if (LocalPopupRounded.current) 18.dp else 0.dp)
-    val motion = LocalMotion.current
-    // Popups grow out of the panel: scale up from the bottom edge with a little overshoot.
-    val enter = remember { androidx.compose.animation.core.Animatable(if (motion == MotionLevel.REDUCED) 1f else 0f) }
-    LaunchedEffect(Unit) { enter.animateTo(1f, bouncy(motion)) }
     Column(
         modifier
             .fillMaxSize()
-            .graphicsLayer {
-                val p = enter.value
-                alpha = p.coerceIn(0f, 1f)
-                val sc = 0.9f + 0.1f * p
-                scaleX = sc
-                scaleY = sc
-                translationY = (1f - p) * 14.dp.toPx()
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-            }
+            .popupMotion(inside = false, rise = 12.dp)
             .clip(shape)
             .background(
                 Brush.verticalGradient(
@@ -100,6 +126,7 @@ fun PopupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
             )
             .background(Brush.verticalGradient(0f to palette.highlight, 0.3f to Color.Transparent))
             .border(1.dp, palette.rimStrong.copy(alpha = palette.rimStrong.alpha * 0.6f), shape)
+            .popupMotion(inside = true, rise = 8.dp)
             .padding(14.dp),
         content = content,
     )
@@ -118,7 +145,7 @@ fun MenuRow(
         danger -> Color(0xFFFF6B60)
         else -> palette.content
     }
-    val hover by androidx.compose.animation.core.animateFloatAsState(if (hovered && enabled) 1f else 0f, androidx.compose.animation.core.tween(140), label = "menuHover")
+    val hover by androidx.compose.animation.core.animateFloatAsState(if (hovered && enabled) 1f else 0f, glide(LocalMotion.current, Timing.POPUP), label = "menuHover")
     val nudge by androidx.compose.animation.core.animateFloatAsState(if (hovered && enabled && LocalMotion.current == MotionLevel.RICH) 1f else 0f, bouncy(LocalMotion.current), label = "menuNudge")
     Row(
         Modifier
@@ -144,17 +171,18 @@ private fun RoundButton(glyph: Glyph, @Suppress("UNUSED_PARAMETER") label: Strin
     val palette = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val background = fadingColor(
+        when {
+            active -> palette.accent
+            hovered -> palette.content.copy(alpha = 0.2f)
+            else -> palette.content.copy(alpha = 0.1f)
+        },
+    )
     Box(
         Modifier
             .size(36.dp)
             .clip(CircleShape)
-            .background(
-                when {
-                    active -> palette.accent
-                    hovered -> palette.content.copy(alpha = 0.2f)
-                    else -> palette.content.copy(alpha = 0.1f)
-                },
-            )
+            .background(background)
             .hoverable(interaction)
             .mouseClicks(onPrimary = onClick),
         contentAlignment = Alignment.Center,
@@ -289,6 +317,7 @@ private fun SliderRow(glyph: Glyph, label: String, value: Int, onGlyph: () -> Un
 @Composable
 fun CalendarContent() {
     val palette = LocalPalette.current
+    val motion = LocalMotion.current
     val today = LocalDate.now()
     var month by remember { mutableStateOf(YearMonth.from(today)) }
     PopupCard {
@@ -318,6 +347,14 @@ fun CalendarContent() {
                 )
             }
         }
+        AnimatedContent(month, transitionSpec = { sideways(motion, forward = targetState > initialState, Timing.OVERVIEW) }, label = "month") { MonthDays(it, today) }
+    }
+}
+
+@Composable
+private fun MonthDays(month: YearMonth, today: LocalDate) {
+    val palette = LocalPalette.current
+    Column {
         val first = month.atDay(1)
         // Always six weeks, so the popup keeps one size; days of other months are dimmed.
         val start = first.minusDays((first.dayOfWeek.value - 1).toLong())
@@ -550,8 +587,10 @@ fun DesktopMenuContent(actions: DesktopMenuActions) {
 fun ToastContent(text: String) {
     val palette = LocalPalette.current
     Box(
-        Modifier.fillMaxSize().clip(RoundedCornerShape(if (LocalPopupRounded.current) 16.dp else 0.dp)).background(palette.tint.copy(alpha = 0.96f))
-            .border(1.dp, palette.rimWeak, RoundedCornerShape(if (LocalPopupRounded.current) 16.dp else 0.dp)).padding(horizontal = 16.dp),
+        Modifier.fillMaxSize().popupMotion(inside = false, rise = 28.dp, ms = Timing.NOTIFICATION, easing = EaseOutBack)
+            .clip(RoundedCornerShape(if (LocalPopupRounded.current) 16.dp else 0.dp)).background(palette.tint.copy(alpha = 0.96f))
+            .border(1.dp, palette.rimWeak, RoundedCornerShape(if (LocalPopupRounded.current) 16.dp else 0.dp))
+            .popupMotion(inside = true, rise = 8.dp).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, color = palette.content, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)

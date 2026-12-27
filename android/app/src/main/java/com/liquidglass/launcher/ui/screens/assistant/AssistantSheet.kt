@@ -1,10 +1,14 @@
 package com.liquidglass.launcher.ui.screens.assistant
 
+import com.liquidglass.launcher.ui.components.sheetExit
+import com.liquidglass.launcher.ui.components.sheetEnter
+import com.liquidglass.launcher.ui.components.glide
+import com.liquidglass.launcher.ui.components.Timing
+import androidx.compose.animation.core.EaseOutCubic
 import com.liquidglass.launcher.ui.components.ASSISTANT_NAME
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -78,7 +82,6 @@ import com.liquidglass.launcher.ui.components.LocalMotion
 import com.liquidglass.launcher.ui.components.TypingDots
 import com.liquidglass.launcher.ui.components.auroraRim
 import com.liquidglass.launcher.ui.components.blinkAlpha
-import com.liquidglass.launcher.ui.components.bouncy
 import com.liquidglass.launcher.ui.components.floating
 import com.liquidglass.launcher.ui.components.pressBounce
 import com.liquidglass.launcher.ui.components.shimmer
@@ -105,6 +108,7 @@ private val Suggestions = listOf(
 /** Full-screen glass chat with Tini, which runs on the phone and can open installed apps. */
 @Composable
 fun AssistantSheet(state: AssistantUiState, actions: AssistantActions) {
+    val motion = LocalMotion.current
     Box(
         Modifier
             .fillMaxSize()
@@ -128,7 +132,7 @@ fun AssistantSheet(state: AssistantUiState, actions: AssistantActions) {
                 AnimatedContent(
                     targetState = !state.chatting,
                     transitionSpec = {
-                        (fadeIn(tween(220)) + scaleIn(initialScale = 0.97f)) togetherWith (fadeOut(tween(160)) + scaleOut(targetScale = 1.02f))
+                        sheetEnter(motion, from = 0.97f) togetherWith sheetExit(motion, to = 1.02f)
                     },
                     modifier = Modifier
                         .weight(1f)
@@ -262,7 +266,7 @@ private fun Bubble(m: ChatMessage, modifier: Modifier, onOffer: () -> Unit) {
     val style = LocalGlassStyle.current
     val motion = LocalMotion.current
     val enter = remember(m.id) { Animatable(if (motion == MotionLevel.REDUCED) 1f else 0f) }
-    LaunchedEffect(m.id) { enter.animateTo(1f, bouncy(motion)) }
+    LaunchedEffect(m.id) { enter.animateTo(1f, glide(motion, Timing.OVERVIEW, EaseOutCubic)) }
     Row(modifier.fillMaxWidth(), horizontalArrangement = if (m.fromUser) Arrangement.End else Arrangement.Start) {
         Column(
             Modifier

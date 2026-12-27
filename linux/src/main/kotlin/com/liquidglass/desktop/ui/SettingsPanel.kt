@@ -141,7 +141,7 @@ fun SettingsPanel(
                     Section("Hareket") {
                         Segmented("Animasyonlar", MotionLevel.entries.map { it.displayName }, settings.motion.ordinal) { i -> actions.update { it.copy(motion = MotionLevel.entries[i]) } }
                         Text(
-                            "Bol: yaylanan, katmanlı animasyonlar. Az: yalnızca kısa geçişler (hareket hassasiyeti için).",
+                            "Normal: Ubuntu'daki gibi kısa ve akıcı geçişler. Bol: bunlara ek olarak yaylanan simgeler. Az: yalnızca kısa solmalar; sistemde animasyonlar kapalıysa da böyle olur.",
                             color = palette.secondary,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -433,7 +433,7 @@ private fun Segmented(label: String, options: List<String>, selected: Int, onSel
                     fontSize = 13.sp,
                     fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal,
                     modifier = Modifier.clip(RoundedCornerShape(11.dp))
-                        .background(if (i == selected) palette.content.copy(alpha = 0.16f) else Color.Transparent)
+                        .background(fadingColor(palette.content.copy(alpha = if (i == selected) 0.16f else 0f)))
                         .clickable { onSelect(i) }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 )

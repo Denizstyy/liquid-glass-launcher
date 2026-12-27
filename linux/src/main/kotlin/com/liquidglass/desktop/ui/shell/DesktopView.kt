@@ -1,5 +1,6 @@
 package com.liquidglass.desktop.ui.shell
 
+import com.liquidglass.desktop.ui.fadingColor
 import com.liquidglass.code.CodeSuggestion
 import com.liquidglass.desktop.model.DesktopApp
 import com.liquidglass.desktop.state.LauncherUiState
@@ -175,7 +176,7 @@ private fun DesktopIcon(item: DesktopItem, selected: Boolean, modifier: Modifier
         modifier
             .width(CELL_W.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) Color.White.copy(alpha = 0.22f) else Color.Transparent)
+            .background(fadingColor(Color.White.copy(alpha = if (selected) 0.22f else 0f)))
             .pointerInput(item.file.path) {
                 awaitPointerEventScope {
                     while (true) {
