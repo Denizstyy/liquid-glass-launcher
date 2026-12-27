@@ -167,6 +167,7 @@ class MainActivity : ComponentActivity() {
     private fun handleEvent(event: LauncherEvent) {
         when (event) {
             is LauncherEvent.LaunchApp -> launchApp(event.app, event.sourceBounds)
+            is LauncherEvent.LaunchShortcut -> if (!container.appShortcuts.start(event.shortcut)) toast("Kısayol açılamadı")
             is LauncherEvent.Uninstall -> safeStart(
                 Intent(Intent.ACTION_DELETE, Uri.fromParts("package", event.app.packageName, null))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

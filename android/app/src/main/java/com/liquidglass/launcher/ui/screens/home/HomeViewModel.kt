@@ -32,6 +32,7 @@ import com.liquidglass.launcher.lock.LockScreenCustomizer
 import com.liquidglass.launcher.lock.ScreenLockService
 import com.liquidglass.launcher.data.apps.AppLibraryBuilder
 import com.liquidglass.launcher.data.apps.AppSearchEngine
+import com.liquidglass.launcher.data.apps.AppShortcut
 import com.liquidglass.launcher.data.apps.AppsSnapshot
 import com.liquidglass.launcher.data.apps.IconPackInfo
 import com.liquidglass.launcher.data.apps.LibraryState
@@ -87,8 +88,15 @@ sealed interface Overlay {
     /** Why locking by a double tap needs an accessibility service, before Android asks for it. */
     data class ScreenLockAccess(val fromSettings: Boolean) : Overlay
     data object Assistant : Overlay
-    /** Actions for an app opened by a long press in the App Library or search. */
-    data class AppActions(val appKey: String, val fromSearch: Boolean) : Overlay
+    /** Menu of an app, opened by holding its icon anywhere. */
+    data class AppActions(
+        val appKey: String,
+        val fromSearch: Boolean = false,
+        /** The icon that was held, when it is on a page or in the dock. */
+        val itemId: String? = null,
+        /** The open folder it was held in. */
+        val folderId: String? = null,
+    ) : Overlay
 }
 
 @Immutable
@@ -104,6 +112,8 @@ data class HomeUiState(
     val searchQuery: String = "",
     val searchResults: SearchResults = SearchResults.Empty,
     val library: LibraryState = LibraryState.Empty,
+    /** Quick actions of the app whose menu is open; they arrive just after the menu does. */
+    val appShortcuts: List<AppShortcut> = emptyList(),
     val iconPacks: List<IconPackInfo> = emptyList(),
     val widgetProviders: List<WidgetProviderEntry> = emptyList(),
     /** What code mode shows, kept ready so the mode opens at once. */
@@ -116,6 +126,7 @@ data class HomeUiState(
 /** One-shot effects; delivered exactly once through a Channel. */
 sealed interface LauncherEvent {
     data class LaunchApp(val app: AppInfo, val sourceBounds: Rect?) : LauncherEvent
+    data class LaunchShortcut(val shortcut: AppShortcut) : LauncherEvent
     data class Uninstall(val app: AppInfo) : LauncherEvent
     data class OpenAppDetails(val packageName: String) : LauncherEvent
     data class ScrollToPage(val page: Int, val animate: Boolean) : LauncherEvent
@@ -369,6 +380,15 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         mutateLayout { LayoutEngine.removeEmptyPages(it) }
     }
 
+    /** An item was held and let go where it was: an app shows its menu, anything else is there to be arranged. */
+    fun onHeldInPlace(payload: DragPayload) {
+        val app = payload.item as? HomeItem.App
+        when (val source = payload.source) {
+            is DragSource.Folder -> app?.let { openAppMenu(Overlay.AppActions(it.appKey, folderId = source.folderId)) }
+            else -> if (app != null) openAppMenu(Overlay.AppActions(app.appKey, itemId = app.id)) else enterJiggle()
+        }
+    }
+
     fun onDragStarted(payload: DragPayload) {
         enterJiggle()
         if (payload.source is DragSource.Folder) _uiState.update { it.copy(openFolderId = null) }
@@ -411,13 +431,77 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         dismissOverlay()
     }
 
-    // ------------------------------------------------------------------ adding apps
+    // ------------------------------------------------------------------ app menu
 
     fun showAppActions(app: AppInfo) {
         val fromSearch = _uiState.value.overlay == Overlay.Search
         if (fromSearch) send(LauncherEvent.HideKeyboard)
-        _uiState.update { it.copy(overlay = Overlay.AppActions(app.key, fromSearch)) }
+        openAppMenu(Overlay.AppActions(app.key, fromSearch))
     }
+
+    private var shortcutsJob: Job? = null
+
+    private fun openAppMenu(menu: Overlay.AppActions) {
+        val app = _uiState.value.apps[menu.appKey] ?: return
+        _uiState.update { it.copy(overlay = menu, appShortcuts = emptyList()) }
+        shortcutsJob?.cancel()
+        shortcutsJob = viewModelScope.launch {
+            val shortcuts = container.appShortcuts.load(app)
+            _uiState.update { if (it.overlay == menu) it.copy(appShortcuts = shortcuts) else it }
+        }
+    }
+
+    fun openShortcut(shortcut: AppShortcut) {
+        closeAppMenu()
+        send(LauncherEvent.LaunchShortcut(shortcut))
+    }
+
+    fun openAppDetails(app: AppInfo) {
+        dismissOverlay()
+        send(LauncherEvent.OpenAppDetails(app.packageName))
+    }
+
+    fun editHome() {
+        closeAppMenu()
+        closeFolder()
+        enterJiggle()
+    }
+
+    /** Leaves the menu, and the search it may have been opened from. */
+    private fun closeAppMenu() {
+        query.value = ""
+        _uiState.update { it.copy(overlay = Overlay.None, searchQuery = "") }
+        send(LauncherEvent.HideKeyboard)
+    }
+
+    fun addToDock(menu: Overlay.AppActions) {
+        val state = _uiState.value
+        val item = menu.itemId?.let { LayoutEngine.findItem(state.layout, it) } ?: HomeItem.App(LayoutEngine.newId("app"), menu.appKey)
+        val source = menu.folderId?.let { DragSource.Folder(it) } ?: DragSource.Page(currentPage)
+        closeAppMenu()
+        closeFolder()
+        val outcome = LayoutEngine.applyDrop(
+            state.layout, DragPayload(item, source), DropTarget.Dock(state.layout.dock.size), state.grid, ::folderNameFor,
+        )
+        commitLayout(LayoutEngine.removeEmptyPages(outcome.layout))
+    }
+
+    /** From the dock to the page in view, or the next one with room. */
+    fun moveOffDock(menu: Overlay.AppActions) {
+        val item = menu.itemId?.let { LayoutEngine.findItem(_uiState.value.layout, it) } ?: return
+        dismissOverlay()
+        mutateLayout { LayoutEngine.placeAnywhere(LayoutEngine.removeItem(it, item.id), item, _uiState.value.grid, homePage()) }
+        scrollToItem(item.id)
+    }
+
+    fun takeOutOfFolder(menu: Overlay.AppActions) {
+        dismissOverlay()
+        menu.folderId?.let { moveOutOfFolder(it, menu.appKey) }
+    }
+
+    /** The home page in view; the first one from the App Library. */
+    private fun homePage(): Int =
+        if (isLibraryVisible) 0 else currentPage.coerceIn(0, (_uiState.value.layout.pages.size - 1).coerceAtLeast(0))
 
     /** Puts [appKey] on the current home page (or the next one with room) and shows it there. */
     fun addToHome(appKey: String) {
@@ -428,9 +512,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             send(LauncherEvent.Message("“$label” zaten ana ekranda"))
             return
         }
-        val homePages = state.layout.pages.size
-        val start = if (isLibraryVisible) 0 else currentPage.coerceIn(0, (homePages - 1).coerceAtLeast(0))
-        mutateLayout { LayoutEngine.addApp(it, appKey, state.grid, start) }
+        mutateLayout { LayoutEngine.addApp(it, appKey, state.grid, homePage()) }
         val page = _uiState.value.layout.pages.indexOfFirst { p -> p.items.any { appKey in it.appKeys } }.coerceAtLeast(0)
         query.value = ""
         _uiState.update { it.copy(overlay = Overlay.None, searchQuery = "", isJiggleMode = false) }
@@ -883,13 +965,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         if (!hadLayers || !alreadyOnHome) send(LauncherEvent.ScrollToPage(0, animate = alreadyOnHome))
     }
 
-    /** Back: Search → Folder → other overlays → App Library → edit mode. Never finishes. */
+    /** Back: Search → other overlays → Folder → App Library → edit mode. Never finishes. */
     fun onBack() {
         val state = _uiState.value
         when {
             state.overlay == Overlay.Search -> closeSearch()
-            state.openFolderId != null -> closeFolder()
             state.overlay != Overlay.None -> dismissOverlay()
+            state.openFolderId != null -> closeFolder()
             isLibraryVisible -> send(LauncherEvent.ScrollToPage((state.layout.pages.size - 1).coerceAtLeast(0), animate = true))
             state.isJiggleMode -> exitJiggle()
         }

@@ -9,6 +9,7 @@ import com.liquidglass.launcher.update.UpdateManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import com.liquidglass.launcher.data.apps.AppRepository
+import com.liquidglass.launcher.data.apps.AppShortcuts
 import com.liquidglass.launcher.data.apps.IconCache
 import com.liquidglass.launcher.data.apps.IconPackManager
 import com.liquidglass.launcher.data.apps.PackageChangeReceiver
@@ -83,6 +84,7 @@ class AppContainer(val application: Application) {
     val iconPackManager = IconPackManager(application)
     val iconCache = IconCache(application, iconPackManager)
     val appRepository = AppRepository(application, appScope)
+    val appShortcuts = AppShortcuts(application)
     val wallpaperRepository = WallpaperRepository(application, appScope)
     val widgetHostManager = LauncherWidgetHostManager(application)
     val notificationHub = NotificationHub(application.packageName)
