@@ -375,6 +375,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 if (state.isJiggleMode) return
                 val app = state.apps[item.appKey] ?: return
                 send(LauncherEvent.LaunchApp(app, bounds))
+                rememberOpened(app)
             }
             is HomeItem.Folder -> {
                 _uiState.update { it.copy(openFolderId = item.id) }
@@ -420,8 +421,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun onDragStarted(payload: DragPayload) {
+        // A folder stays open for its apps to be arranged; it closes when the finger leaves it.
         enterJiggle()
-        if (payload.source is DragSource.Folder) _uiState.update { it.copy(openFolderId = null) }
         mutateLayout { LayoutEngine.ensureTrailingEmptyPage(it) }
     }
 
@@ -447,6 +448,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     // ------------------------------------------------------------------ removal
+
+    /** Swiping up on a home page. */
+    fun onSwipeUp() {
+        if (_uiState.value.settings.swipeUpLibrary) send(LauncherEvent.ScrollToPage(_uiState.value.layout.pages.size, animate = true))
+    }
 
     fun requestRemove(itemId: String) {
         _uiState.update { it.copy(overlay = Overlay.RemoveConfirm(itemId)) }

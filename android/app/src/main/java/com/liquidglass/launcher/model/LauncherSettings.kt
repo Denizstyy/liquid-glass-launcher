@@ -21,6 +21,11 @@ data class LauncherSettings(
     val iconShape: IconShape = IconShape.SQUIRCLE,
     val showLabels: Boolean = true,
     val iconPackPackage: String? = null,
+    val dockStyle: DockStyle = DockStyle.FLOATING,
+    /** Like [iconScale], for the icons in the dock. */
+    val dockIconScale: Float = 1f,
+    /** Swiping up on a home page opens the App Library. */
+    val swipeUpLibrary: Boolean = true,
     val themeMode: GlassThemeMode = GlassThemeMode.AUTO_WALLPAPER,
     val backdropSource: BackdropSource = BackdropSource.SYSTEM_WALLPAPER,
     val enableNoise: Boolean = true,
@@ -76,6 +81,7 @@ data class LauncherSettings(
         glassAlpha = glassAlpha.finiteOr(0.4f).coerceIn(0f, 1f),
         rimIntensity = rimIntensity.finiteOr(0.7f).coerceIn(0f, 1f),
         iconScale = iconScale.finiteOr(1f).coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE),
+        dockIconScale = dockIconScale.finiteOr(1f).coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE),
         iconPackPackage = iconPackPackage?.takeIf { it.isNotBlank() },
         lockClockColor = normalizeHexColor(lockClockColor) ?: DEFAULT_LOCK_CLOCK_COLOR,
         lockTint = normalizeHexColor(lockTint),
@@ -118,6 +124,8 @@ data class LauncherSettings(
             iconScale = d.iconScale,
             iconShape = d.iconShape,
             showLabels = d.showLabels,
+            dockStyle = d.dockStyle,
+            dockIconScale = d.dockIconScale,
             themeMode = d.themeMode,
             backdropSource = d.backdropSource,
             enableNoise = d.enableNoise,
@@ -146,6 +154,14 @@ enum class IconShape(val displayName: String) {
     CIRCLE("Yuvarlak"),
     SQUARE("Kare"),
     TEARDROP("Damla"),
+}
+
+/** What the dock stands on. */
+@Serializable
+enum class DockStyle(val displayName: String) {
+    FLOATING("Yüzen"),
+    WIDE("Tam genişlik"),
+    CLEAR("Zeminsiz"),
 }
 
 /** Animation richness; REDUCED also applies when the system turns animations off. */
