@@ -1,0 +1,5 @@
+# Compiled ahead of time instead of while the user watches: the launcher's own screens, start to swipe.
+HSPLcom/liquidglass/launcher/**->**(**)**
+HSPLcom/liquidglass/tini/**->**(**)**
+HSPLcom/liquidglass/code/**->**(**)**
+Lcom/liquidglass/launcher/**;

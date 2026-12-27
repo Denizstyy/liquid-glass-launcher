@@ -80,7 +80,7 @@ object PhoneTini : TiniDevice() {
     override fun spokenLook(text: String): Map<String, Any?> {
         val t = " " + Words.fold(text) + " "
         val out = commonChoices(text)
-        Regex("\\b([45]) ?(x|carpi|e|a) ?([56])\\b").find(t)?.let { out["grid"] = "${it.groupValues[1]}x${it.groupValues[3]}" }
+        Regex("\\b([456]) ?(x|carpi|e|a) ?([567])\\b").find(t)?.let { out["grid"] = "${it.groupValues[1]}x${it.groupValues[3]}" }
         if (Regex("\\baurora").containsMatchIn(t) && shown(t) != false) out["background"] = "aurora"
         if (Regex("bildirim sayi|rozet").containsMatchIn(t)) shown(t)?.let { out["badges"] = it }
         if (Regex("(uygulama|simge) (ad|isim)").containsMatchIn(t)) {

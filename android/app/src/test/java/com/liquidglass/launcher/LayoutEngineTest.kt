@@ -130,6 +130,22 @@ class LayoutEngineTest {
     }
 
     @Test
+    fun sync_followsAnAppWhoseEntryWasRenamed() {
+        val folder = HomeItem.Folder("f", FolderItem("f", "Klasör", listOf("mail/.Main", "maps/.Main")), 1, 0)
+        val layout = layoutOf(app("a", "bank/.Main", 2, 3), folder).copy(dock = listOf(app("d", "chat/.Main", 0, 0)))
+            .let { it.copy(knownAppKeys = it.knownAppKeys + "chat/.Main") }
+        val now = listOf("bank/.NewMain", "mail/.Green", "maps/.Main", "chat/.Main2", "chat/.Settings")
+        // The chat app has two new entries: which of them it was can't be told.
+        val synced = LayoutEngine.sync(layout, now, grid)
+        assertEquals(app("a", "bank/.NewMain", 2, 3), synced.pages[0].items[0])
+        assertEquals(listOf("mail/.Green", "maps/.Main"), (synced.pages[0].items[1] as HomeItem.Folder).folder.appKeys)
+        assertTrue(synced.dock.isEmpty())
+        // One that has its own place already does not get a second.
+        val both = layoutOf(app("a", "bank/.Main", 0, 0), app("b", "bank/.NewMain", 1, 0))
+        assertEquals(listOf("b"), LayoutEngine.sync(both, listOf("bank/.NewMain"), grid).pages[0].items.map { it.id })
+    }
+
+    @Test
     fun sync_doesNotReAddAppsTheUserRemovedFromHome() {
         val layout = LauncherLayout(pages = listOf(HomePage("p0")), knownAppKeys = setOf("pkg/A"))
         val synced = LayoutEngine.sync(layout, listOf("pkg/A"), grid)

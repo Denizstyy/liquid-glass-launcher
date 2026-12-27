@@ -16,6 +16,8 @@
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.SET_WALLPAPER_HINTS" />
+    <!-- Pulling the home screen down can open the notifications. -->
+    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <!-- Tini can paint a colour or gradient wallpaper when asked. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
 

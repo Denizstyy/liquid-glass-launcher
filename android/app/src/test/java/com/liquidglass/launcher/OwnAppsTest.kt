@@ -1,5 +1,11 @@
 package com.liquidglass.launcher
 
+import com.liquidglass.launcher.model.AppInfo
+import com.liquidglass.launcher.data.apps.PackageEvent
+import org.robolectric.Shadows.shadowOf
+import android.content.IntentFilter
+import android.content.Intent
+import android.content.ComponentName
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
@@ -86,6 +92,30 @@ class OwnAppsTest : LauncherFlows() {
         rule.onNodeWithText("Kendi adına dön: Oyun 2").performClick()
         waitFor("its own name") { state.apps[key]?.label == "Oyun 2" }
         assertTrue(state.settings.appNames.isEmpty())
+    }
+
+    @Test
+    fun anAppThatRenamesItsEntryStaysHiddenAndKeepsItsNameAndPlace() = launcher {
+        val hidden = appOf("Oyun 3")
+        val named = appOf("Oyun 4")
+        vm.hideApp(hidden)
+        vm.renameApp(named, "Ders arası")
+        vm.addToHome(named.key)
+        settle()
+        val spm = shadowOf(app.packageManager)
+        for (pkg in listOf(hidden.packageName, named.packageName)) {
+            spm.removeActivity(ComponentName(pkg, "$pkg.Main"))
+            val component = ComponentName(pkg, "$pkg.New")
+            spm.addActivityIfNotPresent(component)
+            spm.addIntentFilterForActivity(component, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+            app.container.appRepository.onPackageEvent(PackageEvent.Changed(pkg))
+        }
+        val namedNow = AppInfo.keyOf(named.packageName, "${named.packageName}.New")
+        waitFor("the new entry under the given name") { state.apps[namedNow]?.label == "Ders arası" }
+        waitFor("the hidden one") { state.settings.hiddenApps == listOf(AppInfo.keyOf(hidden.packageName, "${hidden.packageName}.New")) }
+        settle()
+        assertFalse(state.allApps.any { it.packageName == hidden.packageName })
+        assertTrue(namedNow in LayoutEngine.keysOnHome(state.layout))
     }
 
     @Test

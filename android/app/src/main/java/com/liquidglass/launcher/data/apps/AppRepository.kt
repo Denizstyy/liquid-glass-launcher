@@ -8,7 +8,9 @@ import android.content.pm.ResolveInfo
 import android.os.Build
 import android.provider.MediaStore
 import android.util.Log
+import android.util.AtomicFile
 import androidx.compose.runtime.Immutable
+import com.liquidglass.launcher.BuildConfig
 import com.liquidglass.launcher.model.AppCategoryClassifier
 import com.liquidglass.launcher.model.AppInfo
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +23,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.io.IOException
 import java.text.Collator
 import java.util.Locale
 
@@ -32,6 +38,13 @@ data class AppsSnapshot(
     /** Default dialer / messages / browser / camera / settings packages, for a fresh home screen. */
     val defaultDockPackages: List<String> = emptyList(),
 )
+
+/**
+ * The apps as they were when the launcher last ran. Asking Android for them takes a second or more on
+ * a phone with many apps, and the home screen would stay empty for that long.
+ */
+@Serializable
+private data class RememberedApps(val madeBy: String, val apps: List<AppInfo>, val dock: List<String>)
 
 /** Launchable apps of the current user, kept in sync with package broadcasts. */
 class AppRepository(context: Context, private val scope: CoroutineScope) {
@@ -46,6 +59,12 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
     /** The apps under their own names. */
     private var found: List<AppInfo> = emptyList()
     private var names: Map<String, String> = emptyMap()
+    /** Android gave a list since the launcher started; before that there may be a remembered one. */
+    private var answered = false
+
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val memory = AtomicFile(File(appContext.noBackupFilesDir, "apps.json"))
+    private var remembered: RememberedApps? = null
 
     /** Shows apps under the [names] the user gave them, by key. */
     fun setNames(names: Map<String, String>) {
@@ -72,6 +91,48 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
         val lastUpdateTime: Long,
     )
 
+    /** Names are in the phone's language and categories come from this version's rules. */
+    private fun madeBy(): String =
+        "${BuildConfig.VERSION_CODE} ${appContext.resources.configuration.locales.toLanguageTags()}"
+
+    /** Shows the apps of last time until [refreshAll] has the current ones. */
+    suspend fun recall() = mutex.withLock {
+        if (_state.value.loaded) return@withLock
+        val last = withContext(Dispatchers.IO) {
+            try {
+                json.decodeFromString(RememberedApps.serializer(), memory.readFully().decodeToString())
+            } catch (e: IOException) {
+                null
+            } catch (e: IllegalArgumentException) {
+                Log.w(TAG, "The remembered apps can't be read", e)
+                null
+            }
+        }?.takeIf { it.madeBy == madeBy() && it.apps.isNotEmpty() } ?: return@withLock
+        remembered = last
+        found = last.apps
+        _state.value = AppsSnapshot(defaultDockPackages = last.dock).with(found)
+    }
+
+    private suspend fun remember() {
+        val now = RememberedApps(madeBy(), found, _state.value.defaultDockPackages)
+        if (now == remembered) return
+        withContext(Dispatchers.IO) {
+            try {
+                val out = memory.startWrite()
+                try {
+                    out.write(json.encodeToString(RememberedApps.serializer(), now).encodeToByteArray())
+                    memory.finishWrite(out)
+                    remembered = now
+                } catch (e: IOException) {
+                    memory.failWrite(out)
+                    throw e
+                }
+            } catch (e: IOException) {
+                Log.w(TAG, "The apps could not be remembered", e)
+            }
+        }
+    }
+
     suspend fun refreshAll() {
         mutex.withLock {
             val raw = queryAll() ?: return
@@ -80,6 +141,8 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
                 found = raw.map(::classify)
                 AppsSnapshot(defaultDockPackages = dock).with(found)
             }
+            answered = true
+            remember()
         }
     }
 
@@ -89,8 +152,8 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
         var tries = 0
         while (true) {
             withContext(Dispatchers.IO) { queryLaunchables(packageName = null) }?.let { return it }
-            // Without any list there is no launcher, so the first one is asked for until it comes.
-            if (++tries >= MAX_TRIES && _state.value.loaded) return null
+            // The first answer is asked for until it comes: without it there are no apps, or only last time's.
+            if (++tries >= MAX_TRIES && answered) return null
             delay(wait)
             wait = (wait * 2).coerceAtMost(4_000L)
         }
@@ -98,7 +161,7 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
 
     fun onPackageEvent(event: PackageEvent) {
         scope.launch {
-            if (!_state.value.loaded) {
+            if (!answered) {
                 refreshAll()
                 return@launch
             }
@@ -113,6 +176,7 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
                     found = found.filterNot { it.packageName == pkg } + fresh.map(::classify)
                     _state.value.with(found)
                 }
+                remember()
             }
         }
     }

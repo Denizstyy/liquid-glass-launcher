@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.settings
 
+import com.liquidglass.launcher.model.SwipeDownAction
 import com.liquidglass.launcher.ui.components.sheetWidth
 import androidx.compose.foundation.layout.wrapContentWidth
 import android.os.Build
@@ -213,6 +214,18 @@ fun LauncherSettingsScreen(
                             GlassActionRow("Erişilebilirlik izni ver", onScreenLockAccess, glyph = Glyph.LockClosed, trailing = "Gerekli")
                         }
                     }
+                    Text(
+                        "Aşağı kaydırınca",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = style.content,
+                        modifier = Modifier.padding(start = 18.dp, top = 8.dp, bottom = 2.dp),
+                    )
+                    val pulls = SwipeDownAction.entries
+                    GlassSegmentedControl(
+                        options = pulls.map { it.displayName },
+                        selectedIndex = pulls.indexOf(settings.swipeDown),
+                        onSelect = { i -> onUpdate { it.copy(swipeDown = pulls[i]) } },
+                    )
                     GlassSwitchRow(
                         label = "Yukarı kaydırınca Uygulama Kütüphanesi",
                         checked = settings.swipeUpLibrary,

@@ -38,7 +38,7 @@ abstract class LauncherFlows {
     protected lateinit var scenario: ActivityScenario<MainActivity>
 
     /** Six games, so that their category has more than fits on its card, and one other app. */
-    protected val installed = (1..6).associate { "com.example.game$it" to "Oyun $it" } + ("com.example.notes" to "Notlar")
+    protected var installed = (1..6).associate { "com.example.game$it" to "Oyun $it" } + ("com.example.notes" to "Notlar")
 
     protected fun installFakeApps() {
         val spm = shadowOf(app.packageManager)

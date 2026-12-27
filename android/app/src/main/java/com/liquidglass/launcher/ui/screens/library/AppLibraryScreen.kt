@@ -1,5 +1,18 @@
 package com.liquidglass.launcher.ui.screens.library
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -317,7 +330,17 @@ private fun AlphabeticalList(sections: List<AlphaSection>, onAppTap: (AppInfo, R
         }
         // Room to scroll the last rows out from under the keyboard.
         val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-        LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp + keyboard)) {
+        val listState = rememberLazyListState()
+        val scope = rememberCoroutineScope()
+        val rail = sections.size >= MIN_RAIL_LETTERS && keyboard == 0.dp
+        if (rail) {
+            LetterRail(
+                letters = sections.map { it.letter },
+                onLetter = { chosen -> scope.launch { listState.scrollToItem(sections.take(chosen).sumOf { it.apps.size + 1 }) } },
+                modifier = Modifier.align(Alignment.CenterEnd).zIndex(1f),
+            )
+        }
+        LazyColumn(state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp + keyboard, end = if (rail) RAIL_WIDTH else 0.dp)) {
             sections.forEach { section ->
                 stickyHeader(key = "h_${section.letter}") {
                     Text(
@@ -347,6 +370,63 @@ private fun AlphabeticalList(sections: List<AlphaSection>, onAppTap: (AppInfo, R
                         Spacer(Modifier.width(14.dp))
                         Text(app.label, style = MaterialTheme.typography.bodyLarge, color = style.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                }
+            }
+        }
+    }
+}
+
+private const val MIN_RAIL_LETTERS = 6
+private val RAIL_WIDTH = 26.dp
+
+/**
+ * The letters down the edge of the list: touching or sliding over one jumps to it. Left out for
+ * screen readers, which have the headings.
+ */
+@Composable
+private fun LetterRail(letters: List<String>, onLetter: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val style = LocalGlassStyle.current
+    val haptics = LocalHapticFeedback.current
+    val latest by rememberUpdatedState(onLetter)
+    var touched by remember(letters) { mutableIntStateOf(-1) }
+    BoxWithConstraints(modifier.fillMaxHeight().width(RAIL_WIDTH).padding(vertical = 14.dp).clearAndSetSemantics { }) {
+        val step = minOf(maxHeight / letters.size, 22.dp)
+        val fontSize = with(LocalDensity.current) { (step * 0.62f).coerceAtMost(12.dp).toSp() }
+        Column(
+            Modifier
+                .align(Alignment.Center)
+                .pointerInput(letters) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        fun choose(y: Float) {
+                            val index = (y / size.height * letters.size).toInt().coerceIn(0, letters.lastIndex)
+                            if (index == touched) return
+                            touched = index
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            latest(index)
+                        }
+                        down.consume()
+                        choose(down.position.y)
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            change.consume()
+                            if (!change.pressed) break
+                            choose(change.position.y)
+                        }
+                        touched = -1
+                    }
+                },
+        ) {
+            letters.forEachIndexed { index, letter ->
+                Box(Modifier.height(step).width(RAIL_WIDTH), contentAlignment = Alignment.Center) {
+                    Text(
+                        letter,
+                        fontSize = fontSize,
+                        lineHeight = fontSize,
+                        fontWeight = if (index == touched) FontWeight.Bold else FontWeight.Medium,
+                        color = if (index == touched) style.accent else style.secondaryContent,
+                        maxLines = 1,
+                    )
                 }
             }
         }

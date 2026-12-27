@@ -229,6 +229,38 @@ object LayoutEngine {
         return layout.copy(pages = pages)
     }
 
+    /**
+     * Where apps went whose launcher entry has another name now: an update renamed it, or the app shows
+     * another icon by switching entries. Maps those of [keys] that are gone to the entry of the same
+     * package that took their place, when there is only one it can be; [known] are the entries there
+     * were before.
+     */
+    fun heirsOf(keys: Collection<String>, known: Set<String>, installed: Set<String>): Map<String, String> {
+        val gone = keys.filterTo(HashSet()) { it !in installed }
+        if (gone.isEmpty()) return emptyMap()
+        val entries = installed.groupBy { it.substringBefore('/') }
+        return gone.groupBy { it.substringBefore('/') }.mapNotNull { (pkg, old) ->
+            val now = entries[pkg].orEmpty()
+            val heir = now.singleOrNull() ?: now.singleOrNull { it !in known }
+            if (heir != null && old.size == 1) old[0] to heir else null
+        }.toMap()
+    }
+
+    /** Puts [heirs] in the places of the entries they stand for; one that has a place already keeps it. */
+    private fun follow(layout: LauncherLayout, heirs: Map<String, String>): LauncherLayout {
+        val present = keysOnHome(layout)
+        val names = heirs.filterValues { it !in present }
+        if (names.isEmpty()) return layout
+        fun rename(item: HomeItem): HomeItem = when (item) {
+            is HomeItem.App -> names[item.appKey]?.let { item.copy(appKey = it) } ?: item
+            is HomeItem.Folder ->
+                if (item.folder.appKeys.none { it in names }) item
+                else item.copy(folder = item.folder.copy(appKeys = item.folder.appKeys.map { names[it] ?: it }))
+            else -> item
+        }
+        return layout.copy(pages = layout.pages.map { page -> page.copy(items = page.items.map(::rename)) }, dock = layout.dock.map(::rename))
+    }
+
     /** Removes uninstalled apps, collapses one-app folders, drops empty pages. */
     fun prune(layout: LauncherLayout, installed: Set<String>): LauncherLayout {
         fun clean(item: HomeItem): HomeItem? = when (item) {
@@ -256,13 +288,13 @@ object LayoutEngine {
     }
 
     /**
-     * Reconciles the layout with the installed app set: prunes removed apps and records the
-     * installed set. Android always has some apps, so an empty list is a failed answer.
+     * Reconciles the layout with the installed app set: follows renamed entries, prunes removed apps
+     * and records the installed set. Android always has some apps, so an empty list is a failed answer.
      */
     fun sync(layout: LauncherLayout, installedOrdered: List<String>, grid: GridConfig, placeNew: Boolean = false): LauncherLayout {
         if (installedOrdered.isEmpty()) return layout
         val installed = installedOrdered.toHashSet()
-        var result = prune(layout, installed)
+        var result = prune(follow(layout, heirsOf(keysOnHome(layout), layout.knownAppKeys, installed)), installed)
         // Newly installed apps are placed only if the user wants that; they are in the App Library anyway
         // and can be added to the home screen from there or from search.
         if (placeNew && layout.knownAppKeys.isNotEmpty()) {

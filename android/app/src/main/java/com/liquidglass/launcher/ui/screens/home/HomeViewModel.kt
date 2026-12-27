@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.model.SwipeDownAction
+import android.provider.AlarmClock
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
@@ -160,6 +162,7 @@ sealed interface LauncherEvent {
     data object OpenScreenLockAccess : LauncherEvent
     data object PreviewLockScreen : LauncherEvent
     data object HideKeyboard : LauncherEvent
+    data object ShowNotifications : LauncherEvent
     data class OpenUrl(val url: String) : LauncherEvent
     data class SaveBackupAs(val fileName: String) : LauncherEvent
     data object PickBackup : LauncherEvent
@@ -335,6 +338,17 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private suspend fun onAppsChanged(snapshot: AppsSnapshot) {
+        // An app stays hidden, and keeps the name it was given, when its launcher entry is renamed.
+        val own = _uiState.value.settings
+        val heirs = LayoutEngine.heirsOf(own.hiddenApps + own.appNames.keys, _uiState.value.layout.knownAppKeys, snapshot.byKey.keys)
+        if (heirs.isNotEmpty()) {
+            updateSettings {
+                it.copy(
+                    hiddenApps = it.hiddenApps.map { key -> heirs[key] ?: key },
+                    appNames = it.appNames.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, name) -> (heirs[key] ?: key) to name },
+                )
+            }
+        }
         _uiState.update { it.copy(apps = snapshot.byKey, allApps = visible(snapshot.apps, it.settings.hiddenApps)) }
         val keys = snapshot.apps.map { it.key }
         mutateLayoutAsync { layout -> LayoutEngine.sync(layout, keys, _uiState.value.grid, _uiState.value.settings.addNewApps) }
@@ -402,6 +416,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private fun onWidgetTap(type: BuiltInWidgetType) = when (type) {
+        BuiltInWidgetType.CLOCK_DATE -> send(LauncherEvent.StartIntent(Intent(AlarmClock.ACTION_SHOW_ALARMS), "Saat uygulaması bulunamadı"))
+        BuiltInWidgetType.BATTERY_SEARCH -> send(LauncherEvent.StartIntent(Intent(Intent.ACTION_POWER_USAGE_SUMMARY), "Pil ayarı açılamadı"))
         BuiltInWidgetType.CALENDAR ->
             send(LauncherEvent.StartIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR), "Takvim uygulaması bulunamadı"))
         BuiltInWidgetType.WORLD_CLOCK -> _uiState.update { it.copy(overlay = Overlay.WorldCities) }
@@ -492,6 +508,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     /** Swiping up on a home page. */
     fun onSwipeUp() {
         if (_uiState.value.settings.swipeUpLibrary) send(LauncherEvent.ScrollToPage(_uiState.value.layout.pages.size, animate = true))
+    }
+
+    /** Pulling a home page down, when that is not for search. */
+    fun onPullDown() {
+        if (_uiState.value.settings.swipeDown == SwipeDownAction.NOTIFICATIONS) send(LauncherEvent.ShowNotifications)
     }
 
     fun requestRemove(itemId: String) {

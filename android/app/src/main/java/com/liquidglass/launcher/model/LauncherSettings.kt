@@ -26,6 +26,7 @@ data class LauncherSettings(
     val dockIconScale: Float = 1f,
     /** Names of the [WorldCity]s on world clock widgets. */
     val worldCities: List<String> = WorldCity.DEFAULT,
+    val swipeDown: SwipeDownAction = SwipeDownAction.SEARCH,
     /** Swiping up on a home page opens the App Library. */
     val swipeUpLibrary: Boolean = true,
     /** Keys of apps kept out of the App Library, search and Tini. */
@@ -244,3 +245,11 @@ fun hexColorArgb(raw: String?, fallback: Int): Int =
     normalizeHexColor(raw)?.let { (0xFF000000 or it.substring(1).toLong(16)).toInt() } ?: fallback
 
 private fun Float.finiteOr(fallback: Float): Float = if (isNaN() || isInfinite()) fallback else this
+
+/** What pulling a home page down does. */
+@Serializable
+enum class SwipeDownAction(val displayName: String) {
+    SEARCH("Arama"),
+    NOTIFICATIONS("Bildirimler"),
+    NONE("Kapalı"),
+}
