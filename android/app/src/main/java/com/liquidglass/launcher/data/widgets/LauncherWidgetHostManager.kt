@@ -70,6 +70,23 @@ class LauncherWidgetHostManager(context: Context) {
         false
     }
 
+    /**
+     * A bound id for [provider] without asking the user anything; null when Android wants a yes for
+     * it, the widget has a setup screen, or its app is gone.
+     */
+    fun bindSilently(provider: ComponentName): Int? {
+        val id = try {
+            allocateId()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "allocateAppWidgetId failed", e)
+            return null
+        }
+        val info = if (bindIfAllowed(id, provider)) providerInfo(id) else null
+        if (info != null && !needsConfiguration(info)) return id
+        deleteId(id)
+        return null
+    }
+
     fun bindIntent(appWidgetId: Int, provider: ComponentName): Intent =
         Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)

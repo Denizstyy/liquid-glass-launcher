@@ -55,6 +55,7 @@ import com.liquidglass.desktop.ui.LauncherScreen
 import com.liquidglass.desktop.ui.LocalIconResolver
 import com.liquidglass.desktop.ui.SettingsActions
 import com.liquidglass.desktop.ui.SettingsPanel
+import com.liquidglass.desktop.ui.chooseBackupFile
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -321,6 +322,16 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
                         }
                         vm.onWallpaperPicked(path)
                     }
+                    is LauncherEvent.PickBackupFile -> {
+                        modalOpen = true
+                        val file = try {
+                            chooseBackupFile(window, event.save)
+                        } finally {
+                            modalOpen = false
+                            shownAt = System.currentTimeMillis()
+                        }
+                        vm.onBackupFilePicked(event.save, file, APP_VERSION)
+                    }
                 }
             }
         }
@@ -357,6 +368,7 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
                             hasOldKey = remember(state.settingsOpen) { oldAssistantKey().isFile },
                             update = update,
                             appVersion = APP_VERSION,
+                            restoreText = state.restore?.text,
                         )
                     },
                 )
@@ -478,6 +490,10 @@ private class ViewModelSettingsActions(
     override fun update(transform: (LauncherSettings) -> LauncherSettings) = vm.updateSettings(transform)
     override fun pickWallpaper() = vm.pickWallpaper()
     override fun resetWallpaper() = vm.resetWallpaper()
+    override fun saveBackup() = vm.pickBackupFile(save = true)
+    override fun openBackup() = vm.pickBackupFile(save = false)
+    override fun confirmRestore() = vm.confirmRestore()
+    override fun cancelRestore() = vm.cancelRestore()
     override fun setAutostart(enabled: Boolean) = vm.setAutostart(enabled)
     override fun rescan() = vm.reloadApps()
     override fun quit() = vm.requestQuit()

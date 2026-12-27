@@ -92,6 +92,15 @@ Açıkça söylenen istekler modele gitmeden, birkaç milisaniyede yapılır; mo
 
 Animasyonların miktarını Ayarlar › Hareket'ten seçin (**Az**, **Normal**, **Bol**): dalga gibi beliren simgeler, yaylı basma, derinlikli sayfa geçişi, Linux'ta dock büyütmesi. Sistemde animasyonlar kapalıysa Android her zaman **Az**'ı kullanır.
 
+## Yedekleme ve geri yükleme
+
+Ayarlar › **Yedekleme** ana ekranınızı ve ayarlarınızı seçtiğiniz yere tek bir JSON dosyası olarak kaydeder, sonra aynı yerden geri yükler. Geri yüklemeden önce nelerin değişeceğini gösterir ve onay ister; bozuk, tanınmayan ya da daha yeni bir sürümden gelen dosya hiçbir şeyi değiştirmez.
+
+- **Android:** sayfalar, klasörler, dock, widget'lar, görünüm ve kilit ekranı ayarları. Yüklü olmayan uygulamalar atlanır ve adları gösterilir; yükledikten sonra yedeği yeniden geri yükleyebilirsiniz. Android bazı widget'ları kendiliğinden eklemeye izin vermez; kaç tanesini elle eklemeniz gerektiği yazılır.
+- **Linux:** ana sayfa, dock, görünüm ve ekran kilidi ayarları. Yüklü olmayan uygulamalar yüklendiklerinde yerlerinde görünür.
+
+Android yedeği Linux'a, Linux yedeği Android'e yüklenmez. Dosyaya duvar kâğıdı görseli, Tini sohbeti, eski API anahtarı ve kullanım geçmişi girmez; ana ekrandaki uygulamaların adları ve kilit ekranına yazdığınız not girer.
+
 ## Otomatik güncelleme
 
 1.6.0'dan itibaren iki platformda da uygulama yeni sürümü GitHub'dan kendisi bulur. İndirilen dosya, depodaki `downloads/latest.json` içinde yazan SHA-256 özetiyle karşılaştırılır; tutmazsa kurulmaz. Ayarlar › Güncellemeler'den otomatik güncellemeyi kapatabilir ya da elle denetleyebilirsiniz.

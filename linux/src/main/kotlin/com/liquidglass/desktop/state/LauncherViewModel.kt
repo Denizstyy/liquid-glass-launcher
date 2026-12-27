@@ -1,6 +1,7 @@
 package com.liquidglass.desktop.state
 
 import androidx.compose.runtime.Immutable
+import com.liquidglass.backup.BackupException
 import com.liquidglass.code.CodeApp
 import com.liquidglass.code.CodeSuggestion
 import com.liquidglass.code.CodeSuggestions
@@ -52,6 +53,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 @Immutable
 data class LauncherUiState(
@@ -81,6 +83,8 @@ data class LauncherUiState(
     val codeTools: CodeToolbox<DesktopApp> = CodeToolbox(),
     /** Code mode's page of source code; null while the mode is off. */
     val codeWallpaper: WallpaperImages? = null,
+    /** A backup the user picked, waiting for their yes. */
+    val restore: RestorePreview? = null,
 ) {
     /** The wallpaper on the screen now. */
     val shownWallpaper: WallpaperImages? get() = if (settings.codeMode) codeWallpaper else wallpaper
@@ -93,6 +97,7 @@ data class LauncherUiState(
 sealed interface LauncherEvent {
     data class Message(val text: String) : LauncherEvent
     data object PickWallpaper : LauncherEvent
+    data class PickBackupFile(val save: Boolean) : LauncherEvent
     data object Quit : LauncherEvent
 }
 
@@ -371,6 +376,7 @@ class LauncherViewModel(
         val s = _state.value
         when {
             assistant?.state?.value?.open == true -> assistant.close()
+            s.restore != null -> cancelRestore()
             s.settingsOpen -> _state.update { it.copy(settingsOpen = false) }
             s.openCategory != null -> _state.update { it.copy(openCategory = null) }
             s.query.isNotEmpty() -> onQueryChange("")
@@ -392,7 +398,7 @@ class LauncherViewModel(
 
     fun hide() {
         assistant?.close()
-        _state.update { it.copy(visible = false, query = "", results = emptyList(), settingsOpen = false, openCategory = null) }
+        _state.update { it.copy(visible = false, query = "", results = emptyList(), settingsOpen = false, openCategory = null, restore = null) }
     }
 
     fun toggle() {
@@ -456,7 +462,7 @@ class LauncherViewModel(
     // -------------------------------------------------------------- settings
 
     fun openSettings(open: Boolean) {
-        _state.update { it.copy(settingsOpen = open) }
+        _state.update { it.copy(settingsOpen = open, restore = null) }
     }
 
     /** Safe from any thread: Tini changes settings while it answers. */
@@ -481,6 +487,44 @@ class LauncherViewModel(
         }
         if (after.codeMode && after.blurRadius != before.blurRadius) prepareCodeWallpaper()
         if (before.codeMode && !after.codeMode) releaseCodeWallpaper()
+    }
+
+    // ---------------------------------------------------------------- backup
+
+    fun pickBackupFile(save: Boolean) {
+        scope.launch { _events.send(LauncherEvent.PickBackupFile(save)) }
+    }
+
+    /** The file dialog's answer: writes a backup there, or reads it and asks before restoring. */
+    fun onBackupFilePicked(save: Boolean, file: File?, appVersion: String) {
+        if (file == null) return
+        scope.launch {
+            val s = _state.value
+            try {
+                if (save) {
+                    withContext(io) { DesktopBackup.save(DesktopBackup.create(s.settings, s.apps, appVersion), file) }
+                    _events.send(LauncherEvent.Message("Yedek kaydedildi: ${file.path}"))
+                } else {
+                    val preview = withContext(io) { DesktopBackup.preview(DesktopBackup.load(file), s.settings, s.apps) }
+                    _state.update { it.copy(restore = preview) }
+                }
+            } catch (e: BackupException) {
+                _events.send(LauncherEvent.Message(e.message.orEmpty()))
+            } catch (e: IOException) {
+                _events.send(LauncherEvent.Message(if (save) "Yedek bu klasöre yazılamadı" else "Yedek dosyası açılamadı"))
+            }
+        }
+    }
+
+    fun cancelRestore() {
+        _state.update { it.copy(restore = null) }
+    }
+
+    fun confirmRestore() {
+        val backup = _state.value.restore?.backup ?: return
+        cancelRestore()
+        updateSettings { DesktopBackup.apply(backup, it) }
+        scope.launch { _events.send(LauncherEvent.Message("Yedek geri yüklendi")) }
     }
 
     // ------------------------------------------------------------- code mode

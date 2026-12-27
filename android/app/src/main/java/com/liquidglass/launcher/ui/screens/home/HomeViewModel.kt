@@ -1,6 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
 import android.content.ComponentName
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.Rect
 import androidx.lifecycle.ViewModel
@@ -9,6 +10,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.liquidglass.launcher.ai.PhoneTini
+import com.liquidglass.backup.Backup
+import com.liquidglass.backup.BackupException
+import com.liquidglass.backup.BackupFormat
+import com.liquidglass.backup.BackupPlatform
 import com.liquidglass.code.CodeApp
 import com.liquidglass.code.CodeSuggestion
 import com.liquidglass.code.CodeSuggestions
@@ -19,6 +24,8 @@ import com.liquidglass.tini.AiEngine
 import com.liquidglass.tini.AssistantViewModel
 import com.liquidglass.tini.TiniServerException
 import com.liquidglass.launcher.AppContainer
+import com.liquidglass.launcher.BuildConfig
+import com.liquidglass.launcher.data.backup.PhoneBackup
 import com.liquidglass.launcher.customize.PhoneCustomizer
 import com.liquidglass.launcher.customize.WallpaperPainter
 import com.liquidglass.launcher.lock.LockScreenCustomizer
@@ -40,6 +47,7 @@ import com.liquidglass.launcher.model.LauncherSettings
 import com.liquidglass.launcher.model.toConfig
 import com.liquidglass.launcher.ui.theme.CodeWallpaper
 import com.liquidglass.launcher.ui.theme.WallpaperState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
@@ -60,6 +68,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /** Transient top-level layers. Folders are tracked separately (they stack under search). */
 sealed interface Overlay {
@@ -69,6 +78,8 @@ sealed interface Overlay {
     data object WidgetPicker : Overlay
     data class RemoveConfirm(val itemId: String) : Overlay
     data object ResetConfirm : Overlay
+    /** A backup was picked; [text] says what restoring it would do. */
+    data class RestoreConfirm(val backup: Backup, val text: String) : Overlay
     data object Assistant : Overlay
     /** Actions for an app opened by a long press in the App Library or search. */
     data class AppActions(val appKey: String, val fromSearch: Boolean) : Overlay
@@ -121,6 +132,8 @@ sealed interface LauncherEvent {
     data object PreviewLockScreen : LauncherEvent
     data object HideKeyboard : LauncherEvent
     data class OpenUrl(val url: String) : LauncherEvent
+    data class SaveBackupAs(val fileName: String) : LauncherEvent
+    data object PickBackup : LauncherEvent
 }
 
 /**
@@ -628,6 +641,97 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun resetSettings() {
         updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked) }
         send(LauncherEvent.Message("Ayarlar varsayılana döndürüldü"))
+    }
+
+    // ------------------------------------------------------------------ backup
+
+    fun saveBackup() = send(LauncherEvent.SaveBackupAs(BackupFormat.fileName()))
+    fun pickBackup() = send(LauncherEvent.PickBackup)
+
+    /** The user chose where the backup goes. */
+    fun writeBackup(target: Uri) {
+        viewModelScope.launch {
+            // Android may have ended the launcher while the file picker was open.
+            val state = uiState.first { it.isReady }
+            val saved = withContext(Dispatchers.IO) {
+                try {
+                    val text = BackupFormat.write(PhoneBackup.create(state.settings, state.layout, state.apps, BuildConfig.VERSION_NAME))
+                    val out = container.application.contentResolver.openOutputStream(target, "wt") ?: throw IOException("no stream")
+                    out.use { it.write(text.toByteArray()) }
+                    true
+                } catch (e: IOException) {
+                    false
+                } catch (e: RuntimeException) { // whatever the storage app throws across
+                    false
+                }
+            }
+            send(LauncherEvent.Message(if (saved) "Yedek kaydedildi" else "Yedek yazılamadı; başka bir klasör dene"))
+        }
+    }
+
+    /** The user chose a file: reads it and asks before anything changes. */
+    fun readBackup(source: Uri) {
+        viewModelScope.launch {
+            val state = uiState.first { it.isReady }
+            try {
+                val confirm = withContext(Dispatchers.IO) {
+                    val input = container.application.contentResolver.openInputStream(source) ?: throw IOException("no stream")
+                    val backup = BackupFormat.read(input.use(BackupFormat::readText), BackupPlatform.ANDROID)
+                    Overlay.RestoreConfirm(backup, PhoneBackup.plan(backup, state.settings, state.apps, installedIconPacks()).text)
+                }
+                closeFolder()
+                _uiState.update { it.copy(overlay = confirm) }
+            } catch (e: BackupException) {
+                send(LauncherEvent.Message(e.message.orEmpty()))
+            } catch (e: IOException) {
+                send(LauncherEvent.Message("Yedek dosyası açılamadı"))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: RuntimeException) { // whatever the storage app throws across
+                send(LauncherEvent.Message("Yedek dosyası açılamadı"))
+            }
+        }
+    }
+
+    fun restoreBackup() {
+        val backup = (_uiState.value.overlay as? Overlay.RestoreConfirm)?.backup ?: return
+        dismissOverlay()
+        exitJiggle()
+        viewModelScope.launch {
+            val state = _uiState.value
+            val plan = withContext(Dispatchers.Default) { PhoneBackup.plan(backup, state.settings, state.apps, installedIconPacks()) }
+            val bound = plan.layout?.let { withContext(Dispatchers.IO) { bindWidgets(it, state.layout) } }
+            // The layout goes first: it is already laid out for the grid the settings switch to.
+            if (bound != null) commitLayout(bound.first)
+            updateSettings { plan.settings.copy(codeMode = it.codeMode, wallpaperPermissionAsked = it.wallpaperPermissionAsked) }
+            if (bound != null) {
+                val kept = LayoutEngine.widgetIds(bound.first)
+                withContext(Dispatchers.IO) { (LayoutEngine.widgetIds(state.layout) - kept).forEach(widgetHost::deleteId) }
+                send(LauncherEvent.ScrollToPage(0, animate = true))
+            }
+            val lost = bound?.second ?: 0
+            send(LauncherEvent.Message(if (lost == 0) "Yedek geri yüklendi" else "Yedek geri yüklendi; $lost widget'ı elle yeniden ekle"))
+            if (plan.settings.lockScreenEnabled && !state.settings.lockScreenEnabled) send(LauncherEvent.LockScreenSetup)
+        }
+    }
+
+    private suspend fun installedIconPacks(): Set<String> =
+        container.iconPackManager.discoverPacks().mapTo(HashSet()) { it.packageName }
+
+    /** Widgets already on the home screen keep their id, and with it whatever was set up in them. */
+    private fun bindWidgets(layout: LauncherLayout, now: LauncherLayout): Pair<LauncherLayout, Int> {
+        val free = now.pages.flatMap { it.items }.filterIsInstance<HomeItem.AndroidWidget>()
+            .filter { widgetHost.providerInfo(it.appWidgetId) != null }.toMutableList()
+        return PhoneBackup.withWidgets(layout) { widget ->
+            val same = free.filter { it.provider == widget.provider }
+            val mine = same.firstOrNull { it.appWidgetId == widget.appWidgetId } ?: same.firstOrNull()
+            if (mine != null) {
+                free.remove(mine)
+                mine.appWidgetId
+            } else {
+                ComponentName.unflattenFromString(widget.provider)?.let(widgetHost::bindSilently)
+            }
+        }
     }
 
     fun markWallpaperPermissionAsked() = updateSettings { it.copy(wallpaperPermissionAsked = true) }

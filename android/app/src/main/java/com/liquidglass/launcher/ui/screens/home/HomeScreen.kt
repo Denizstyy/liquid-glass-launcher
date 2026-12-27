@@ -629,6 +629,21 @@ fun HomeScreen(
                         onDismiss = viewModel::dismissOverlay,
                     )
                 }
+                var restore by remember { mutableStateOf<Overlay.RestoreConfirm?>(null) }
+                (state.overlay as? Overlay.RestoreConfirm)?.let { restore = it }
+                AnimatedVisibility(
+                    visible = state.overlay is Overlay.RestoreConfirm,
+                    enter = fadeIn() + scaleIn(initialScale = 0.9f),
+                    exit = fadeOut() + scaleOut(targetScale = 0.92f),
+                ) {
+                    ConfirmSheet(
+                        title = "Yedek geri yüklensin mi?",
+                        message = restore?.text.orEmpty(),
+                        confirmLabel = "Geri Yükle",
+                        onConfirm = viewModel::restoreBackup,
+                        onDismiss = viewModel::dismissOverlay,
+                    )
+                }
                 AnimatedVisibility(
                     visible = state.overlay == Overlay.WidgetPicker,
                     enter = fadeIn() + slideInVertically { it / 3 },
@@ -657,6 +672,8 @@ fun HomeScreen(
                         onRequestWallpaperAccess = viewModel::requestWallpaperAccess,
                         onAddWidget = viewModel::openWidgetPicker,
                         onResetLayout = viewModel::requestReset,
+                        onSaveBackup = viewModel::saveBackup,
+                        onPickBackup = viewModel::pickBackup,
                         onResetSettings = viewModel::resetSettings,
                         lockPermissions = lockPermissions,
                         onLockScreenEnabled = viewModel::setLockScreenEnabled,
