@@ -11,7 +11,9 @@ Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlat�
 - **Ekran okuyucuyla kullanılabiliyor.** TalkBack düğmelerin, klasörlerin ve kaydırıcıların adını okur; kilit ekranı da kaydırmadan açılır.
 - **Arama açıkken pil boşa harcanmıyor.** "Tini AI'a sor" kartındaki ışık artık durmadan ekranı yeniden çizdirmiyor.
 - **Düzenleme düzeltmeleri.** Düğmeli widget'lar taşınabiliyor, boş sayfada düzenlemeyi bitirince Kütüphane'ye atlamıyor, telefon uygulama listesini geç verirse düzeniniz silinmiyor.
-- **Kütüphane düzeltmeleri.** Harfler Türkçe sırada, klavye son uygulamaları örtmüyor.
+- **Klasörde sıralama ve yukarı kaydırma.** Uygulamaları klasörün içinde sürükleyip sıralayın; ana ekranda yukarı kaydırınca Kütüphane açılır. Dock'un görünümü ve simge boyutu Ayarlar'dan seçilir.
+- **Kütüphane düzeltmeleri.** Harfler Türkçe sırada, klavye son uygulamaları örtmüyor, açık kategorinin arkasından diğerleri görünmüyor.
+- **Büyük yazı boyutu.** Saat, düzenleme çubuğu, düğmeler ve başlıklar büyük yazıda kesilmiyor.
 - **Tini modeli silinmeden önce soruluyor.**
 
 ### 1.11.1 ile gelmişti
