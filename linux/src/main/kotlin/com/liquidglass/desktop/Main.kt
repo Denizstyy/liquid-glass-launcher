@@ -27,6 +27,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
@@ -47,6 +48,10 @@ import com.liquidglass.desktop.model.LauncherSettings
 import com.liquidglass.desktop.model.ViewMode
 import com.liquidglass.desktop.state.LauncherEvent
 import com.liquidglass.desktop.state.LauncherViewModel
+import com.liquidglass.desktop.state.search.SearchEngine
+import com.liquidglass.desktop.state.search.SearchGroup
+import com.liquidglass.desktop.state.search.SearchHit
+import com.liquidglass.search.CurrencyRates
 import com.liquidglass.desktop.system.selfCommand
 import com.liquidglass.code.CodeSuggestion
 import com.liquidglass.desktop.ui.GlassPalette
@@ -94,6 +99,7 @@ fun main(args: Array<String>) {
               --toggle      Açıksa gizler, kapalıysa açar (klavye kısayolu için)
               --search      Açar ve aramaya odaklanır
               --assistant   Açar ve Tini AI'ı gösterir
+              --run         Komut çalıştırma kutusunu açar (oturumda Alt+F2)
               --hide        Gizler
               --hidden      Arka planda gizli başlar (oturum açılışı için)
               --shell       Masaüstü kabuğu olarak çalışır: panel, görev çubuğu, masaüstü
@@ -129,10 +135,10 @@ fun main(args: Array<String>) {
     }
     if (command == Command.QUIT || command == Command.HIDE) return
 
-    runApp(instance, startHidden = startHidden && command == null, focusSearch = command == Command.SEARCH, x11 = null, openAssistant = command == Command.ASSISTANT)
+    runApp(instance, startHidden = startHidden && command == null, focusSearch = command == Command.SEARCH, x11 = null, openAssistant = command == Command.ASSISTANT, openRun = command == Command.RUN)
 }
 
-private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: Boolean, x11: X11Bridge?, openAssistant: Boolean = false) {
+private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: Boolean, x11: X11Bridge?, openAssistant: Boolean = false, openRun: Boolean = false) {
     val commands = MutableSharedFlow<Command>(extraBufferCapacity = 16)
     if (!instance.listen { commands.tryEmit(it) }) {
         if (instance.isAlive()) {
@@ -147,11 +153,12 @@ private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: 
     application(exitProcessOnExit = false) {
         val scope = rememberCoroutineScope()
         val vm = remember {
-            LauncherViewModel(scope = scope, store = JsonFileStore(configDir()), startVisible = !startHidden, tini = DesktopTiniParts(scope, DesktopTiniParts.dataDir()), wallpaperDir = File(configDir(), "wallpapers")).also {
+            LauncherViewModel(scope = scope, store = JsonFileStore(configDir()), startVisible = !startHidden, tini = DesktopTiniParts(scope, DesktopTiniParts.dataDir()), wallpaperDir = File(configDir(), "wallpapers"), searchEngine = SearchEngine(scope, rates = CurrencyRates(File(DesktopTiniParts.dataDir(), "rates.xml")))).also {
                 it.start()
                 AppExit.onExit(it::saveNow)
                 if (focusSearch) it.show(focusSearch = true)
                 if (openAssistant) it.askAssistant(null)
+                if (openRun) it.openRun()
             }
         }
         val resolver = remember { IconResolver(targetPx = 128) }
@@ -233,6 +240,7 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
                     vm.show(focusSearch = false)
                     vm.askAssistant(null)
                 }
+                Command.RUN -> vm.openRun()
                 Command.HIDE -> vm.hide()
                 Command.QUIT -> AppExit.exit(0)
             }
@@ -308,6 +316,11 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
                 when (event) {
                     is LauncherEvent.Message -> message = event.text
                     LauncherEvent.Quit -> AppExit.exit(0)
+                    LauncherEvent.RestartShell -> when {
+                        shellMode -> AppExit.exit(RESTART_EXIT_CODE)
+                        relaunchSelf() -> AppExit.exit(0)
+                        else -> message = "Yeniden başlatılamadı; başlatıcıyı kapatıp yeniden aç."
+                    }
                     LauncherEvent.PickWallpaper -> {
                         modalOpen = true
                         val path = try {
@@ -361,6 +374,7 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
                     settingsContent = {
                         SettingsPanel(
                             settings = state.settings,
+                            searchProviders = state.searchProviders,
                             autostart = state.autostart,
                             hasBattery = state.battery != null,
                             actions = settingsActions,
@@ -393,15 +407,15 @@ private fun handleKey(event: KeyEvent, vm: LauncherViewModel, searchFocus: Focus
             vm.openSettings(!s.settingsOpen)
             true
         }
-        s.settingsOpen -> false
+        s.settingsOpen || s.run != null -> false
         // The assistant panel has its own text field; let it receive every key.
         vm.assistant?.state?.value?.open == true -> false
         event.isCtrlPressed && event.key == Key.Spacebar -> {
             vm.askAssistant(s.query.takeIf { it.isNotBlank() })
             true
         }
-        s.query.isNotEmpty() && s.assistantAvailable && event.key == Key.Tab -> {
-            vm.askAssistant(s.query)
+        s.query.isNotEmpty() && event.key == Key.Tab -> {
+            if (s.hits.isNotEmpty()) vm.moveSelection(if (event.isShiftPressed) -1 else 1) else if (s.assistantAvailable) vm.askAssistant(s.query)
             true
         }
         s.query.isNotEmpty() && event.key == Key.DirectionDown -> {
@@ -413,7 +427,7 @@ private fun handleKey(event: KeyEvent, vm: LauncherViewModel, searchFocus: Focus
             true
         }
         s.query.isNotEmpty() && (event.key == Key.Enter || event.key == Key.NumPadEnter) -> {
-            vm.launchSelected()
+            vm.launchSelected(newWindow = event.isCtrlPressed)
             true
         }
         pages && (event.key == Key.DirectionRight || event.key == Key.PageDown) -> {
@@ -461,6 +475,13 @@ private class ViewModelActions(private val vm: LauncherViewModel) : LauncherActi
     override fun enterCodeMode() = vm.enterCodeMode()
     override fun exitCodeMode() = vm.exitCodeMode()
     override fun openSuggestion(tool: CodeSuggestion) = vm.openSuggestion(tool)
+    override fun open(hit: SearchHit, newWindow: Boolean) = vm.open(hit, newWindow)
+    override fun continueSearchIn(group: SearchGroup) = vm.continueSearchIn(group)
+    override fun showInFolder(hit: SearchHit.FileHit) = vm.showInFolder(hit)
+    override fun copy(text: String) = vm.copy(text)
+    override fun setResultRows(rows: Int) = vm.setResultRows(rows)
+    override fun runCommand(line: String, terminal: Boolean) = vm.runCommand(line, terminal)
+    override fun closeRun() = vm.closeRun()
 }
 
 /** Exit status that makes liquid-glass-session start the shell again. */

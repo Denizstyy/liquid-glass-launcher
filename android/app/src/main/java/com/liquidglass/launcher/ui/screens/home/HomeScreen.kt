@@ -564,6 +564,8 @@ fun HomeScreen(
                         assistantEnabled = state.settings.assistantEnabled,
                         onAskAssistant = viewModel::askAssistantFromSearch,
                         onOpenAssistant = { viewModel.openAssistant() },
+                        extras = state.searchExtras.hits,
+                        onOpenExtra = viewModel::openExtra,
                     )
                 }
 

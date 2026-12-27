@@ -120,6 +120,7 @@ if writable "$config/rc.xml"; then
     <default />
     <keybind key="W-space"><action name="Execute" command="'$app' --toggle" /></keybind>
     <keybind key="A-F1"><action name="Execute" command="'$app' --toggle" /></keybind>
+    <keybind key="A-F2"><action name="Execute" command="'$app' --run" /></keybind>
     <keybind key="W-a"><action name="Execute" command="'$app' --assistant" /></keybind>
 XML
         if [ "$super_tap" = yes ]; then

@@ -43,6 +43,8 @@ import com.liquidglass.desktop.state.LauncherEvent
 import com.liquidglass.desktop.state.LauncherUiState
 import com.liquidglass.desktop.state.LauncherViewModel
 import com.liquidglass.desktop.state.Search
+import com.liquidglass.desktop.state.search.SearchGroup
+import com.liquidglass.desktop.state.search.SearchHit
 import com.liquidglass.desktop.system.CodeWallpaper
 import com.liquidglass.desktop.system.WallpaperProcessor
 import com.liquidglass.desktop.ui.LauncherActions
@@ -103,7 +105,7 @@ class CodeModeTest {
     private inner class Fake(val state: MutableStateFlow<LauncherUiState> = MutableStateFlow(start)) : LauncherActions, DesktopActions {
         val calls = ArrayList<String>()
         override fun launch(app: DesktopApp) { calls += "launch ${app.name}" }
-        override fun onQueryChange(query: String) = state.update { it.copy(query = query, results = Search.rank(apps, query, emptyMap())) }
+        override fun onQueryChange(query: String) = state.update { it.copy(query = query, groups = listOf(SearchGroup("apps", "Uygulamalar", Search.rank(apps, query, emptyMap()).map { a -> SearchHit.App(a) }))) }
         override fun launchSelected() = Unit
         override fun setPage(page: Int) = Unit
         override fun setViewMode(mode: ViewMode) = state.update { it.copy(viewMode = mode) }

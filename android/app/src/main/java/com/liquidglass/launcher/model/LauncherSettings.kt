@@ -56,6 +56,12 @@ data class LauncherSettings(
     val autoUpdate: Boolean = true,
     /** Code mode covers the home screen; the layout and every other setting stay as they are under it. */
     val codeMode: Boolean = false,
+    /** Search: sums and units, settings pages, emoji. */
+    val searchAnswers: Boolean = true,
+    val searchPages: Boolean = true,
+    val searchEmoji: Boolean = true,
+    /** Search: exchange rates. The only one that uses the internet, so it starts off. */
+    val searchCurrency: Boolean = false,
 ) {
     /** Clamps values that may come from an older or corrupted store. */
     fun sanitized(): LauncherSettings = copy(

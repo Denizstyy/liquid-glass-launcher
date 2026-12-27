@@ -8,6 +8,7 @@ import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.PosixFilePermissions
 
 private val json = Json {
     ignoreUnknownKeys = true
@@ -25,6 +26,10 @@ fun configDir(env: Map<String, String> = System.getenv(), home: String = System.
 @Serializable
 data class UsageData(val launches: Map<String, Int> = emptyMap(), val lastLaunch: Map<String, Long> = emptyMap())
 
+/** What was run from Alt+F2, newest last. */
+@Serializable
+data class CommandHistory(val commands: List<String> = emptyList())
+
 /** Small JSON file store with atomic replace; corrupt files are moved aside, never crash. */
 class JsonFileStore(private val dir: File) {
 
@@ -36,6 +41,11 @@ class JsonFileStore(private val dir: File) {
     fun loadUsage(): UsageData = read("usage.json") { json.decodeFromString(UsageData.serializer(), it) } ?: UsageData()
 
     fun saveUsage(usage: UsageData) = write("usage.json", json.encodeToString(UsageData.serializer(), usage))
+
+    fun loadCommands(): CommandHistory = read("commands.json") { json.decodeFromString(CommandHistory.serializer(), it) } ?: CommandHistory()
+
+    /** Readable by the user only: a command line may hold something private. */
+    fun saveCommands(history: CommandHistory) = write("commands.json", json.encodeToString(CommandHistory.serializer(), history), ownerOnly = true)
 
     private fun <T> read(name: String, decode: (String) -> T): T? {
         val file = File(dir, name)
@@ -58,10 +68,14 @@ class JsonFileStore(private val dir: File) {
     }
 
     @Synchronized
-    private fun write(name: String, text: String): Boolean = try {
+    private fun write(name: String, text: String, ownerOnly: Boolean = false): Boolean = try {
         dir.mkdirs()
         val target = File(dir, name)
         val tmp = File(dir, "$name.tmp")
+        if (ownerOnly) {
+            tmp.delete()
+            Files.createFile(tmp.toPath(), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+        }
         tmp.writeText(text)
         try {
             Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)

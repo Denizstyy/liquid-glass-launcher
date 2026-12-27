@@ -35,6 +35,10 @@ import com.liquidglass.launcher.data.apps.AppsSnapshot
 import com.liquidglass.launcher.data.apps.IconPackInfo
 import com.liquidglass.launcher.data.apps.LibraryState
 import com.liquidglass.launcher.data.apps.SearchResults
+import com.liquidglass.launcher.data.search.PhoneHit
+import com.liquidglass.launcher.data.search.PhoneHits
+import com.liquidglass.launcher.data.search.PhoneSearch
+import com.liquidglass.search.Money
 import com.liquidglass.launcher.data.widgets.WidgetProviderEntry
 import com.liquidglass.launcher.model.AppCategory
 import com.liquidglass.launcher.model.AppInfo
@@ -50,13 +54,16 @@ import com.liquidglass.launcher.ui.theme.WallpaperState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -97,6 +104,8 @@ data class HomeUiState(
     val overlay: Overlay = Overlay.None,
     val searchQuery: String = "",
     val searchResults: SearchResults = SearchResults.Empty,
+    /** Sums, settings pages and emoji for the same text. */
+    val searchExtras: PhoneHits = PhoneHits(),
     val library: LibraryState = LibraryState.Empty,
     val iconPacks: List<IconPackInfo> = emptyList(),
     val widgetProviders: List<WidgetProviderEntry> = emptyList(),
@@ -235,6 +244,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             combine(query, appRepository.state.map { it.apps }.distinctUntilChanged()) { q, apps -> q to apps }
                 .mapLatest { (q, apps) -> withContext(Dispatchers.Default) { AppSearchEngine.search(q, apps) } }
                 .collect { results -> _uiState.update { it.copy(searchResults = results) } }
+        }
+        viewModelScope.launch {
+            combine(query, _uiState.map { it.settings }.distinctUntilChanged()) { q, settings -> q to settings }
+                .collectLatest { (q, settings) -> searchExtras(q, settings) }
         }
         viewModelScope.launch {
             appRepository.state.map { it.apps }.distinctUntilChanged()
@@ -475,11 +488,46 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         query.value = bounded
     }
 
+    private suspend fun searchExtras(q: String, settings: LauncherSettings) {
+        val hits = withContext(Dispatchers.Default) { PhoneSearch.quick(q, settings) }
+        _uiState.update { it.copy(searchExtras = PhoneHits(q, hits)) }
+        if (!settings.searchCurrency) return
+        val question = Money.parse(q) ?: return
+        delay(CURRENCY_PAUSE_MS)
+        // Not part of this search: a download goes on when the next letter arrives.
+        val answer = viewModelScope.async(Dispatchers.IO) { container.currencyRates.convert(question) }.await() ?: return
+        _uiState.update { it.copy(searchExtras = PhoneHits(q, listOf(PhoneHit.Result(answer)) + hits)) }
+    }
+
+    /** Opens or copies what the search found besides applications. */
+    fun openExtra(hit: PhoneHit) {
+        when (hit) {
+            is PhoneHit.Result -> copy(hit.answer.copy)
+            is PhoneHit.Emoji -> copy(hit.symbol)
+            PhoneHit.TurnOnCurrency -> updateSettings { it.copy(searchCurrency = true) }
+            is PhoneHit.Page -> {
+                closeSearch()
+                if (hit.action == null) openSettings() else send(LauncherEvent.StartIntent(android.content.Intent(hit.action), "${hit.title} ayarı bu telefonda açılamadı"))
+            }
+        }
+    }
+
+    private fun copy(text: String) {
+        val clipboard = container.application.getSystemService(android.content.ClipboardManager::class.java) ?: return
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Liquid Glass", text))
+        // Newer versions show what was copied themselves.
+        if (android.os.Build.VERSION.SDK_INT < 33) send(LauncherEvent.Message("Panoya kopyalandı: $text"))
+        closeSearch()
+    }
+
     fun launchBestMatch() {
         val state = _uiState.value
         val best = state.searchResults.bestMatch
+        val extra = state.searchExtras.takeIf { it.query == state.searchQuery }?.hits?.firstOrNull()
         when {
+            extra is PhoneHit.Result -> openExtra(extra)
             best != null && state.searchResults.query == state.searchQuery -> onAppTap(best, null)
+            extra is PhoneHit.Page -> openExtra(extra)
             state.searchQuery.isNotBlank() -> webSearch()
         }
     }
@@ -835,6 +883,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     companion object {
+        /** A pause in the typing before exchange rates are looked up. */
+        private const val CURRENCY_PAUSE_MS = 200L
+
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer { HomeViewModel(container) }
         }

@@ -326,6 +326,18 @@ fun LauncherSettingsScreen(
                     )
                 }
 
+                GlassSection(title = "Arama") {
+                    GlassSwitchRow("Hesap ve birim çevirme", settings.searchAnswers, { v -> onUpdate { it.copy(searchAnswers = v) } }, subtitle = "25*48, sin(45), 0xFF, 50 km in miles")
+                    GlassSwitchRow("Telefon ayarları", settings.searchPages, { v -> onUpdate { it.copy(searchPages = v) } }, subtitle = "Wi-Fi, Bluetooth, ses, pil…")
+                    GlassSwitchRow("Emoji ve semboller", settings.searchEmoji, { v -> onUpdate { it.copy(searchEmoji = v) } }, subtitle = "Dokununca panoya kopyalanır")
+                    GlassSwitchRow(
+                        label = "Kur çevirme",
+                        subtitle = "100 usd to try. İnternet kullanır: günlük kur Avrupa Merkez Bankası'ndan indirilir",
+                        checked = settings.searchCurrency,
+                        onCheckedChange = { v -> onUpdate { it.copy(searchCurrency = v) } },
+                    )
+                }
+
                 if (updateActions != null) {
                     UpdateSection(update, settings.autoUpdate, { v -> onUpdate { it.copy(autoUpdate = v) } }, updateActions)
                 }

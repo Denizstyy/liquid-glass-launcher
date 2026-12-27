@@ -24,6 +24,9 @@ import com.liquidglass.tini.ModelState
 import com.liquidglass.tini.Offer
 import com.liquidglass.tini.TiniModelInfo
 import com.liquidglass.desktop.state.Search
+import com.liquidglass.desktop.state.search.Providers
+import com.liquidglass.desktop.state.search.SearchGroup
+import com.liquidglass.desktop.state.search.SearchHit
 import com.liquidglass.desktop.system.WallpaperProcessor
 import com.liquidglass.desktop.ui.LauncherActions
 import com.liquidglass.desktop.ui.LauncherScreen
@@ -228,7 +231,12 @@ class ScreenshotTest {
 
     @Test fun search() {
         val s = baseState(ThemeMode.DARK)
-        render("linux-search", s.copy(query = "d", results = Search.rank(apps, "d", emptyMap()), selectedIndex = 0))
+        val groups = listOf(
+            SearchGroup(Providers.APPS, "Uygulamalar", Search.rank(apps, "d", emptyMap()).take(4).map { SearchHit.App(it) }),
+            SearchGroup(Providers.FILES, "Dosya ve klasörler", listOf(SearchHit.FileHit(java.io.File(System.getProperty("user.home"), "Belgeler/Deneme.odt"), folder = false))),
+            SearchGroup(Providers.EMOJI, "Emoji ve semboller", listOf(SearchHit.Emoji("⭐", "yıldız"))),
+        )
+        render("linux-search", s.copy(query = "d", groups = groups, selectedIndex = 0))
     }
 
     @Test fun settings() = render("linux-settings", baseState(ThemeMode.DARK).copy(settingsOpen = true))

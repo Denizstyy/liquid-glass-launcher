@@ -49,6 +49,8 @@ import com.liquidglass.desktop.model.LauncherSettings
 import com.liquidglass.desktop.model.MotionLevel
 import com.liquidglass.desktop.model.ThemeMode
 import com.liquidglass.desktop.model.ViewMode
+import com.liquidglass.desktop.state.search.Providers
+import com.liquidglass.desktop.state.search.SearchProvider
 import com.liquidglass.desktop.system.UpdateState
 import com.liquidglass.tini.AssistantUiState
 import com.liquidglass.tini.ModelState
@@ -107,6 +109,8 @@ fun SettingsPanel(
     appVersion: String = "",
     /** What restoring the picked backup would do; null when none is waiting. */
     restoreText: String? = null,
+    /** Where the search looks; empty leaves the section out. */
+    searchProviders: List<SearchProvider> = emptyList(),
 ) {
     val palette = LocalPalette.current
     Box(
@@ -147,9 +151,12 @@ fun SettingsPanel(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
+                    if (searchProviders.isNotEmpty()) {
+                        Section("Arama") { SearchSettings(settings, searchProviders, actions) }
+                    }
                     if (assistant != null) {
                         Section("Tini AI") {
-                            SwitchRow("Tini'yi göster", "Arama sonuçlarında ve sağ üstte; aramada Tab ya da Ctrl+Boşluk da açar", settings.assistantEnabled) { v -> actions.update { it.copy(assistantEnabled = v) } }
+                            SwitchRow("Tini'yi göster", "Arama sonuçlarında ve sağ üstte; Ctrl+Boşluk da açar", settings.assistantEnabled) { v -> actions.update { it.copy(assistantEnabled = v) } }
                             SwitchRow("Modeli bellekte tut", "Bir kez yüklenir, sorular beklemeden cevaplanır; yaklaşık 2 GB bellek kullanır", settings.tiniKeepLoaded) { v -> actions.update { it.copy(tiniKeepLoaded = v) } }
                             val size = TiniModelInfo.gb(TiniModelInfo.SIZE)
                             val model = assistant.model
@@ -242,7 +249,7 @@ fun SettingsPanel(
                     Section("Klavye Kısayolu") {
                         if (shellMode) {
                             Text(
-                                "Liquid Glass oturumunda Super (Windows) tuşuna bir kez basmak veya Alt+F1 başlatıcıyı açar.",
+                                "Liquid Glass oturumunda Super (Windows) tuşuna bir kez basmak veya Alt+F1 başlatıcıyı açar. Alt+F2 komut çalıştırma kutusunu açar.",
                                 color = palette.secondary,
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(8.dp),
@@ -266,7 +273,7 @@ fun SettingsPanel(
                             }
                         }
                         Text(
-                            "Esc: kapat · Yazmaya başla: ara · ↑↓ ve Enter: sonuç aç · Tab / Ctrl+Boşluk: asistan · ←→ / tekerlek: sayfa · Ctrl+,: ayarlar",
+                            "Esc: kapat · Yazmaya başla: ara · ↑↓ ya da Tab ve Enter: sonuç aç · Ctrl+Enter: yeni pencere · Ctrl+Boşluk: asistan · ←→ / tekerlek: sayfa · Ctrl+,: ayarlar",
                             color = palette.secondary,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(8.dp),
@@ -332,6 +339,43 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(palette.content.copy(alpha = 0.06f)).padding(8.dp),
         content = content,
     )
+}
+
+/** Which providers answer, in which order, and how much of the computer they may see. */
+@Composable
+private fun SearchSettings(settings: LauncherSettings, providers: List<SearchProvider>, actions: SettingsActions) {
+    val palette = LocalPalette.current
+    SwitchRow("Gizli arama", "Dosyalar, son kullanılanlar ve başka uygulamaların sonuçları gösterilmez; komut geçmişi tutulmaz", settings.searchPrivate) { v ->
+        actions.update { it.copy(searchPrivate = v) }
+    }
+    Segmented("Dosyalar nerede aranır", listOf("Ev klasörünün tümü", "Belgeler, İndirilenler…"), if (settings.searchWholeHome) 0 else 1) { i ->
+        actions.update { it.copy(searchWholeHome = i == 0) }
+    }
+    val ordered = Providers.ordered(providers, settings.searchOrder)
+    ordered.forEachIndexed { index, provider ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MoveButton("↑", "${provider.title}: yukarı taşı", index > 0) { actions.update { Providers.move(providers, provider.id, -1, it) } }
+            MoveButton("↓", "${provider.title}: aşağı taşı", index < ordered.lastIndex) { actions.update { Providers.move(providers, provider.id, 1, it) } }
+            Box(Modifier.weight(1f)) {
+                SwitchRow(provider.title, provider.detail, Providers.isChosen(provider, settings)) { v -> actions.update { Providers.choose(provider, v, it) } }
+            }
+        }
+    }
+    Text(
+        "Sonuçlar bu sırayla gösterilir. Kur çevirme dışında başlatıcının kendi araması internete bağlanmaz; parola kasaları ve anahtarlık hiç aranmaz.",
+        color = palette.secondary,
+        fontSize = 12.sp,
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun MoveButton(text: String, description: String, enabled: Boolean, onClick: () -> Unit) {
+    val palette = LocalPalette.current
+    Box(
+        Modifier.size(30.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick).semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = if (enabled) palette.content else palette.content.copy(alpha = 0.25f), fontSize = 15.sp) }
 }
 
 @Composable

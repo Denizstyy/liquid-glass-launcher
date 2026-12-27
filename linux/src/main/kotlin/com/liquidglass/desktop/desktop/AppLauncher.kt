@@ -33,6 +33,20 @@ class AppLauncher(private val scanner: AppScanner) {
         return Outcome.Failed(lastError)
     }
 
+    /** A second window of [app]: its "new window" action, or simply starting it again. */
+    fun launchNewWindow(app: DesktopApp): Outcome {
+        val exec = try {
+            NewWindow.exec(File(app.filePath).readText())
+        } catch (e: java.io.IOException) {
+            null
+        }
+        val command = exec?.let { fallbackCommand(app.copy(exec = it)) } ?: return launch(app)
+        return start(command, app.workingDirectory)?.let { Outcome.Failed(it) } ?: Outcome.Started
+    }
+
+    /** [args] inside the first terminal found, or null when there is none. */
+    fun inTerminal(args: List<String>): List<String>? = terminalPrefix()?.plus(args)
+
     /** Our own Exec expansion, wrapped in a terminal emulator when Terminal=true. */
     fun fallbackCommand(app: DesktopApp): List<String>? {
         val args = DesktopEntryParser.execArguments(app.exec, app)

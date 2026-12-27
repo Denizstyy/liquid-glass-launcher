@@ -104,6 +104,8 @@ class AppContainer(val application: Application) {
     /** Mirror of the "keep Tini loaded" setting, written by the home screen when settings change. */
     @Volatile var keepTiniLoaded: Boolean = true
     val updateManager = UpdateManager(application, appScope, json)
+    /** Used only once the user turned exchange rates on in the search settings. */
+    val currencyRates by lazy { com.liquidglass.search.CurrencyRates(java.io.File(application.cacheDir, "rates.xml")) }
 
     private val appContext = application.applicationContext
 

@@ -42,6 +42,7 @@ android {
 
     // Tini itself is the same on Android and Linux; both apps compile it from here.
     sourceSets["main"].kotlin.directories += rootProject.file("../shared/src/main/kotlin").path
+    sourceSets["main"].resources.directories += rootProject.file("../shared/src/main/resources").path
     sourceSets["test"].kotlin.directories += rootProject.file("../shared/src/test/kotlin").path
 
     compileOptions {

@@ -12,10 +12,15 @@ import java.text.DecimalFormatSymbols
  */
 object Calculator {
     /** The answer as "12 × 7 = 84", or null when [text] is not a sum. */
-    fun answer(text: String): String? {
+    fun answer(text: String): String? = solve(text)?.let { it.expression + " = " + format(it.value) }
+
+    /** A sum worked out: [expression] as it is written on paper. */
+    data class Sum(val expression: String, val value: BigDecimal)
+
+    fun solve(text: String): Sum? {
         val expression = expression(text) ?: return null
         val value = evaluate(expression) ?: return null
-        return pretty(expression) + " = " + format(value)
+        return Sum(pretty(expression), value)
     }
 
     private val PERCENT_OF = Regex("(\\d+(?:\\.\\d+)?)(?:'?[\\p{L}]+)?\\s+(?:y[üu]zde\\s*|%\\s*)(\\d+(?:\\.\\d+)?)(?:'?[\\p{L}]+)?")
@@ -30,6 +35,8 @@ object Calculator {
     private val HAS_OPERATOR = Regex("\\d\\)*\\s*[+\\-*/^]\\s*[\\d(\\-]")
     /** "24-12-2026", "1/2/2026" and phone numbers are not sums. */
     private val DATE = Regex("\\d{1,2}([-/.])\\d{1,2}\\1\\d{2,4}|\\d{3,4}-\\d{3}-\\d{2,4}(-\\d+)?")
+
+    fun isDate(text: String): Boolean = DATE.matches(text.trim())
 
     private fun expression(text: String): String? {
         if (text.length > MAX_LENGTH || text.none { it.isDigit() }) return null
@@ -108,7 +115,8 @@ object Calculator {
         }
     }
 
-    private fun format(value: BigDecimal): String {
+    /** The Turkish way: 1.234,5 and at most six decimals. */
+    fun format(value: BigDecimal): String {
         val symbols = DecimalFormatSymbols(Words.TR)
         val big = value.abs()
         if (big.signum() != 0 && (big >= BigDecimal.TEN.pow(15) || big < BigDecimal.ONE.movePointLeft(6))) {

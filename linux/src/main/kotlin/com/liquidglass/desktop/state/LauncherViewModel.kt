@@ -20,7 +20,21 @@ import com.liquidglass.desktop.model.LauncherSettings
 import com.liquidglass.desktop.model.MediaInfo
 import com.liquidglass.desktop.model.ThemeMode
 import com.liquidglass.desktop.model.ViewMode
+import com.liquidglass.desktop.data.CommandHistory
+import com.liquidglass.desktop.state.search.ExternalSearch
+import com.liquidglass.desktop.state.search.Providers
+import com.liquidglass.desktop.state.search.SearchEngine
+import com.liquidglass.desktop.state.search.SearchGroup
+import com.liquidglass.desktop.state.search.SearchHit
+import com.liquidglass.desktop.state.search.SearchProvider
+import com.liquidglass.desktop.state.search.SettingsPage
+import com.liquidglass.desktop.state.search.SettingsPages
 import com.liquidglass.desktop.system.Autostart
+import com.liquidglass.desktop.system.Clipboard
+import com.liquidglass.desktop.system.RunCommand
+import com.liquidglass.desktop.system.Shell
+import com.liquidglass.search.Money
+import com.liquidglass.search.QuickAnswer
 import com.liquidglass.desktop.system.CodeWallpaper
 import com.liquidglass.desktop.system.FileOpener
 import com.liquidglass.desktop.system.BatteryReader
@@ -61,7 +75,16 @@ data class LauncherUiState(
     val visible: Boolean = true,
     val apps: List<DesktopApp> = emptyList(),
     val query: String = "",
-    val results: List<DesktopApp> = emptyList(),
+    /** Search results by provider, in the order they are shown. */
+    val groups: List<SearchGroup> = emptyList(),
+    /** Slower providers are still looking. */
+    val searching: Boolean = false,
+    /** How many result rows fit on the screen. */
+    val resultRows: Int = 12,
+    /** Every search provider there is, for Settings. */
+    val searchProviders: List<SearchProvider> = Providers.builtIn,
+    /** The "run a command" box; null while it is closed. */
+    val run: RunState? = null,
     val selectedIndex: Int = 0,
     val viewMode: ViewMode = ViewMode.HOME,
     val page: Int = 0,
@@ -86,6 +109,9 @@ data class LauncherUiState(
     /** A backup the user picked, waiting for their yes. */
     val restore: RestorePreview? = null,
 ) {
+    /** The results as the arrow keys walk through them. */
+    val hits: List<SearchHit> by lazy(LazyThreadSafetyMode.PUBLICATION) { groups.flatMap { it.hits } }
+
     /** The wallpaper on the screen now. */
     val shownWallpaper: WallpaperImages? get() = if (settings.codeMode) codeWallpaper else wallpaper
     val pageSize: Int get() = settings.columns * settings.rows
@@ -94,11 +120,17 @@ data class LauncherUiState(
     fun isOnHome(app: DesktopApp): Boolean = settings.homeApps?.contains(app.id) == true
 }
 
+/** Alt+F2: earlier commands, newest last, and why the last one did not start. */
+@Immutable
+data class RunState(val history: List<String> = emptyList(), val error: String? = null, val overLauncher: Boolean = false)
+
 sealed interface LauncherEvent {
     data class Message(val text: String) : LauncherEvent
     data object PickWallpaper : LauncherEvent
     data class PickBackupFile(val save: Boolean) : LauncherEvent
     data object Quit : LauncherEvent
+    /** Alt+F2, "r": the desktop shell starts again; the windows stay open. */
+    data object RestartShell : LauncherEvent
 }
 
 /**
@@ -123,6 +155,11 @@ class LauncherViewModel(
     /** Paints code mode's page for a blur radius. */
     private val paintCode: (Int) -> WallpaperImages = CodeWallpaper::create,
     private val openUrl: (String) -> Boolean = FileOpener::openUrl,
+    /** Files, other apps' results, emoji and exchange rates; null leaves only what needs no waiting (tests). */
+    private val searchEngine: SearchEngine? = null,
+    private val shell: Shell = Shell.System,
+    private val copyText: (String) -> Boolean = Clipboard::copy,
+    private val openFile: (File) -> Boolean = FileOpener::open,
 ) {
     private val _state = MutableStateFlow(LauncherUiState(visible = startVisible))
     val state: StateFlow<LauncherUiState> = _state.asStateFlow()
@@ -131,6 +168,11 @@ class LauncherViewModel(
     val events: Flow<LauncherEvent> = _events.receiveAsFlow()
 
     private var usage = UsageData()
+    private var pages: List<SettingsPage> = emptyList()
+    /** What the slower providers found for the text in the search box, by provider. */
+    private var found: Map<String, List<SearchHit>> = emptyMap()
+    private var searchJob: Job? = null
+    private val runner = RunCommand(shell, launcher::inTerminal, openFile, openUrl)
     private var wallpaperJob: Job? = null
     private var codeWallpaperJob: Job? = null
     /** One writer, latest value only: quick changes in a row never save an older one last. */
@@ -252,7 +294,9 @@ class LauncherViewModel(
     fun reloadApps() {
         scope.launch {
             val (apps, tools) = withContext(io) { scanner.scan().let { it to codeTools(it) } }
-            _state.update { recompute(it.copy(apps = apps, codeTools = tools, loading = false)) }
+            val external = if (searchEngine == null) emptyList() else withContext(io) { ExternalSearch.installed(apps) }
+            pages = withContext(io) { SettingsPages.available(shell) }
+            _state.update { recompute(it.copy(apps = apps, codeTools = tools, searchProviders = Providers.builtIn + external, loading = false)) }
             // First run (or an older settings file): the home page starts with system apps only.
             if (_state.value.settings.homeApps == null && apps.isNotEmpty()) {
                 updateSettings { it.copy(homeApps = HomeApps.starting(apps)) }
@@ -274,21 +318,39 @@ class LauncherViewModel(
         val library = s.apps.groupBy { AppCategory.of(it) }
             .toList()
             .sortedBy { it.first.ordinal }
-        val results = Search.rank(s.apps, s.query, usage.launches)
+        val groups = search(s)
+        // Results that arrive late must not move the selection to another line.
+        val selected = s.hits.getOrNull(s.selectedIndex)?.key?.takeIf { s.selectedIndex > 0 }
+        val hits = groups.flatMap { it.hits }
+        val kept = if (selected == null) -1 else hits.indexOfFirst { it.key == selected }
         return s.copy(
             favorites = favorites,
             homeApps = homeApps,
             suggestions = suggestions,
             library = library,
-            results = results,
-            selectedIndex = s.selectedIndex.coerceIn(0, (results.size - 1).coerceAtLeast(0)),
+            groups = groups,
+            selectedIndex = if (kept >= 0) kept else s.selectedIndex.coerceIn(0, (hits.size - 1).coerceAtLeast(0)),
             page = s.page.coerceIn(0, s.copy(homeApps = homeApps).pageCount - 1),
         )
     }
 
-    fun launch(app: DesktopApp) {
+    /** The providers that answer at once, together with what the slower ones [found] so far. */
+    private fun search(s: LauncherUiState): List<SearchGroup> {
+        if (s.query.isBlank()) return emptyList()
+        val on = s.searchProviders.filter { Providers.isOn(it, s.settings) }.mapTo(HashSet()) { it.id }
+        val now = HashMap<String, List<SearchHit>>()
+        if (Providers.APPS in on) now[Providers.APPS] = Search.rank(s.apps, s.query, usage.launches).map { SearchHit.App(it) }
+        if (Providers.PAGES in on) now[Providers.PAGES] = SettingsPages.search(pages, s.query).map { SearchHit.Page(it) }
+        if (Providers.ANSWERS in on) QuickAnswer.of(s.query)?.let { now[Providers.ANSWERS] = listOf(SearchHit.Result(it, Providers.ANSWERS)) }
+        if (Providers.CURRENCY !in on && Providers.CURRENCY !in s.settings.searchOff && Money.parse(s.query) != null) {
+            now[Providers.CURRENCY] = listOf(SearchHit.TurnOn(Providers.CURRENCY, "Kur çevirmeyi aç", "Kapalı. Açarsan günlük kur internetten, Avrupa Merkez Bankası'ndan indirilir"))
+        }
+        return Providers.groups(s.searchProviders, s.settings.searchOrder, now + found.filterKeys { it in on }, s.resultRows)
+    }
+
+    fun launch(app: DesktopApp, newWindow: Boolean = false) {
         scope.launch {
-            val outcome = withContext(io) { launcher.launch(app) }
+            val outcome = withContext(io) { if (newWindow) launcher.launchNewWindow(app) else launcher.launch(app) }
             when (outcome) {
                 AppLauncher.Outcome.Started -> onLaunched(app)
                 is AppLauncher.Outcome.Failed -> _events.send(LauncherEvent.Message("${app.name} açılamadı: ${outcome.reason}"))
@@ -303,7 +365,7 @@ class LauncherViewModel(
         )
         val snapshot = usage
         withContext(io) { store.saveUsage(snapshot) }
-        _state.update { recompute(it.copy(query = "", selectedIndex = 0)) }
+        clearSearch()
         if (_state.value.settings.hideOnLaunch) hide()
     }
 
@@ -330,7 +392,8 @@ class LauncherViewModel(
             scope.launch { _events.send(LauncherEvent.Message("Asistan ayarlardan kapatılmış")) }
             return
         }
-        _state.update { it.copy(query = "", results = emptyList(), settingsOpen = false, openCategory = null) }
+        clearSearch()
+        _state.update { it.copy(settingsOpen = false, openCategory = null) }
         a.open(question)
     }
 
@@ -338,22 +401,160 @@ class LauncherViewModel(
 
     fun onQueryChange(query: String) {
         val trimmed = query.take(80)
-        _state.update { recompute(it.copy(query = trimmed, selectedIndex = 0, openCategory = null)) }
+        if (trimmed == _state.value.query) return
+        searchJob?.cancel()
+        found = emptyMap()
+        val engine = searchEngine?.takeIf { trimmed.isNotBlank() }
+        _state.update { recompute(it.copy(query = trimmed, selectedIndex = 0, openCategory = null, searching = engine != null)) }
+        if (engine != null) searchJob = scope.launch { searchSlowly(engine, trimmed) }
+    }
+
+    private suspend fun searchSlowly(engine: SearchEngine, query: String) {
+        val s = _state.value
+        val arrived = Channel<Pair<String, List<SearchHit>>>(Channel.UNLIMITED)
+        kotlinx.coroutines.coroutineScope {
+            launch {
+                engine.search(query, s.settings, s.searchProviders) { id, hits -> arrived.trySend(id to hits) }
+                arrived.close()
+            }
+            for (group in arrived) {
+                found = found + group
+                _state.update { if (it.query == query) recompute(it) else it }
+            }
+        }
+        _state.update { if (it.query == query) it.copy(searching = false) else it }
+    }
+
+    private fun clearSearch() = onQueryChange("")
+
+    /** The screen says how many rows it has room for. */
+    fun setResultRows(rows: Int) {
+        if (rows == _state.value.resultRows || rows < 1) return
+        _state.update { recompute(it.copy(resultRows = rows)) }
     }
 
     fun moveSelection(delta: Int) {
         _state.update { s ->
-            if (s.results.isEmpty()) s else s.copy(selectedIndex = (s.selectedIndex + delta).mod(s.results.size))
+            if (s.hits.isEmpty()) s else s.copy(selectedIndex = (s.selectedIndex + delta).mod(s.hits.size))
         }
     }
 
-    /** Enter in the search field: opens the selected app, or asks the assistant when nothing matched. */
-    fun launchSelected() {
+    /** Enter in the search field: opens the selected result, or asks the assistant when nothing matched. */
+    fun launchSelected(newWindow: Boolean = false) {
         val s = _state.value
-        val app = s.results.getOrNull(s.selectedIndex)
+        val hit = s.hits.getOrNull(s.selectedIndex)
         when {
-            app != null -> launch(app)
+            hit != null -> open(hit, newWindow)
             s.query.isNotBlank() && s.assistantAvailable -> askAssistant(s.query)
+        }
+    }
+
+    fun open(hit: SearchHit, newWindow: Boolean = false) {
+        when (hit) {
+            is SearchHit.App -> launch(hit.app, newWindow)
+            is SearchHit.Result -> copyAndHide(hit.answer.copy)
+            is SearchHit.Emoji -> copyAndHide(hit.symbol)
+            is SearchHit.TurnOn -> {
+                val provider = _state.value.searchProviders.first { it.id == hit.id }
+                updateSettings { Providers.choose(provider, true, it) }
+                repeatSearch()
+            }
+            is SearchHit.Page -> if (hit.page.id == SettingsPages.OWN) {
+                clearSearch()
+                openSettings(true)
+            } else {
+                openAndHide("${hit.page.title} ayarları açılamadı") { shell.detach(hit.page.command) }
+            }
+            is SearchHit.FileHit -> openAndHide("Açılamadı: ${hit.file.name}") { openFile(hit.file) }
+            is SearchHit.External -> {
+                val query = _state.value.query
+                hit.clipboard?.let(copyText)
+                scope.launch { searchEngine?.activate(hit, query) }
+                afterOpening()
+            }
+        }
+    }
+
+    /** A provider's name was clicked: the search goes on inside that application. */
+    fun continueSearchIn(group: SearchGroup) {
+        val source = group.external ?: return
+        val query = _state.value.query
+        scope.launch {
+            if (searchEngine?.continueIn(source, query) != true) group.app?.let { launch(it) }
+        }
+        afterOpening()
+    }
+
+    fun showInFolder(hit: SearchHit.FileHit) = openAndHide("Klasör açılamadı") { hit.file.parentFile?.let(openFile) == true }
+
+    fun copy(text: String) {
+        val message = if (copyText(text)) "Panoya kopyalandı" else "Panoya kopyalanamadı"
+        scope.launch { _events.send(LauncherEvent.Message(message)) }
+    }
+
+    /** Stays a moment, so that the message can be read. */
+    private fun copyAndHide(text: String) {
+        if (!copyText(text)) return copy(text)
+        scope.launch {
+            _events.send(LauncherEvent.Message("Panoya kopyalandı: $text"))
+            delay(COPIED_MS)
+            afterOpening()
+        }
+    }
+
+    private fun openAndHide(problem: String, start: () -> Boolean) {
+        scope.launch {
+            if (withContext(io) { start() }) afterOpening() else _events.send(LauncherEvent.Message(problem))
+        }
+    }
+
+    private fun afterOpening() {
+        clearSearch()
+        if (_state.value.settings.hideOnLaunch) hide()
+    }
+
+    /** After a change of the providers while something is typed. */
+    private fun repeatSearch() {
+        val query = _state.value.query
+        onQueryChange("")
+        onQueryChange(query)
+    }
+
+    // --------------------------------------------------------- run a command
+
+    /** Alt+F2. */
+    fun openRun() {
+        scope.launch {
+            val history = withContext(io) { store.loadCommands().commands }
+            val overLauncher = _state.value.visible
+            show()
+            _state.update { it.copy(run = RunState(history, overLauncher = overLauncher), settingsOpen = false) }
+        }
+    }
+
+    fun closeRun() {
+        val run = _state.value.run ?: return
+        _state.update { it.copy(run = null) }
+        if (!run.overLauncher) hide()
+    }
+
+    fun runCommand(line: String, terminal: Boolean = false) {
+        val text = line.trim()
+        val run = _state.value.run ?: return
+        if (text == "r" || text == "restart") {
+            scope.launch { _events.send(LauncherEvent.RestartShell) }
+            return closeRun()
+        }
+        scope.launch {
+            val problem = withContext(io) { runner.run(text, terminal) }
+            if (problem != null) {
+                _state.update { it.copy(run = it.run?.copy(error = problem)) }
+                return@launch
+            }
+            if (!_state.value.settings.searchPrivate) {
+                withContext(io) { store.saveCommands(CommandHistory(RunCommand.remember(run.history, text))) }
+            }
+            hide()
         }
     }
 
@@ -376,6 +577,7 @@ class LauncherViewModel(
         val s = _state.value
         when {
             assistant?.state?.value?.open == true -> assistant.close()
+            s.run != null -> closeRun()
             s.restore != null -> cancelRestore()
             s.settingsOpen -> _state.update { it.copy(settingsOpen = false) }
             s.openCategory != null -> _state.update { it.copy(openCategory = null) }
@@ -398,7 +600,9 @@ class LauncherViewModel(
 
     fun hide() {
         assistant?.close()
-        _state.update { it.copy(visible = false, query = "", results = emptyList(), settingsOpen = false, openCategory = null, restore = null) }
+        clearSearch()
+        searchEngine?.release()
+        _state.update { it.copy(visible = false, run = null, settingsOpen = false, openCategory = null, restore = null) }
     }
 
     fun toggle() {
@@ -626,6 +830,8 @@ class LauncherViewModel(
         }
     }
 }
+
+private const val COPIED_MS = 900L
 
 /** Longer than the circle takes to close, in every window that shows it. */
 private const val CODE_PAGE_LINGER_MS = 1_200L

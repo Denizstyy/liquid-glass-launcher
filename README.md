@@ -51,6 +51,25 @@ Tini kilit ekranında yalnızca görünümü değiştirebilir; kilidi kapatamaz,
 - Tini'nin modeli başlatıcı açıldıktan 10 saniye sonra, arka planda ve yalnızca yeterli boş bellek varsa yüklenir; açılışı yavaşlatmaz. Bellek azalırsa bırakılır.
 - Linux masaüstü oturumu ses, ağ ve uygulama klasörlerini sürekli yoklamak yerine değişiklikleri dinler (`pactl subscribe`, `nmcli monitor`, dosya sistemi bildirimleri). Boşta 75 saniyede çalıştırılan komut sayısı 59'dan 10'a indi. Bu araçlar yoksa eski yoklama yöntemi kullanılır.
 
+## Arama
+
+Yazmaya başlayın; sonuçlar geldikçe gruplar hâlinde görünür.
+
+| | Örnek | Android | Linux |
+| --- | --- | --- | --- |
+| Uygulamalar | ad, baş harfler; Linux'ta açıklama, anahtar kelime ve komut adı da | ✓ | ✓ |
+| Hesap, sayı tabanı, birim | `25*48`, `sin(45)`, `0xFF + 2^10`, `50 km in miles` | ✓ | ✓ |
+| Ayar sayfaları | `wifi`, `ses`, `pil` | ✓ | ✓ |
+| Emoji ve semboller | `kalp`, `ok`, `rocket`; seçince kopyalanır | ✓ | ✓ |
+| Kur çevirme | `100 usd to try` | ✓ (kapalı başlar) | ✓ (kapalı başlar) |
+| Dosyalar, son kullanılanlar, dosyaların içi | `rapor 2026` | | ✓ |
+| Başka uygulamaların sonuçları (GNOME arama sağlayıcıları) | `istanbul` (Saatler) | | ✓ |
+
+- **Klavye (Linux):** ↑↓ ya da Tab ile gezin, Enter açar ya da kopyalar, Ctrl+Enter yeni pencere açar. Wayland oturumunda **Alt+F2** komut çalıştırma kutusunu açar (↑↓ geçmiş, Ctrl+Enter uçbirimde, `r` kabuğu yeniden başlatır); başka masaüstlerinde `liquid-glass-launcher --run` komutuna kısayol verebilirsiniz.
+- **Ayarlar › Arama:** her kaynak tek tek kapanır. Linux'ta sırası da değişir, dosya araması yalnızca Belgeler, İndirilenler gibi klasörlerle sınırlanabilir ve **Gizli arama** dosyaları, başka uygulamaların sonuçlarını ve komut geçmişini kapatır.
+- **Gizlilik:** kur çevirme dışında arama internete bağlanmaz. Onu açarsanız günlük kur Avrupa Merkez Bankası'ndan indirilir; yazdığınız gönderilmez. Mağaza ve hava durumu gibi internette arayan uygulamalar da kapalı başlar. Parola kasaları, anahtar dosyaları ve anahtarlık hiç aranmaz. Sistemde "Dosya Geçmişi" kapalıysa son kullanılanlar gösterilmez.
+- Dosyaların içinde arama, sistemin kendi dizini (LocalSearch/Tracker) çalışıyorsa çalışır; başlatıcı kendisi dizin tutmaz.
+
 ## Tini AI
 
 Tini, [tini-ai](https://github.com/Denizstyy/tini-ai) projesindeki masaüstü arkadaşın başlatıcıda yaşayan hâli. Dil modeli (Qwen3.5 2B, [llama.cpp](https://github.com/ggml-org/llama.cpp) ile) doğrudan telefonunuzda ya da bilgisayarınızda çalışır: yazdıklarınız hiçbir yere gönderilmez; hesap, API anahtarı ve ücret yoktur.
@@ -58,7 +77,7 @@ Tini, [tini-ai](https://github.com/Denizstyy/tini-ai) projesindeki masaüstü ar
 **Nasıl açılır**
 
 - **Android:** ana ekranda sayfa noktalarının yanındaki **Tini AI** düğmesi; aramada ✦ düğmesi ve **Tini AI'a sor** kartı.
-- **Linux:** Ctrl+Boşluk, aramada Tab, sağ üstteki ve paneldeki ✦ düğmesi, `liquid-glass-launcher --assistant` ya da Wayland oturumunda Super+A.
+- **Linux:** Ctrl+Boşluk, sağ üstteki ve paneldeki ✦ düğmesi, `liquid-glass-launcher --assistant` ya da Wayland oturumunda Super+A.
 
 **Neler yapar**
 

@@ -41,6 +41,7 @@ object PhoneBackup {
         "lockShowNotifications", "lockShowMedia", "lockClockStyle", "lockClockFont", "lockClockSize", "lockClockLayout",
         "lockClockColor", "lockTint", "lockDim", "lockShowDate", "lockShowInfoChips", "lockShowShortcuts", "lockMessage",
         "motionLevel", "assistantEnabled", "tiniKeepLoaded", "autoUpdate",
+        "searchAnswers", "searchPages", "searchEmoji", "searchCurrency",
     )
     val LEFT_OUT = setOf("codeMode", "wallpaperPermissionAsked")
 

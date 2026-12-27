@@ -37,18 +37,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -103,6 +100,8 @@ import com.liquidglass.desktop.model.AppCategory
 import com.liquidglass.desktop.model.DesktopApp
 import com.liquidglass.desktop.model.ViewMode
 import com.liquidglass.desktop.state.LauncherUiState
+import com.liquidglass.desktop.state.search.SearchGroup
+import com.liquidglass.desktop.state.search.SearchHit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.SimpleDateFormat
@@ -131,6 +130,13 @@ interface LauncherActions {
     fun enterCodeMode()
     fun exitCodeMode()
     fun openSuggestion(tool: CodeSuggestion)
+    fun open(hit: SearchHit, newWindow: Boolean = false) = Unit
+    fun continueSearchIn(group: SearchGroup) = Unit
+    fun showInFolder(hit: SearchHit.FileHit) = Unit
+    fun copy(text: String) = Unit
+    fun setResultRows(rows: Int) = Unit
+    fun runCommand(line: String, terminal: Boolean) = Unit
+    fun closeRun() = Unit
 }
 
 private val TurkishLocale: Locale = Locale.forLanguageTag("tr")
@@ -228,6 +234,8 @@ fun LauncherScreen(
                     exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.95f),
                 ) { AssistantPanel(assistant, assistantActions) }
             }
+
+            state.run?.let { RunDialog(it, actions) }
 
             var lastMessage by remember { mutableStateOf("") }
             if (message != null) lastMessage = message
@@ -819,58 +827,6 @@ private fun CategoryOverlay(category: AppCategory, apps: List<DesktopApp>, state
     }
 }
 
-// ---------------------------------------------------------------------- search
-
-@Composable
-private fun SearchResults(state: LauncherUiState, actions: LauncherActions, modifier: Modifier) {
-    val palette = LocalPalette.current
-    val listState = rememberLazyListState()
-    LaunchedEffect(state.selectedIndex) {
-        if (state.results.isNotEmpty()) listState.animateScrollToItem(state.selectedIndex.coerceAtLeast(0))
-    }
-    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        GlassSurface(Modifier.widthIn(max = 680.dp).fillMaxWidth(0.6f).heightIn(max = 560.dp), shape = RoundedCornerShape(28.dp), tintBoost = 0.08f) {
-            Column {
-            if (state.assistantAvailable) AskAssistantRow(state.query, highlighted = state.results.isEmpty()) { actions.askAssistant(state.query) }
-            if (state.results.isEmpty()) {
-                Text("\"${state.query}\" için uygulama yok. Enter ile asistana sorabilirsin.".takeIf { state.assistantAvailable } ?: "\"${state.query}\" için sonuç yok", color = palette.secondary, fontSize = 15.sp, modifier = Modifier.padding(24.dp))
-            } else {
-                LazyColumn(state = listState, contentPadding = PaddingValues(8.dp)) {
-                    itemsIndexed(state.results, key = { _, app -> app.id }) { index, app ->
-                        val selected = index == state.selectedIndex
-                        val selAlpha by animateFloatAsState(if (selected) 1f else 0f, tween(160), label = "sel")
-                        val onHome = state.isOnHome(app)
-                        ContextMenuArea(items = {
-                            listOf(
-                                ContextMenuItem("Aç") { actions.launch(app) },
-                                ContextMenuItem(if (onHome) "Ana ekrandan kaldır" else "Ana ekrana ekle") { actions.toggleHome(app) },
-                            )
-                        }) {
-                        Row(
-                            Modifier.animateItem().staggeredEntrance(index, key = state.query.take(1), stepMs = 25).fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                .background(palette.selection.copy(alpha = palette.selection.alpha * selAlpha))
-                                .clickable { actions.launch(app) }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AppIcon(app, 40.dp)
-                            Spacer(Modifier.width(14.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(app.name, color = palette.content, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                val sub = app.comment ?: app.genericName
-                                if (sub != null) Text(sub, color = palette.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            if (selected) Text("↵", color = palette.secondary, fontSize = 16.sp)
-                        }
-                        }
-                    }
-                }
-            }
-            }
-        }
-    }
-}
-
 // ------------------------------------------------------------------------ dock
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -931,33 +887,5 @@ private fun Dock(state: LauncherUiState, actions: LauncherActions) {
                 }
             }
         }
-    }
-}
-
-
-@Composable
-private fun AskAssistantRow(query: String, highlighted: Boolean, onClick: () -> Unit) {
-    val palette = LocalPalette.current
-    val interaction = remember { MutableInteractionSource() }
-    Row(
-        Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp).fillMaxWidth()
-            .staggeredEntrance(0)
-            .pressScale(interaction, 0.97f)
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (highlighted) palette.selection else palette.content.copy(alpha = 0.05f))
-            .shimmer(highlighted, palette.content.copy(alpha = 0.08f))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(Brush.linearGradient(AURORA)), contentAlignment = Alignment.Center) {
-            GlyphIcon(Glyph.Sparkle, Color.White, size = 18.dp)
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text("Asistana sor", color = palette.content, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            Text("\u201c$query\u201d", color = palette.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Text(if (highlighted) "↵" else "Tab", color = palette.secondary, fontSize = 13.sp)
     }
 }

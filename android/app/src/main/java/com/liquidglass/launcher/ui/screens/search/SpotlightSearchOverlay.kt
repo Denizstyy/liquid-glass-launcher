@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.liquidglass.launcher.data.apps.SearchResults
+import com.liquidglass.launcher.data.search.PhoneHit
 import com.liquidglass.launcher.model.AppInfo
 import com.liquidglass.launcher.ui.components.AppIconImage
 import com.liquidglass.launcher.ui.components.AppIconView
@@ -92,6 +93,8 @@ fun SpotlightSearchOverlay(
     assistantEnabled: Boolean = false,
     onAskAssistant: () -> Unit = {},
     onOpenAssistant: () -> Unit = {},
+    extras: List<PhoneHit> = emptyList(),
+    onOpenExtra: (PhoneHit) -> Unit = {},
 ) {
     // Text lives in a TextFieldState (cursor/IME friendly); the ViewModel stays the source of
     // truth for the query and pushes resets (open/close/clear) back into the field.
@@ -205,6 +208,7 @@ fun SpotlightSearchOverlay(
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
                 val best = results.bestMatch
+                if (query.isNotBlank()) answerItems(extras, onOpenExtra)
                 if (assistantEnabled && query.isNotBlank() && best == null) {
                     item(key = "ask") { AskAssistantCard(query, onAskAssistant, Modifier.animateItem()) }
                 }
@@ -271,6 +275,7 @@ fun SpotlightSearchOverlay(
                     }
                 }
                 if (query.isNotBlank()) {
+                    otherItems(extras, onOpenExtra)
                     if (assistantEnabled && best != null) {
                         item(key = "ask") { AskAssistantCard(query, onAskAssistant, Modifier.animateItem()) }
                     }
@@ -280,7 +285,7 @@ fun SpotlightSearchOverlay(
                             GlassActionRow(label = "Play Store'da ara", onClick = onStoreSearch, glyph = Glyph.Grid)
                         }
                     }
-                    if (best == null) {
+                    if (best == null && extras.isEmpty()) {
                         item(key = "empty") {
                             Text(
                                 "“${query.trim()}” için uygulama bulunamadı",
@@ -293,7 +298,7 @@ fun SpotlightSearchOverlay(
                 } else {
                     item(key = "hint") {
                         Text(
-                            "Uygulama adı, baş harfleri veya kategori yaz",
+                            "Uygulama, ayar, emoji adı ya da 25*48, 50 km in miles gibi bir hesap yaz",
                             style = MaterialTheme.typography.bodyMedium,
                             color = style.labelColor.copy(alpha = 0.8f),
                             modifier = Modifier.padding(horizontal = 18.dp),

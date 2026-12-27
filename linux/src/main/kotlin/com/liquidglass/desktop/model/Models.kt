@@ -79,6 +79,15 @@ data class LauncherSettings(
      * leaving the mode only clears this flag.
      */
     val codeMode: Boolean = false,
+    /** Search providers the user turned off, and those that start off which they turned on. */
+    val searchOff: List<String> = emptyList(),
+    val searchOn: List<String> = emptyList(),
+    /** Provider ids in the order their results are shown; the ones missing here follow. */
+    val searchOrder: List<String> = emptyList(),
+    /** Files, recent files and what other apps offer stay out of the search. */
+    val searchPrivate: Boolean = false,
+    /** Look for files in the whole home folder instead of only Documents, Downloads and the like. */
+    val searchWholeHome: Boolean = true,
 ) {
     fun sanitized(): LauncherSettings = copy(
         iconSize = iconSize.coerceIn(MIN_ICON, MAX_ICON),
@@ -88,6 +97,9 @@ data class LauncherSettings(
         blurRadius = blurRadius.coerceIn(0, 120),
         favorites = favorites.distinct().take(MAX_FAVORITES),
         homeApps = homeApps?.distinct()?.take(MAX_HOME_APPS),
+        searchOff = searchOff.distinct().take(MAX_SEARCH_PROVIDERS),
+        searchOn = searchOn.distinct().take(MAX_SEARCH_PROVIDERS),
+        searchOrder = searchOrder.distinct().take(MAX_SEARCH_PROVIDERS),
         lockColor = normalizeHexColor(lockColor) ?: DEFAULT_LOCK_COLOR,
         lockAccent = normalizeHexColor(lockAccent) ?: DEFAULT_LOCK_ACCENT,
     )
@@ -112,6 +124,7 @@ data class LauncherSettings(
         const val MAX_ICON = 112
         const val MAX_FAVORITES = 14
         const val MAX_HOME_APPS = 400
+        const val MAX_SEARCH_PROVIDERS = 200
         /** How many apps a fresh home page starts with. */
         const val STARTING_HOME_APPS = 5
         const val DEFAULT_LOCK_COLOR = "#1B1D2A"

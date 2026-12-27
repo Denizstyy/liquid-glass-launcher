@@ -79,4 +79,14 @@ class SessionScriptTest {
         assertTrue(session.waitFor(30, TimeUnit.SECONDS).also { if (!it) session.destroyForcibly() })
         assertEquals("shell\n", File(dir, "calls").readText())
     }
+
+    @Test fun altF2OpensTheCommandBox() {
+        val session = ProcessBuilder(File(dir, "liquid-glass-wayland-session").path).apply {
+            environment() += mapOf("PATH" to "${dir.path}:/usr/bin:/bin", "XDG_CONFIG_HOME" to File(dir, "config").path, "DBUS_SESSION_BUS_ADDRESS" to "unix:path=/dev/null")
+            redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD)
+        }.start()
+        assertTrue(session.waitFor(30, TimeUnit.SECONDS).also { if (!it) session.destroyForcibly() })
+        val key = File(dir, "config/liquid-glass/labwc/rc.xml").readLines().single { "\"A-F2\"" in it }
+        assertTrue(key, key.contains("'$dir/liquid-glass-launcher' --run"))
+    }
 }

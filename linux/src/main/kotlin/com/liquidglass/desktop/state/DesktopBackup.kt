@@ -27,7 +27,7 @@ object DesktopBackup {
         "theme", "iconSize", "columns", "rows", "glassIntensity", "blurRadius", "wallpaperPath", "favorites", "homeApps",
         "showWidgets", "showSuggestions", "hideOnLaunch", "hideOnFocusLoss", "defaultView", "motion", "assistantEnabled",
         "tiniKeepLoaded", "autoUpdate", "lockColor", "lockAccent", "lockUseWallpaper", "lockShowIndicator",
-        "lockShowFailedAttempts", "lockIgnoreEmptyPassword",
+        "lockShowFailedAttempts", "lockIgnoreEmptyPassword", "searchOff", "searchOn", "searchOrder", "searchPrivate", "searchWholeHome",
     )
     val LEFT_OUT = setOf("codeMode")
 

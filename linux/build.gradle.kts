@@ -15,6 +15,7 @@ kotlin {
     jvmToolchain(21)
     // Tini itself is the same on Android and Linux; both apps compile it from here.
     sourceSets["main"].kotlin.srcDir("../shared/src/main/kotlin")
+    sourceSets["main"].resources.srcDir("../shared/src/main/resources")
     sourceSets["test"].kotlin.srcDir("../shared/src/test/kotlin")
 }
 
