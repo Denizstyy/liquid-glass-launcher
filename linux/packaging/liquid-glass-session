@@ -24,8 +24,30 @@ if [ -z "$app" ]; then
     exit 1
 fi
 
-# A launcher left running from another desktop session would keep the shell from starting.
-"$app" --quit >/dev/null 2>&1 || true
+# Copies of the launcher in this login. They are looked for by process name, because a copy
+# that stopped responding still holds the socket but no longer obeys --quit.
+old_copies() {
+    for pid in $(pgrep -u "$(id -u)" -x liquid-glass-la 2>/dev/null); do
+        tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | grep -qxF "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-}" && echo "$pid"
+    done
+}
+
+# A launcher left running from another desktop session would keep the shell from starting: ask
+# it to quit, then end it (SIGTERM after 3 seconds, SIGKILL after 5).
+close_old_copies() {
+    "$app" --quit >/dev/null 2>&1 || true
+    tries=0
+    while pids="$(old_copies)"; [ -n "$pids" ] && [ "$tries" -lt 30 ]; do
+        # shellcheck disable=SC2086
+        case "$tries" in
+            15) kill $pids 2>/dev/null ;;
+            25) echo "$(basename "$0"): yanıt vermeyen eski Liquid Glass kapatılıyor" >&2; kill -9 $pids 2>/dev/null ;;
+        esac
+        tries=$((tries + 1))
+        sleep 0.2
+    done
+}
+close_old_copies
 
 # Window manager: LIQUID_GLASS_WM wins, otherwise the first one installed. Compositing
 # window managers give the popups rounded, translucent corners.
