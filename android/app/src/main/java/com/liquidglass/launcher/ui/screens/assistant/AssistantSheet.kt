@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.assistant
 
+import androidx.compose.ui.text.style.TextOverflow
 import com.liquidglass.launcher.ui.components.sheetExit
 import com.liquidglass.launcher.ui.components.sheetEnter
 import com.liquidglass.launcher.ui.components.glide
@@ -182,7 +183,8 @@ private fun Header(state: AssistantUiState, actions: AssistantActions) {
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = style.secondaryContent,
-                maxLines = 1,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         if (state.chatting) {

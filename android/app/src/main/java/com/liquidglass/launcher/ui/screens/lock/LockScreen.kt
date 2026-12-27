@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.lock
 
+import androidx.compose.foundation.text.TextAutoSize
 import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -371,6 +372,10 @@ private fun ClockBlock(settings: LauncherSettings) {
         time,
         textAlign = TextAlign.Center,
         maxLines = if (stacked) 2 else 1,
+        softWrap = false,
+        // "12:45" in the widest font would run past a narrow screen.
+        autoSize = TextAutoSize.StepBased(minFontSize = 40.sp, maxFontSize = size, stepSize = 2.sp),
+        modifier = Modifier.padding(horizontal = 12.dp),
         style = TextStyle(
             fontSize = size,
             lineHeight = if (stacked) size * 0.92f else size * 1.15f,

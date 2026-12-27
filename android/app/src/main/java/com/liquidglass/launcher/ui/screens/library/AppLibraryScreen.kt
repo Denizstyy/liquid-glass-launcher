@@ -1,5 +1,9 @@
 package com.liquidglass.launcher.ui.screens.library
 
+import com.liquidglass.launcher.ui.components.glide
+import com.liquidglass.launcher.ui.components.Timing
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 import com.liquidglass.launcher.ui.components.sideways
 import androidx.compose.animation.AnimatedContent
 import com.liquidglass.launcher.ui.components.sheetExit
@@ -123,8 +127,11 @@ fun AppLibraryScreen(
         }
     }
 
+    // Glass shows the wallpaper through it, not the icons on this same page: they make way for the category.
+    val behind = animateFloatAsState(if (expanded != null) 0f else 1f, glide(motion, Timing.FOLDER), label = "libraryBehind")
+
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxSize().graphicsLayer { alpha = behind.value }.padding(horizontal = 16.dp)) {
             GlassSurface(
                 modifier = Modifier
                     .fillMaxWidth()

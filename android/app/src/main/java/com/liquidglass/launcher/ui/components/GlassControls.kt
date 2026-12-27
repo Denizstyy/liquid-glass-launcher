@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.components
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
@@ -222,6 +224,9 @@ fun GlassSegmentedControl(
                         color = if (index == selectedIndex) style.content else style.secondaryContent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        // With a large font the longer names shrink a little instead of being cut.
+                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
+                        modifier = Modifier.padding(horizontal = 6.dp),
                     )
                 }
             }
