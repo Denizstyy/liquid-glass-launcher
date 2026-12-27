@@ -167,6 +167,7 @@ Başlatıcı tek başına her Wayland masaüstünde XWayland üzerinden çalış
 | Paketlere girecek Java | `sh linux/packaging/fetch-jdk.sh JAVA` | yazdığı klasör |
 | Linux (JDK 21) | `cd linux && ./gradlew dist -PtiniEngine=MOTOR -PpackagingJdk=JAVA_KLASÖRÜ` (tam yollarla) | `linux/build/dist/` |
 | Linux testleri | `cd linux && ./gradlew test` | |
+| Açılış arşivinin sınıf listesini yenile (Compose ya da Java güncellenince; xvfb, xdotool) | `cd linux && sh packaging/make-class-list.sh build/compose/binaries/main/app/liquid-glass-launcher` | `linux/packaging/classes.lst` |
 | Linux'u çalıştır | `cd linux && LIQUID_GLASS_TINI_DIR=MOTOR ./gradlew run` | |
 
 `shared/` klasöründe Tini'nin ve yazılım modunun iki uygulamada ortak kodu vardır. `website/` klasörü proje sitesidir (statik HTML, Vercel'de yayınlanır).

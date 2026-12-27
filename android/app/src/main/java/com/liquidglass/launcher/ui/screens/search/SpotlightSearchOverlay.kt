@@ -325,7 +325,7 @@ private fun AskAssistantCard(query: String, onAsk: () -> Unit, modifier: Modifie
             Box(
                 Modifier
                     .size(36.dp)
-                    .floating(2.dp)
+                    .floating(true, 2.dp)
                     .clip(CircleShape)
                     .background(Brush.linearGradient(AURORA)),
                 contentAlignment = Alignment.Center,
