@@ -96,12 +96,12 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.liquidglass.code.CodeSuggestion
+import com.liquidglass.desktop.state.search.SearchGroup
+import com.liquidglass.desktop.state.search.SearchHit
 import com.liquidglass.desktop.model.AppCategory
 import com.liquidglass.desktop.model.DesktopApp
 import com.liquidglass.desktop.model.ViewMode
 import com.liquidglass.desktop.state.LauncherUiState
-import com.liquidglass.desktop.state.search.SearchGroup
-import com.liquidglass.desktop.state.search.SearchHit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.SimpleDateFormat
