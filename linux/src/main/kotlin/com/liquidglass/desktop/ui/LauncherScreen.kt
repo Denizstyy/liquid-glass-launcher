@@ -1,9 +1,12 @@
 package com.liquidglass.desktop.ui
 
+import androidx.compose.runtime.key
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.EaseOutBack
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -15,8 +18,6 @@ import com.liquidglass.tini.AssistantUiState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -27,7 +28,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -69,7 +69,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -103,6 +102,7 @@ import com.liquidglass.desktop.model.AppCategory
 import com.liquidglass.desktop.model.DesktopApp
 import com.liquidglass.desktop.model.ViewMode
 import com.liquidglass.desktop.state.LauncherUiState
+import com.liquidglass.text.FieldEcho
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.SimpleDateFormat
@@ -146,33 +146,53 @@ fun LauncherScreen(
     assistant: AssistantUiState? = null,
     assistantActions: AssistantActions? = null,
 ) {
+    val leaving = !state.visible
+    // Closing also clears the search and shuts every sheet; keep what was there until it has faded out.
+    LauncherContent(
+        held(state, leaving), leaving, actions, searchFocus, onSearchFocusChanged, message, settingsContent, held(assistant, leaving), assistantActions,
+    )
+}
+
+/** What [LauncherScreen] shows; [state] stands still while the launcher is [leaving]. */
+@Composable
+private fun LauncherContent(
+    state: LauncherUiState,
+    leaving: Boolean,
+    actions: LauncherActions,
+    searchFocus: FocusRequester,
+    onSearchFocusChanged: (Boolean) -> Unit,
+    message: String?,
+    settingsContent: @Composable () -> Unit,
+    assistant: AssistantUiState?,
+    assistantActions: AssistantActions?,
+) {
     val codeMode = state.settings.codeMode
     val palette = GlassPalette.of(state.settings)
     var rootSize by remember { mutableStateOf(IntSize.Zero) }
-    val motion = state.settings.motion
-    // Every time the window is shown the content zooms in from slightly smaller, like a sheet settling.
-    val entrance = remember { Animatable(1f) }
-    LaunchedEffect(state.visible, state.focusSearchTick) {
-        if (state.visible && motion != MotionLevel.REDUCED) {
-            entrance.snapTo(0f)
-            entrance.animateTo(1f, if (motion == MotionLevel.RICH) spring(dampingRatio = 0.72f, stiffness = 320f) else tween(200))
-        }
+    val motion = state.motion
+    // Opening blurs the wallpaper while the content comes forward, closing goes the same way back.
+    // At 0 the window shows just the sharp wallpaper, so it takes over from the desktop unseen.
+    val entrance = remember { Animatable(0f) }
+    LaunchedEffect(leaving) {
+        entrance.animateTo(if (leaving) 0f else 1f, glide(motion, Timing.OVERVIEW))
     }
-    val settling = Modifier.fillMaxSize()
-        .graphicsLayer {
-            val p = entrance.value
-            alpha = (0.2f + 0.8f * p).coerceIn(0f, 1f)
-            val sc = 1.06f - 0.06f * p
+    val coming = Modifier.fillMaxSize().graphicsLayer {
+        val p = entrance.value
+        alpha = p
+        if (motion != MotionLevel.REDUCED) {
+            val sc = 0.94f + 0.06f * p
             scaleX = sc
             scaleY = sc
         }
-        .padding(top = 36.dp, bottom = 20.dp)
+    }
+    val zoom = rememberLaunchZoom(motion)
     CompositionLocalProvider(
         LocalMotion provides motion,
         LocalPalette provides palette,
         LocalGlassIntensity provides state.settings.glassIntensity,
         LocalWallpaper provides state.shownWallpaper,
         LocalRootSize provides rootSize,
+        LocalLaunchZoom provides zoom,
     ) {
         Box(
             Modifier
@@ -192,41 +212,28 @@ fun LauncherScreen(
                 onExit = actions::exitCodeMode,
                 home = {
                     Look(GlassPalette.of(state.settings.theme), state.wallpaper) {
-                        HomeLayer(state, actions, assistant != null, settling, searchFocus.takeUnless { codeMode }, onSearchFocusChanged)
+                        HomeLayer(state, actions, assistant != null, coming, { entrance.value }, searchFocus.takeUnless { codeMode }, onSearchFocusChanged)
                     }
                 },
                 code = { exit ->
                     Look(GlassPalette.CODE, state.codeWallpaper) {
-                        CodeLayer(state, actions, assistant != null, settling, searchFocus.takeIf { codeMode }, onSearchFocusChanged, exit)
+                        CodeLayer(state, actions, assistant != null, coming, searchFocus.takeIf { codeMode }, onSearchFocusChanged, exit)
                     }
                 },
             )
 
-            var lastCategory by remember { mutableStateOf<AppCategory?>(null) }
-            if (state.openCategory != null) lastCategory = state.openCategory
-            AnimatedVisibility(
-                visible = state.openCategory != null,
-                enter = fadeIn(tween(180)) + scaleIn(initialScale = if (motion == MotionLevel.REDUCED) 1f else 0.86f, animationSpec = bouncy(motion)),
-                exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.92f),
-            ) {
-                lastCategory?.let { category ->
-                    CategoryOverlay(category, state.library.firstOrNull { it.first == category }?.second.orEmpty(), state, actions)
+            // The sheets start over with each opening: one that went away with the window must not be
+            // seen closing the next time.
+            key(countOpenings(leaving)) {
+                Box(coming) {
+                    Sheet(state.openCategory, motion) { category ->
+                        CategoryOverlay(category, state.library.firstOrNull { it.first == category }?.second.orEmpty(), state, actions)
+                    }
+                    Sheet(Unit.takeIf { state.settingsOpen }, motion) { settingsContent() }
+                    if (assistant != null && assistantActions != null) {
+                        Sheet(Unit.takeIf { assistant.open }, motion) { AssistantPanel(assistant, assistantActions) }
+                    }
                 }
-            }
-
-            AnimatedVisibility(
-                visible = state.settingsOpen,
-                enter = fadeIn() + scaleIn(initialScale = 0.96f),
-                exit = fadeOut() + scaleOut(targetScale = 0.96f),
-            ) { settingsContent() }
-
-            if (assistant != null && assistantActions != null) {
-                AnimatedVisibility(
-                    visible = assistant.open,
-                    enter = fadeIn(tween(200)) + scaleIn(initialScale = if (motion == MotionLevel.REDUCED) 1f else 0.9f, animationSpec = bouncy(motion)) +
-                        slideInVertically(bouncy(motion)) { if (motion == MotionLevel.REDUCED) 0 else it / 10 },
-                    exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.95f),
-                ) { AssistantPanel(assistant, assistantActions) }
             }
 
             var lastMessage by remember { mutableStateOf("") }
@@ -234,15 +241,37 @@ fun LauncherScreen(
             AnimatedVisibility(
                 visible = message != null,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 140.dp),
-                enter = fadeIn() + slideInVertically(bouncy(motion)) { it } + scaleIn(initialScale = 0.9f),
-                exit = fadeOut() + slideOutVertically { it / 2 },
+                enter = fadeIn(glide(motion, Timing.NOTIFICATION)) + slideInVertically(glide(motion, Timing.NOTIFICATION, EaseOutBack)) { if (motion == MotionLevel.REDUCED) 0 else it },
+                exit = fadeOut(glide(motion, Timing.NOTIFICATION)) + slideOutVertically(glide(motion, Timing.NOTIFICATION)) { if (motion == MotionLevel.REDUCED) 0 else it / 2 },
             ) {
                 GlassSurface(shape = RoundedCornerShape(18.dp), tintBoost = 0.2f) {
                     Text(lastMessage, color = palette.content, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                 }
             }
+
+            LaunchZoomLayer(zoom)
+            // A window on its way out takes no more clicks.
+            if (leaving) Box(Modifier.fillMaxSize().ignoreClicks())
         }
     }
+}
+
+/** Counts up each time the launcher opens. */
+@Composable
+private fun countOpenings(leaving: Boolean): Int {
+    val seen = remember { object { var count = 0; var wasLeaving = leaving } }
+    if (seen.wasLeaving && !leaving) seen.count++
+    seen.wasLeaving = leaving
+    return seen.count
+}
+
+/** Shows [content] for [value] while it is not null, coming forward and fading away. */
+@Composable
+private fun <T : Any> Sheet(value: T?, motion: MotionLevel, content: @Composable (T) -> Unit) {
+    val shown = remember { MutableTransitionState(false) }
+    shown.targetState = value != null
+    val last = held(value, hold = value == null)
+    AnimatedVisibility(shown, enter = sheetEnter(motion), exit = sheetExit(motion)) { last?.let { content(it) } }
 }
 
 /** The user's own launcher: search, widgets, app pages or the Library, and the dock. */
@@ -251,49 +280,75 @@ private fun HomeLayer(
     state: LauncherUiState,
     actions: LauncherActions,
     hasAssistant: Boolean,
-    settling: Modifier,
+    /** Makes a full-size layer come forward with the launcher. */
+    coming: Modifier,
+    /** How far the launcher has opened, 0 to 1. */
+    opened: () -> Float,
     searchFocus: FocusRequester?,
     onSearchFocusChanged: (Boolean) -> Unit,
 ) {
     val palette = LocalPalette.current
+    val opening = openingNow(state.focusSearchTick)
     val wallpaper = LocalWallpaper.current
-    val root = LocalRootSize.current
     Box(
         Modifier.fillMaxSize().drawBehind {
-            if (wallpaper != null && root.width > 0) {
-                drawCover(wallpaper.blurred, root, Offset.Zero)
+            if (wallpaper != null) {
+                // The layer fills the window; its own size is known from the very first frame.
+                val root = IntSize(size.width.toInt(), size.height.toInt())
+                val p = opened()
+                if (p < 1f) drawCover(wallpaper.sharp, root, Offset.Zero)
+                if (p > 0f) drawCover(wallpaper.blurred, root, Offset.Zero, alpha = p)
             } else {
                 drawRect(fallbackGradient(palette.dark))
             }
-            drawRect(palette.scrim)
+            if (opened() > 0f) drawRect(palette.scrim, alpha = opened())
         },
     ) {
-        Column(settling, horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(coming.padding(top = 36.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             SearchField(state, actions, searchFocus, onSearchFocusChanged)
             Spacer(Modifier.height(18.dp))
             SearchOr(state, actions, Modifier.weight(1f)) {
                 ModeSwitch(state.viewMode, actions::setViewMode)
                 Spacer(Modifier.height(16.dp))
-                if (state.settings.showWidgets && state.viewMode == ViewMode.HOME) {
-                    WidgetRow(state, actions)
-                    Spacer(Modifier.height(18.dp))
-                }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when {
-                        state.loading -> CenterNote("Uygulamalar yükleniyor…")
-                        state.apps.isEmpty() -> CenterNote("Hiç uygulama bulunamadı. ~/.local/share/applications ve /usr/share/applications klasörlerini kontrol et.")
-                        state.viewMode == ViewMode.HOME && state.homeApps.isEmpty() ->
-                            CenterNote("Ana ekran boş. Kütüphane'de veya aramada bir uygulamaya sağ tıklayıp \"Ana ekrana ekle\"yi seç.")
-                        state.viewMode == ViewMode.HOME -> HomePages(state, actions)
-                        else -> LibraryGrid(state, actions)
+                val motion = LocalMotion.current
+                AnimatedContent(
+                    targetState = state.viewMode,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    transitionSpec = { sideways(motion, forward = targetState.ordinal > initialState.ordinal) },
+                    label = "viewMode",
+                ) { mode ->
+                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (state.settings.showWidgets && mode == ViewMode.HOME) {
+                            WidgetRow(state, actions, opening)
+                            Spacer(Modifier.height(18.dp))
+                        }
+                        when {
+                            state.loading -> CenterNote("Uygulamalar yükleniyor…")
+                            state.apps.isEmpty() -> CenterNote("Hiç uygulama bulunamadı. ~/.local/share/applications ve /usr/share/applications klasörlerini kontrol et.")
+                            mode == ViewMode.HOME && state.homeApps.isEmpty() ->
+                                CenterNote("Ana ekran boş. Kütüphane'de veya aramada bir uygulamaya sağ tıklayıp \"Ana ekrana ekle\"yi seç.")
+                            mode == ViewMode.HOME -> HomePages(state, actions, opening)
+                            else -> LibraryGrid(state, actions, opening)
+                        }
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
             Dock(state, actions)
         }
-        CornerButtons(state, actions, hasAssistant)
+        CornerButtons(state, actions, hasAssistant, coming)
     }
+}
+
+/** True while the launcher opens: only then do icons ripple in, not each time a page is built. */
+@Composable
+private fun openingNow(tick: Int): Boolean {
+    var settled by remember(tick) { mutableStateOf(false) }
+    LaunchedEffect(tick) {
+        delay(800)
+        settled = true
+    }
+    return !settled
 }
 
 /** Code mode: the same search on top of the software tools. */
@@ -302,13 +357,14 @@ private fun CodeLayer(
     state: LauncherUiState,
     actions: LauncherActions,
     hasAssistant: Boolean,
-    settling: Modifier,
+    /** Makes a full-size layer come forward with the launcher. */
+    coming: Modifier,
     searchFocus: FocusRequester?,
     onSearchFocusChanged: (Boolean) -> Unit,
     exit: (Offset) -> Unit,
 ) {
     Box(Modifier.fillMaxSize().codePage()) {
-        Column(settling, horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(coming.padding(top = 36.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             SearchField(state, actions, searchFocus, onSearchFocusChanged)
             Spacer(Modifier.height(30.dp))
             SearchOr(state, actions, Modifier.weight(1f)) {
@@ -322,7 +378,7 @@ private fun CodeLayer(
                 ) { app -> AppTile(app, state.settings.iconSize.dp, state.isFavorite(app), actions, onHome = state.isOnHome(app)) }
             }
         }
-        CornerButtons(state, actions, hasAssistant)
+        CornerButtons(state, actions, hasAssistant, coming)
     }
 }
 
@@ -334,25 +390,29 @@ private fun SearchOr(state: LauncherUiState, actions: LauncherActions, modifier:
         targetState = state.query.isNotBlank(),
         modifier = modifier,
         transitionSpec = {
+            val enter = fadeIn(glide(motion, Timing.OVERVIEW))
+            val exit = fadeOut(glide(motion, Timing.POPUP))
             if (motion == MotionLevel.REDUCED) {
-                fadeIn(tween(120)) togetherWith fadeOut(tween(90))
+                enter togetherWith exit
             } else {
-                (fadeIn(tween(220)) + slideInVertically { it / 14 }) togetherWith (fadeOut(tween(140)) + slideOutVertically { -it / 20 })
+                (enter + slideInVertically(glide(motion, Timing.OVERVIEW)) { it / 20 }) togetherWith exit
             }
         },
         label = "searchSwap",
     ) { searching ->
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (searching) SearchResults(state, actions, Modifier.weight(1f)) else content()
+            // The results on their way out stay as they were, not those of an empty search.
+            if (searching) SearchResults(held(state, hold = state.query.isBlank()), actions, Modifier.weight(1f)) else content()
         }
     }
 }
 
 /** Assistant and settings buttons, top right. */
 @Composable
-private fun BoxScope.CornerButtons(state: LauncherUiState, actions: LauncherActions, hasAssistant: Boolean) {
+private fun CornerButtons(state: LauncherUiState, actions: LauncherActions, hasAssistant: Boolean, coming: Modifier) {
     val palette = LocalPalette.current
-    Row(Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 28.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Box(coming, contentAlignment = Alignment.TopEnd) {
+    Row(Modifier.padding(top = 36.dp, end = 28.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (hasAssistant && state.settings.assistantEnabled) {
             val interaction = remember { MutableInteractionSource() }
             val hovered by interaction.collectIsHoveredAsState()
@@ -371,6 +431,7 @@ private fun BoxScope.CornerButtons(state: LauncherUiState, actions: LauncherActi
             shape = CircleShape,
             contentAlignment = Alignment.Center,
         ) { GlyphIcon(Glyph.Settings, palette.content, Modifier.graphicsLayer { rotationZ = spin }, size = 20.dp) }
+    }
     }
 }
 
@@ -392,7 +453,6 @@ private fun SearchField(
     val palette = LocalPalette.current
     val ownFocus = remember { FocusRequester() }
     val focus = activeFocus ?: ownFocus
-    val query by rememberUpdatedState(state.query)
     LaunchedEffect(state.focusSearchTick, state.visible) {
         if (state.visible) {
             delay(60)
@@ -404,11 +464,12 @@ private fun SearchField(
         }
     }
     val fieldState = rememberTextFieldState(state.query)
+    val echo = remember { FieldEcho(state.query) }
     LaunchedEffect(fieldState) {
-        snapshotFlow { fieldState.text.toString() }.collect { text -> if (text != query) actions.onQueryChange(text) }
+        snapshotFlow { fieldState.text.toString() }.collect { text -> if (echo.typed(text)) actions.onQueryChange(text) }
     }
     LaunchedEffect(state.query) {
-        if (fieldState.text.toString() != state.query) fieldState.setTextAndPlaceCursorAtEnd(state.query)
+        if (echo.arrived(state.query)) fieldState.setTextAndPlaceCursorAtEnd(state.query)
     }
     GlassSurface(
         modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.5f).height(52.dp),
@@ -487,14 +548,14 @@ private fun ModeSwitch(mode: ViewMode, onSelect: (ViewMode) -> Unit) {
 // --------------------------------------------------------------------- widgets
 
 @Composable
-private fun WidgetRow(state: LauncherUiState, actions: LauncherActions) {
+private fun WidgetRow(state: LauncherUiState, actions: LauncherActions, opening: Boolean) {
     val key = state.focusSearchTick
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.staggeredEntrance(0, key, stepMs = 70)) { ClockWidget() }
-        state.battery?.let { Box(Modifier.staggeredEntrance(1, key, stepMs = 70)) { BatteryWidget(it.percent, it.charging) } }
-        state.media?.let { Box(Modifier.staggeredEntrance(2, key, stepMs = 70)) { MediaWidget(it, actions) } }
+        Box(Modifier.staggeredEntrance(0, key, stepMs = 30, enabled = opening)) { ClockWidget() }
+        state.battery?.let { Box(Modifier.staggeredEntrance(1, key, stepMs = 30, enabled = opening)) { BatteryWidget(it.percent, it.charging) } }
+        state.media?.let { Box(Modifier.staggeredEntrance(2, key, stepMs = 30, enabled = opening)) { MediaWidget(it, actions) } }
         if (state.settings.showSuggestions && state.suggestions.isNotEmpty()) {
-            Box(Modifier.staggeredEntrance(3, key, stepMs = 70)) { SuggestionsWidget(state.suggestions.take(4), actions) }
+            Box(Modifier.staggeredEntrance(3, key, stepMs = 30, enabled = opening)) { SuggestionsWidget(state.suggestions.take(4), actions) }
         }
     }
 }
@@ -578,7 +639,8 @@ private fun SuggestionsWidget(apps: List<DesktopApp>, actions: LauncherActions) 
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 apps.forEach { app ->
-                    Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable { actions.launch(app) }) { AppIcon(app, 48.dp) }
+                    val launch = launchWithZoom(app) { actions.launch(app) }
+                    Box(launch.origin.clip(RoundedCornerShape(12.dp)).clickable(onClick = launch.start)) { AppIcon(app, 48.dp) }
                 }
             }
         }
@@ -589,12 +651,14 @@ private fun SuggestionsWidget(apps: List<DesktopApp>, actions: LauncherActions) 
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun HomePages(state: LauncherUiState, actions: LauncherActions) {
+private fun HomePages(state: LauncherUiState, actions: LauncherActions, opening: Boolean) {
+    val motion = LocalMotion.current
     val pages = remember(state.homeApps, state.pageSize) { state.homeApps.chunked(state.pageSize).ifEmpty { listOf(emptyList()) } }
     val pagerState = rememberPagerState(initialPage = state.page.coerceIn(0, pages.size - 1)) { pages.size }
     LaunchedEffect(state.page, pages.size) {
         val target = state.page.coerceIn(0, pages.size - 1)
-        if (pagerState.currentPage != target) pagerState.animateScrollToPage(target)
+        if (pagerState.currentPage == target) return@LaunchedEffect
+        if (motion == MotionLevel.REDUCED) pagerState.scrollToPage(target) else pagerState.animateScrollToPage(target, animationSpec = glide(motion, Timing.PAGE, EaseOutCubic))
     }
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.distinctUntilChanged().collect { actions.setPage(it) }
@@ -614,7 +678,7 @@ private fun HomePages(state: LauncherUiState, actions: LauncherActions) {
                             val delta = event.changes.firstOrNull()?.scrollDelta ?: continue
                             val d = if (abs(delta.x) > abs(delta.y)) delta.x else delta.y
                             val now = System.currentTimeMillis()
-                            if (abs(d) >= 0.5f && now - lastWheel > 380) {
+                            if (abs(d) >= 0.5f && now - lastWheel > Timing.PAGE) {
                                 lastWheel = now
                                 actions.setPage(pagerState.currentPage + if (d > 0) 1 else -1)
                             }
@@ -624,26 +688,26 @@ private fun HomePages(state: LauncherUiState, actions: LauncherActions) {
                 },
             key = { it },
         ) { index ->
-            val motionLevel = LocalMotion.current
             Box(
                 Modifier.graphicsLayer {
-                    if (motionLevel == MotionLevel.REDUCED) return@graphicsLayer
+                    if (motion == MotionLevel.REDUCED) return@graphicsLayer
                     val offset = ((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
                     val d = abs(offset)
                     alpha = 1f - d * 0.5f
-                    val sc = 1f - d * 0.08f
-                    scaleX = sc
-                    scaleY = sc
-                    if (motionLevel == MotionLevel.RICH) rotationY = offset * -8f
+                    if (motion == MotionLevel.RICH) {
+                        val sc = 1f - d * 0.06f
+                        scaleX = sc
+                        scaleY = sc
+                    }
                 },
-            ) { AppGrid(pages[index], state, actions, index) }
+            ) { AppGrid(pages[index], state, actions, index, opening) }
         }
         if (pages.size > 1) {
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pages.indices.forEach { i ->
                     val selected = i == pagerState.currentPage
-                    val w by androidx.compose.animation.core.animateDpAsState(if (selected) 22.dp else 7.dp, bouncy(LocalMotion.current), label = "dotW")
-                    val a by animateFloatAsState(if (selected) 0.95f else 0.35f, label = "dotA")
+                    val w by androidx.compose.animation.core.animateDpAsState(if (selected) 22.dp else 7.dp, glide(motion, Timing.PAGE, EaseOutCubic), label = "dotW")
+                    val a by animateFloatAsState(if (selected) 0.95f else 0.35f, glide(motion, Timing.DASH), label = "dotA")
                     Box(
                         Modifier.width(w).height(7.dp).clip(CircleShape)
                             .background(LocalPalette.current.content.copy(alpha = a))
@@ -656,7 +720,7 @@ private fun HomePages(state: LauncherUiState, actions: LauncherActions) {
 }
 
 @Composable
-private fun AppGrid(apps: List<DesktopApp>, state: LauncherUiState, actions: LauncherActions, page: Int = 0) {
+private fun AppGrid(apps: List<DesktopApp>, state: LauncherUiState, actions: LauncherActions, page: Int, opening: Boolean) {
     val columns = state.settings.columns
     val iconSize = state.settings.iconSize.dp
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 48.dp), contentAlignment = Alignment.TopCenter) {
@@ -668,7 +732,7 @@ private fun AppGrid(apps: List<DesktopApp>, state: LauncherUiState, actions: Lau
                     row.forEachIndexed { c, app ->
                         // Ripple outward from the top-left corner each time the launcher opens.
                         Box(
-                            Modifier.width(cellWidth).height(cellHeight).staggeredEntrance(r + c, key = state.focusSearchTick * 100 + page, stepMs = 32),
+                            Modifier.width(cellWidth).height(cellHeight).staggeredEntrance(r + c, key = state.focusSearchTick * 100 + page, enabled = opening),
                             contentAlignment = Alignment.Center,
                         ) {
                             AppTile(app, iconSize, state.isFavorite(app), actions, onHome = state.isOnHome(app))
@@ -700,17 +764,18 @@ internal fun LaunchTile(app: DesktopApp, iconSize: Dp, onLaunch: () -> Unit, men
     val motion = LocalMotion.current
     val scale by animateFloatAsState(if (hovered && motion != MotionLevel.REDUCED) 1.1f else 1f, bouncy(motion), label = "tileHover")
     val lift by animateFloatAsState(if (hovered && motion == MotionLevel.RICH) 1f else 0f, bouncy(motion), label = "tileLift")
+    val launch = launchWithZoom(app, onLaunch)
     ContextMenuArea(items = menu) {
         Column(
             Modifier
                 .hoverable(interaction)
                 .clip(RoundedCornerShape(18.dp))
-                .clickable(interactionSource = interaction, indication = null, onClick = onLaunch)
+                .clickable(interactionSource = interaction, indication = null, onClick = launch.start)
                 .padding(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
-                Modifier.pressScale(interaction, 0.88f).graphicsLayer {
+                launch.origin.pressScale(interaction, 0.88f).graphicsLayer {
                     scaleX = scale
                     scaleY = scale
                     translationY = -lift * 6.dp.toPx()
@@ -736,7 +801,7 @@ internal fun LaunchTile(app: DesktopApp, iconSize: Dp, onLaunch: () -> Unit, men
 // --------------------------------------------------------------------- library
 
 @Composable
-private fun LibraryGrid(state: LauncherUiState, actions: LauncherActions) {
+private fun LibraryGrid(state: LauncherUiState, actions: LauncherActions, opening: Boolean) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(250.dp),
         modifier = Modifier.fillMaxSize().padding(horizontal = 48.dp),
@@ -745,7 +810,7 @@ private fun LibraryGrid(state: LauncherUiState, actions: LauncherActions) {
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         itemsIndexed(state.library, key = { _, it -> it.first.name }) { i, (category, apps) ->
-            Box(Modifier.staggeredEntrance(i, key = state.viewMode, stepMs = 45)) { CategoryCard(category, apps, actions) }
+            Box(Modifier.staggeredEntrance(i, key = state.focusSearchTick, stepMs = 25, enabled = opening)) { CategoryCard(category, apps, actions) }
         }
     }
 }
@@ -765,7 +830,8 @@ private fun CategoryCard(category: AppCategory, apps: List<DesktopApp>, actions:
                                     MiniCluster(apps.drop(3).take(4)) { actions.openCategory(category) }
                                 } else {
                                     apps.getOrNull(index)?.let { app ->
-                                        Box(Modifier.clip(RoundedCornerShape(18.dp)).clickable { actions.launch(app) }) { AppIcon(app, 80.dp) }
+                                        val launch = launchWithZoom(app) { actions.launch(app) }
+                                        Box(launch.origin.clip(RoundedCornerShape(18.dp)).clickable(onClick = launch.start)) { AppIcon(app, 80.dp) }
                                     }
                                 }
                             }
@@ -839,8 +905,9 @@ private fun SearchResults(state: LauncherUiState, actions: LauncherActions, modi
                 LazyColumn(state = listState, contentPadding = PaddingValues(8.dp)) {
                     itemsIndexed(state.results, key = { _, app -> app.id }) { index, app ->
                         val selected = index == state.selectedIndex
-                        val selAlpha by animateFloatAsState(if (selected) 1f else 0f, tween(160), label = "sel")
+                        val selAlpha by animateFloatAsState(if (selected) 1f else 0f, glide(LocalMotion.current, Timing.POPUP), label = "sel")
                         val onHome = state.isOnHome(app)
+                        val launch = launchWithZoom(app) { actions.launch(app) }
                         ContextMenuArea(items = {
                             listOf(
                                 ContextMenuItem("Aç") { actions.launch(app) },
@@ -848,13 +915,13 @@ private fun SearchResults(state: LauncherUiState, actions: LauncherActions, modi
                             )
                         }) {
                         Row(
-                            Modifier.animateItem().staggeredEntrance(index, key = state.query.take(1), stepMs = 25).fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                            movingItem().fillMaxWidth().clip(RoundedCornerShape(18.dp))
                                 .background(palette.selection.copy(alpha = palette.selection.alpha * selAlpha))
-                                .clickable { actions.launch(app) }
+                                .clickable(onClick = launch.start)
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            AppIcon(app, 40.dp)
+                            Box(launch.origin) { AppIcon(app, 40.dp) }
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(app.name, color = palette.content, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -907,6 +974,7 @@ private fun Dock(state: LauncherUiState, actions: LauncherActions) {
                         else -> 1f
                     }
                     val scale by animateFloatAsState(targetScale, bouncy(motion), label = "dock")
+                    val launch = launchWithZoom(app) { actions.launch(app) }
                     ContextMenuArea(items = {
                         buildList {
                             add(ContextMenuItem("Aç") { actions.launch(app) })
@@ -916,8 +984,8 @@ private fun Dock(state: LauncherUiState, actions: LauncherActions) {
                         }
                     }) {
                         Box(
-                            Modifier
-                                .staggeredEntrance(index, key = state.focusSearchTick, stepMs = 40)
+                            launch.origin
+                                .staggeredEntrance(index, key = state.focusSearchTick)
                                 .pressScale(interaction, 0.85f)
                                 .hoverable(interaction)
                                 .graphicsLayer {
@@ -926,7 +994,7 @@ private fun Dock(state: LauncherUiState, actions: LauncherActions) {
                                     transformOrigin = TransformOrigin(0.5f, 1f)
                                 }
                                 .clip(RoundedCornerShape(16.dp))
-                                .clickable(interactionSource = interaction, indication = null) { actions.launch(app) },
+                                .clickable(interactionSource = interaction, indication = null, onClick = launch.start),
                         ) { AppIcon(app, 56.dp) }
                     }
                 }

@@ -275,7 +275,7 @@ fun LauncherSettingsScreen(
                         onSelect = { i -> onUpdate { it.copy(motionLevel = levels[i]) } },
                     )
                     Text(
-                        text = "Bol: yaylı açılışlar, derinlikli sayfa geçişi ve dalga gibi beliren ikonlar. Az: yalnızca gerekli geçişler " +
+                        text = "Normal: Ubuntu'daki gibi kısa ve akıcı geçişler. Bol: bunlara ek olarak yaylanan ikonlar. Az: yalnızca kısa solmalar " +
                             "(sistemde animasyonlar kapalıysa her zaman Az kullanılır).",
                         style = MaterialTheme.typography.bodySmall,
                         color = style.secondaryContent,

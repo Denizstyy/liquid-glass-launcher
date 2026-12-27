@@ -48,6 +48,7 @@ import com.liquidglass.launcher.ui.components.GlassSliderRow
 import com.liquidglass.launcher.ui.components.GlassSwitchRow
 import com.liquidglass.launcher.ui.components.Glyph
 import com.liquidglass.launcher.ui.theme.LocalGlassStyle
+import com.liquidglass.text.FieldEcho
 
 /** Named swatches for the clock; any other "#RRGGBB" (for example one Claude picked) also works. */
 private val ClockColors = listOf(
@@ -213,10 +214,11 @@ private fun SwatchRow(
 
 /** Single-line text that follows outside changes (Claude, reset) unless the user is typing. */
 @Composable
-private fun MessageField(value: String, onChange: (String) -> Unit) {
+internal fun MessageField(value: String, onChange: (String) -> Unit) {
     val style = LocalGlassStyle.current
     var text by remember { mutableStateOf(value) }
-    LaunchedEffect(value) { if (value != text.trim()) text = value }
+    val echo = remember { FieldEcho(value) }
+    LaunchedEffect(value) { if (echo.arrived(value)) text = value }
     Column(Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
         Box(
             Modifier
@@ -232,6 +234,8 @@ private fun MessageField(value: String, onChange: (String) -> Unit) {
                 value = text,
                 onValueChange = { v ->
                     text = v.replace('\n', ' ').take(LauncherSettings.MAX_LOCK_MESSAGE)
+                    // The settings answer without the spaces around and between the words.
+                    echo.typed(LauncherSettings.cleanLockMessage(text))
                     onChange(text)
                 },
                 singleLine = true,

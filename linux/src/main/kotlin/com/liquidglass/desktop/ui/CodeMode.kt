@@ -1,5 +1,6 @@
 package com.liquidglass.desktop.ui
 
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -126,10 +127,9 @@ fun Look(palette: GlassPalette, wallpaper: WallpaperImages?, content: @Composabl
 @Composable
 fun Modifier.codePage(): Modifier {
     val page = LocalWallpaper.current
-    val root = LocalRootSize.current
     return drawBehind {
-        if (page != null && root.width > 0) {
-            drawCover(page.sharp, root, Offset.Zero)
+        if (page != null) {
+            drawCover(page.sharp, IntSize(size.width.toInt(), size.height.toInt()), Offset.Zero)
         } else {
             drawRect(Brush.verticalGradient(listOf(Color(CodeTheme.PAGE_TOP), Color(CodeTheme.PAGE_BOTTOM))))
         }
@@ -198,7 +198,7 @@ private fun Header(summary: String, onExit: (Offset) -> Unit) {
                 .pressScale(interaction, 0.92f)
                 .clip(RoundedCornerShape(50))
                 .background(Color(CodeTheme.ACCENT))
-                .background(if (hovered) Color.White.copy(alpha = 0.1f) else Color.Transparent)
+                .background(fadingColor(Color.White.copy(alpha = if (hovered) 0.1f else 0f)))
                 .hoverable(interaction)
                 .clickable(interactionSource = interaction, indication = null, onClickLabel = "Yazılım modundan çık") { onExit(center) }
                 .padding(horizontal = 20.dp, vertical = 11.dp),
@@ -266,7 +266,7 @@ private fun Suggestion(tool: CodeSuggestion, modifier: Modifier, onOpen: () -> U
     Row(
         modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(if (hovered) palette.content.copy(alpha = 0.08f) else Color.Transparent)
+            .background(fadingColor(palette.content.copy(alpha = if (hovered) 0.08f else 0f)))
             .hoverable(interaction)
             .pointerHoverIcon(PointerIcon.Hand)
             .clickable(interactionSource = interaction, indication = null, onClickLabel = "${tool.source} sayfasını aç", onClick = onOpen)

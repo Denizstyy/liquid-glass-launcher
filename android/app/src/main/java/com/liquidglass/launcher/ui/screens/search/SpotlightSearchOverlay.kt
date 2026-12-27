@@ -68,6 +68,7 @@ import com.liquidglass.launcher.ui.components.glassTapTarget
 import com.liquidglass.launcher.ui.components.launcherItemGestures
 import com.liquidglass.launcher.ui.glass.GlassSurface
 import com.liquidglass.launcher.ui.theme.LocalGlassStyle
+import com.liquidglass.text.FieldEcho
 import kotlinx.coroutines.delay
 
 /**
@@ -97,11 +98,12 @@ fun SpotlightSearchOverlay(
     // truth for the query and pushes resets (open/close/clear) back into the field.
     val fieldState = rememberTextFieldState(query)
     val latestOnQueryChange by rememberUpdatedState(onQueryChange)
+    val echo = remember { FieldEcho(query) }
     LaunchedEffect(fieldState) {
-        snapshotFlow { fieldState.text.toString() }.collect { latestOnQueryChange(it) }
+        snapshotFlow { fieldState.text.toString() }.collect { if (echo.typed(it)) latestOnQueryChange(it) }
     }
     LaunchedEffect(query) {
-        if (fieldState.text.toString() != query) fieldState.setTextAndPlaceCursorAtEnd(query)
+        if (echo.arrived(query)) fieldState.setTextAndPlaceCursorAtEnd(query)
     }
     val style = LocalGlassStyle.current
     val focusRequester = remember { FocusRequester() }

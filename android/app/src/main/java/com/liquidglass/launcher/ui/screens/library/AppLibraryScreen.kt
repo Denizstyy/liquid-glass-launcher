@@ -1,5 +1,11 @@
 package com.liquidglass.launcher.ui.screens.library
 
+import com.liquidglass.launcher.ui.components.sideways
+import androidx.compose.animation.AnimatedContent
+import com.liquidglass.launcher.ui.components.sheetExit
+import com.liquidglass.launcher.ui.components.sheetEnter
+import com.liquidglass.launcher.ui.components.held
+import com.liquidglass.launcher.ui.components.LocalMotion
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import com.liquidglass.launcher.ui.components.staggeredEntrance
 import androidx.activity.compose.BackHandler
@@ -12,10 +18,6 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -94,6 +96,7 @@ fun AppLibraryScreen(
         snapshotFlow { filterState.text.isNotEmpty() }.collect { if (it) mode = 1 }
     }
     var expanded by remember { mutableStateOf<LibraryCategory?>(null) }
+    val motion = LocalMotion.current
 
     BackHandler(enabled = expanded != null) { expanded = null }
 
@@ -136,36 +139,39 @@ fun AppLibraryScreen(
                 onSelect = { mode = it },
                 modifier = Modifier.padding(vertical = 4.dp),
             )
-            if (mode == 0) {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    itemsIndexed(library.categories, key = { _, it -> it.category.name }) { index, group ->
-                        Box(
-                            Modifier
-                                .animateItem()
-                                .staggeredEntrance(index, stepMs = 45),
-                        ) {
-                            CategoryCard(group, onAppTap = onAppTap, onAppLongPress = onAppLongPress, onExpand = { expanded = group })
+            AnimatedContent(mode, Modifier.fillMaxSize(), transitionSpec = { sideways(motion, forward = targetState > initialState) }, label = "libraryMode") { shown ->
+                if (shown == 0) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        itemsIndexed(library.categories, key = { _, it -> it.category.name }) { index, group ->
+                            Box(
+                                Modifier
+                                    .animateItem()
+                                    .staggeredEntrance(index, stepMs = 45),
+                            ) {
+                                CategoryCard(group, onAppTap = onAppTap, onAppLongPress = onAppLongPress, onExpand = { expanded = group })
+                            }
                         }
                     }
+                } else {
+                    val sections = remember(library.alphabetical, filter) { filterSections(library.alphabetical, filter) }
+                    AlphabeticalList(sections, onAppTap, onAppLongPress, emptyText = if (allApps.isEmpty()) "Uygulamalar yükleniyor…" else "Eşleşen uygulama yok")
                 }
-            } else {
-                val sections = remember(library.alphabetical, filter) { filterSections(library.alphabetical, filter) }
-                AlphabeticalList(sections, onAppTap, onAppLongPress, emptyText = if (allApps.isEmpty()) "Uygulamalar yükleniyor…" else "Eşleşen uygulama yok")
             }
         }
 
         AnimatedVisibility(
             visible = expanded != null,
-            enter = fadeIn() + scaleIn(initialScale = 0.85f),
-            exit = fadeOut() + scaleOut(targetScale = 0.9f),
+            enter = sheetEnter(motion, from = 0.88f),
+            exit = sheetExit(motion),
         ) {
-            val group = expanded
+            // Keeps the category while the sheet fades out.
+            val group = held(expanded, hold = expanded == null)
             if (group != null) {
                 ExpandedCategory(group, iconSize, onAppTap, onAppLongPress, onClose = { expanded = null })
             }

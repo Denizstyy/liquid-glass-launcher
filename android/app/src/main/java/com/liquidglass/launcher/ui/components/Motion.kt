@@ -1,5 +1,22 @@
 package com.liquidglass.launcher.ui.components
 
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.EaseOutQuad
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ContentTransform
 import android.content.Context
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
@@ -61,9 +78,79 @@ fun effectiveMotion(context: Context, chosen: MotionLevel): MotionLevel {
     return if (scale == 0f) MotionLevel.REDUCED else chosen
 }
 
+/** How long things take in GNOME Shell 50 (Ubuntu 26.04), in milliseconds; the Linux launcher uses the same. */
+object Timing {
+    /** The overview opening and closing. */
+    const val OVERVIEW = 250
+    /** Menus. */
+    const val POPUP = 150
+    /** Pages of the application grid. */
+    const val PAGE = 300
+    /** Folders of the application grid. */
+    const val FOLDER = 200
+    /** All that is left with reduced motion: a short fade. */
+    const val REDUCED = 100
+}
+
+/** Movement that slows down into place without overshooting; short with reduced motion. */
+fun <T> glide(level: MotionLevel, ms: Int, easing: Easing = EaseOutQuad): FiniteAnimationSpec<T> =
+    tween(if (level == MotionLevel.REDUCED) ms.coerceAtMost(Timing.REDUCED) else ms, easing = easing)
+
+/** Sheets over the home screen come forward while fading in. */
+fun sheetEnter(level: MotionLevel, from: Float = 0.92f): EnterTransition {
+    val fade = fadeIn(glide(level, Timing.OVERVIEW))
+    return if (level == MotionLevel.REDUCED) fade else fade + scaleIn(glide(level, Timing.OVERVIEW, EaseOutCubic), initialScale = from)
+}
+
+fun sheetExit(level: MotionLevel, to: Float = 0.95f): ExitTransition {
+    val fade = fadeOut(glide(level, Timing.POPUP))
+    return if (level == MotionLevel.REDUCED) fade else fade + scaleOut(glide(level, Timing.POPUP), targetScale = to)
+}
+
+/** One view replacing another beside it; [forward] when the new one is on the right. */
+fun sideways(level: MotionLevel, forward: Boolean, ms: Int = Timing.PAGE): ContentTransform {
+    val enter = fadeIn(glide(level, ms))
+    val exit = fadeOut(glide(level, ms / 2))
+    if (level == MotionLevel.REDUCED) return enter togetherWith exit
+    val side = if (forward) 1 else -1
+    return (enter + slideInHorizontally(glide(level, ms, EaseOutCubic)) { side * it / 8 }) togetherWith
+        (exit + slideOutHorizontally(glide(level, ms, EaseOutCubic)) { -side * it / 8 })
+}
+
+/** [value], or what it was before [hold] became true. Keeps content still while it goes away. */
+@Composable
+fun <T> held(value: T, hold: Boolean): T {
+    val last = remember { arrayOf<Any?>(value) }
+    if (!hold) last[0] = value
+    @Suppress("UNCHECKED_CAST")
+    return last[0] as T
+}
+
+/** Sheets that rise from the bottom edge (settings, widgets). */
+fun riseEnter(level: MotionLevel): EnterTransition {
+    val fade = fadeIn(glide(level, Timing.OVERVIEW))
+    return if (level == MotionLevel.REDUCED) fade else fade + slideInVertically(glide(level, Timing.OVERVIEW, EaseOutCubic)) { it / 5 }
+}
+
+fun riseExit(level: MotionLevel): ExitTransition {
+    val fade = fadeOut(glide(level, Timing.POPUP))
+    return if (level == MotionLevel.REDUCED) fade else fade + slideOutVertically(glide(level, Timing.POPUP)) { it / 8 }
+}
+
+/** A folder grows out of its tile at [origin] and folds back into it. */
+fun folderEnter(level: MotionLevel, origin: TransformOrigin): EnterTransition {
+    val fade = fadeIn(glide(level, Timing.POPUP))
+    return if (level == MotionLevel.REDUCED) fade else fade + scaleIn(glide(level, Timing.OVERVIEW, EaseOutCubic), initialScale = 0.22f, transformOrigin = origin)
+}
+
+fun folderExit(level: MotionLevel, origin: TransformOrigin): ExitTransition {
+    val fade = fadeOut(glide(level, Timing.FOLDER))
+    return if (level == MotionLevel.REDUCED) fade else fade + scaleOut(glide(level, Timing.FOLDER), targetScale = 0.22f, transformOrigin = origin)
+}
+
 /** Spring used for physical movements (press, bounce, magnification). */
 fun <T> bouncy(level: MotionLevel) = spring<T>(
-    dampingRatio = if (level == MotionLevel.RICH) Spring.DampingRatioMediumBouncy else Spring.DampingRatioNoBouncy,
+    dampingRatio = if (level == MotionLevel.RICH) 0.7f else Spring.DampingRatioNoBouncy,
     stiffness = Spring.StiffnessMediumLow,
 )
 
@@ -71,24 +158,21 @@ fun <T> bouncy(level: MotionLevel) = spring<T>(
  * Fades, lifts and scales content in when it appears, delayed by [index] so a grid ripples in.
  * Changing [key] replays the entrance (e.g. each time the launcher comes back to the front).
  */
-fun Modifier.staggeredEntrance(index: Int, key: Any? = Unit, stepMs: Int = 22, maxDelayMs: Int = 360): Modifier = composed {
+fun Modifier.staggeredEntrance(index: Int, key: Any? = Unit, stepMs: Int = 15, maxDelayMs: Int = 150): Modifier = composed {
     val level = LocalMotion.current
     if (level == MotionLevel.REDUCED) return@composed this
     val progress = remember(key) { Animatable(0f) }
     LaunchedEffect(key) {
         progress.snapTo(0f)
         delay((index * stepMs).coerceAtMost(maxDelayMs).toLong())
-        progress.animateTo(
-            1f,
-            if (level == MotionLevel.RICH) spring(dampingRatio = 0.62f, stiffness = 260f) else tween(220, easing = FastOutSlowInEasing),
-        )
+        progress.animateTo(1f, glide(level, Timing.OVERVIEW, EaseOutCubic))
     }
-    val rise = if (level == MotionLevel.RICH) 28.dp else 10.dp
+    val rise = if (level == MotionLevel.RICH) 20.dp else 8.dp
     graphicsLayer {
         val p = progress.value
         alpha = p.coerceIn(0f, 1f)
         translationY = (1f - p) * rise.toPx()
-        val s = 0.84f + 0.16f * p
+        val s = 0.92f + 0.08f * p
         scaleX = s
         scaleY = s
     }

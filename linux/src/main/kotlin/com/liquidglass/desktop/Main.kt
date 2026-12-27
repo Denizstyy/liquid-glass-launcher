@@ -1,5 +1,7 @@
 package com.liquidglass.desktop
 
+import com.liquidglass.desktop.ui.closingTime
+import com.liquidglass.desktop.ui.lingering
 import com.liquidglass.desktop.system.AppExit
 import com.liquidglass.desktop.system.UpdateState
 import com.liquidglass.desktop.system.Updater
@@ -68,6 +70,7 @@ import kotlin.system.exitProcess
 import com.liquidglass.desktop.state.ShellViewModel
 import com.liquidglass.desktop.tray.StatusNotifierHost
 import com.liquidglass.desktop.tray.TrayIcons
+import com.liquidglass.desktop.wayland.ExtWorkspaces
 import com.liquidglass.desktop.wayland.ForeignToplevels
 import com.liquidglass.desktop.wayland.WaylandConnection
 import com.liquidglass.desktop.wm.WaylandWindowSource
@@ -187,7 +190,7 @@ private fun windowSource(x11: X11Bridge, onChange: () -> Unit): WindowSource {
     val toplevels = ForeignToplevels.connect(onChange)
     if (toplevels != null) {
         val name = System.getenv("XDG_CURRENT_DESKTOP")?.split(':')?.lastOrNull { it.isNotBlank() } ?: "Wayland"
-        return WaylandWindowSource(toplevels, name)
+        return WaylandWindowSource(toplevels, name, ExtWorkspaces.connect(onChange))
     }
     if (WaylandConnection.socketPath() != null) {
         System.err.println("Uyarı: bileşimci pencere listesi protokolünü sunmuyor; görev çubuğu yalnızca XWayland pencerelerini gösterir.")
@@ -206,6 +209,8 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
     var modalOpen by remember { mutableStateOf(false) }
     var shownAt by remember { mutableStateOf(System.currentTimeMillis()) }
     val toggleCommand = remember { selfCommand() }
+    // The window stays a little longer than the launcher is open, for the closing animation.
+    val onScreen = lingering(Unit.takeIf { state.visible }, closingTime(state.motion)) != null
     val updateScope = rememberCoroutineScope()
     val updater = remember { Updater(updateScope, APP_VERSION, updateCacheDir()) }
     val update by updater.state.collectAsState()
@@ -252,10 +257,16 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
         }
     }
 
+    // labwc puts a window on the desktop where it was created, not where it is first shown, and
+    // would go back there when the launcher opens; so under Wayland create it on first use.
+    var needed by remember { mutableStateOf(!shellMode || WaylandConnection.socketPath() == null) }
+    if (state.visible) needed = true
+    if (!needed) return
+
     Window(
         onCloseRequest = { vm.hide() },
         state = windowState,
-        visible = state.visible,
+        visible = onScreen,
         title = com.liquidglass.desktop.state.LAUNCHER_TITLE,
         icon = icon,
         undecorated = true,
@@ -383,6 +394,8 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
 private fun handleKey(event: KeyEvent, vm: LauncherViewModel, searchFocus: FocusRequester, searchFocused: Boolean): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
     val s = vm.state.value
+    // Closing: the keys belong to whatever comes next.
+    if (!s.visible) return true
     val pages = s.query.isEmpty() && s.viewMode == ViewMode.HOME && !s.settings.codeMode
     return when {
         event.key == Key.Escape -> {

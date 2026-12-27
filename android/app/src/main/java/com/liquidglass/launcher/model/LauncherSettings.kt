@@ -68,7 +68,7 @@ data class LauncherSettings(
         lockClockColor = normalizeHexColor(lockClockColor) ?: DEFAULT_LOCK_CLOCK_COLOR,
         lockTint = normalizeHexColor(lockTint),
         lockDim = lockDim.finiteOr(DEFAULT_LOCK_DIM).coerceIn(0f, MAX_LOCK_DIM),
-        lockMessage = lockMessage.replace(Regex("\\s+"), " ").trim().take(MAX_LOCK_MESSAGE),
+        lockMessage = cleanLockMessage(lockMessage),
     )
 
     /** Every lock screen look option back at its default; enabling and permissions are kept. */
@@ -120,6 +120,9 @@ data class LauncherSettings(
         const val DEFAULT_LOCK_DIM = 0.3f
         const val MAX_LOCK_DIM = 0.85f
         const val MAX_LOCK_MESSAGE = 80
+
+        /** The lock screen text as it is stored. */
+        fun cleanLockMessage(text: String): String = text.replace(Regex("\\s+"), " ").trim().take(MAX_LOCK_MESSAGE)
     }
 }
 

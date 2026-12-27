@@ -103,6 +103,18 @@ case "$version" in
     *) super_tap=yes ;;
 esac
 
+at_least() { [ -n "$version" ] && [ "$(printf '%s\n' "$1" "$version" | sort -V | head -n 1)" = "$1" ]; }
+
+# The desktop switcher in the panel needs ext-workspace, which labwc has since 0.8.3.
+desktops=""
+if at_least 0.8.3; then desktops='<desktops number="4" />'; fi
+
+# Since 0.9.4 a window kept on top or at the bottom belongs to one desktop, so the shell's
+# windows have to ask to be on all of them. Before that they already are, and asking would drop
+# the panel among the ordinary windows at the first switch.
+everywhere=""
+if at_least 0.9.4; then everywhere='<action name="ToggleOmnipresent" />'; fi
+
 if writable "$config/rc.xml"; then
     {
         cat <<XML
@@ -116,6 +128,7 @@ if writable "$config/rc.xml"; then
   </theme>
   <!-- Keep maximised windows clear of the Liquid Glass panel (54 px). -->
   <margin bottom="54" />
+  $desktops
   <keyboard>
     <default />
     <keybind key="W-space"><action name="Execute" command="'$app' --toggle" /></keybind>
@@ -129,17 +142,17 @@ XML
   </keyboard>
   <windowRules>
     <windowRule title="Liquid Glass Masaüstü" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" fixedPosition="yes">
-      <action name="ToggleAlwaysOnBottom" />
+      <action name="ToggleAlwaysOnBottom" />$everywhere
     </windowRule>
     <windowRule title="Liquid Glass Panel" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" fixedPosition="yes">
-      <action name="ToggleAlwaysOnTop" />
+      <action name="ToggleAlwaysOnTop" />$everywhere
     </windowRule>
     <windowRule title="Liquid Glass" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" fixedPosition="yes">
-      <action name="ToggleAlwaysOnTop" />
+      <action name="ToggleAlwaysOnTop" />$everywhere
     </windowRule>
     <!-- The launcher stays visible to the shell's window list: it asks labwc to focus it. -->
     <windowRule title="Liquid Glass Launcher" serverDecoration="no" skipWindowSwitcher="yes" fixedPosition="yes">
-      <action name="ToggleAlwaysOnTop" />
+      <action name="ToggleAlwaysOnTop" />$everywhere
     </windowRule>
   </windowRules>
 </labwc_config>

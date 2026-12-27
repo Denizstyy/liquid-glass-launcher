@@ -12,7 +12,10 @@ import org.jetbrains.skia.svg.SVGDOM
 import org.jetbrains.skia.svg.SVGLength
 import org.jetbrains.skia.svg.SVGLengthUnit
 import java.io.File
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * Icon theme lookup (freedesktop Icon Theme Specification, simplified): the user's theme, its
@@ -58,6 +61,9 @@ class IconResolver(
         cache[icon] = Result(image)
         return image
     }
+
+    /** What [load] already found for [icon]; never touches the disk, so the UI may ask while it draws. */
+    fun peek(icon: String?): ImageBitmap? = icon?.let { cache[it]?.image }
 
     /** Decodes [file] every time, for pictures an application may rewrite. */
     fun loadFile(file: File): ImageBitmap? = attempt { if (file.isFile && file.canRead()) decode(file) else null }
@@ -248,22 +254,50 @@ class IconResolver(
     }
 }
 
-/** Runs a short command and returns stdout, or null on any failure or after 2 seconds. */
-internal fun runCommand(command: List<String>, timeoutMs: Long = 2_000): String? = try {
-    val process = ProcessBuilder(command).redirectErrorStream(false).redirectError(ProcessBuilder.Redirect.DISCARD).start()
-    val text = process.inputStream.bufferedReader().use { it.readText() }
-    val finished = process.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
-    when {
-        !finished -> {
-            process.destroyForcibly()
-            null
-        }
-        process.exitValue() != 0 -> null
-        else -> text
+/** Runs a short command and returns stdout, or null on any failure or after [timeoutMs]. */
+internal fun runCommand(command: List<String>, timeoutMs: Long = 2_000): String? {
+    val process = try {
+        ProcessBuilder(command).redirectErrorStream(false).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+    } catch (e: java.io.IOException) {
+        return null
     }
-} catch (e: java.io.IOException) {
-    null
-} catch (e: InterruptedException) {
-    Thread.currentThread().interrupt()
-    null
+    // Reading blocks until the command closes its output, so a hanging one would hold the caller
+    // for good; the timeout only counts when somebody else reads.
+    val output = CompletableFuture<String?>()
+    Thread({
+        output.complete(
+            try {
+                process.inputStream.bufferedReader().use { it.readText() }
+            } catch (e: java.io.IOException) {
+                null
+            },
+        )
+    }, "read-${command.first()}").apply { isDaemon = true }.start()
+    return try {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+            process.stopTree()
+            null
+        } else if (process.exitValue() != 0) {
+            null
+        } else {
+            output.get((deadline - System.nanoTime()).coerceAtLeast(OUTPUT_GRACE_NS), TimeUnit.NANOSECONDS)
+        }
+    } catch (e: TimeoutException) {
+        null
+    } catch (e: InterruptedException) {
+        process.stopTree()
+        Thread.currentThread().interrupt()
+        null
+    }
 }
+
+/** A script's children keep running, and keep its output open, when only the script is stopped. */
+private fun Process.stopTree() {
+    val children = descendants().toList()
+    destroyForcibly()
+    children.forEach { it.destroyForcibly() }
+}
+
+/** For a command that ends right at its timeout: its output is already there and only has to be read. */
+private const val OUTPUT_GRACE_NS = 200_000_000L

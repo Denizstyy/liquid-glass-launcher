@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.components
 
+import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -52,6 +53,7 @@ fun PageIndicatorBar(
     val leading = 13.dp + 8.dp
     val onSearch by rememberUpdatedState(onSearchClick)
 
+    val motion = LocalMotion.current
     GlassSurface(
         modifier = modifier
             .height(30.dp)
@@ -63,7 +65,7 @@ fun PageIndicatorBar(
             modifier = Modifier
                 .padding(horizontal = 12.dp)
                 .fillMaxHeight()
-                .pointerInput(totalDots) {
+                .pointerInput(totalDots, motion) {
                     val spacingPx = dotSpacing.toPx()
                     val leadingPx = leading.toPx()
                     awaitEachGesture {
@@ -81,7 +83,7 @@ fun PageIndicatorBar(
                                     if (page != lastPage) {
                                         lastPage = page
                                         haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                        scope.launch { pagerState.animateScrollToPage(page) }
+                                        scope.launch { pagerState.animateScrollToPage(page, animationSpec = glide(motion, Timing.PAGE, EaseOutCubic)) }
                                     }
                                 }
                             }

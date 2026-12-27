@@ -1,5 +1,15 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.ui.components.sheetExit
+import com.liquidglass.launcher.ui.components.sheetEnter
+import com.liquidglass.launcher.ui.components.riseExit
+import com.liquidglass.launcher.ui.components.riseEnter
+import com.liquidglass.launcher.ui.components.folderExit
+import com.liquidglass.launcher.ui.components.folderEnter
+import com.liquidglass.launcher.ui.components.held
+import com.liquidglass.launcher.ui.components.glide
+import com.liquidglass.launcher.ui.components.Timing
+import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -28,8 +38,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -50,7 +58,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -218,23 +225,24 @@ fun HomeScreen(
 
         val dragState = remember { DragDropState() }
         val stateRef = rememberUpdatedState(state)
+        val motion = remember(state.settings.motionLevel, entranceTick) { effectiveMotion(context, state.settings.motionLevel) }
+        val motionRef = rememberUpdatedState(motion)
         val searchReveal = remember { Animatable(0f) }
         val folderAnim = animateFloatAsState(
             targetValue = if (state.openFolderId != null) 1f else 0f,
-            animationSpec = spring(dampingRatio = 0.85f, stiffness = 380f),
+            animationSpec = glide(motion, Timing.OVERVIEW),
             label = "folderDim",
         )
         val modalOpen = state.overlay !is Overlay.None && state.overlay !is Overlay.Search
         val modalAnim = animateFloatAsState(
             targetValue = if (modalOpen) 1f else 0f,
-            animationSpec = spring(dampingRatio = 0.9f, stiffness = 420f),
+            animationSpec = glide(motion, Timing.OVERVIEW),
             label = "modalDim",
         )
         val folderBounds = remember { HashMap<String, Rect>() }
         val iconSize: Dp = BaseIconSize * state.settings.iconScale
 
         // --- code mode ---------------------------------------------------------------------
-        val motion = remember(state.settings.motionLevel, entranceTick) { effectiveMotion(context, state.settings.motionLevel) }
         val hold = remember { CodeHoldState() }
         // The mode opens as a circle from under the finger and folds back into its exit button.
         val codeReveal = remember { Animatable(0f) }
@@ -271,8 +279,8 @@ fun HomeScreen(
                             // The pages are not on the screen in code mode, and scrolling would wait for them.
                             is LauncherEvent.ScrollToPage -> if (!stateRef.value.isCodeMode) {
                                 val target = event.page.coerceIn(0, homePagesState.value)
-                                if (event.animate) {
-                                    launch { pagerState.animateScrollToPage(target, animationSpec = spring(dampingRatio = 0.9f, stiffness = 300f)) }
+                                if (event.animate && motionRef.value != MotionLevel.REDUCED) {
+                                    launch { pagerState.animateScrollToPage(target, animationSpec = glide(motionRef.value, Timing.PAGE, EaseOutCubic)) }
                                 } else {
                                     pagerState.scrollToPage(target)
                                 }
@@ -299,7 +307,7 @@ fun HomeScreen(
         }
         LaunchedEffect(state.overlay) {
             val open = state.overlay == Overlay.Search
-            searchReveal.animateTo(if (open) 1f else 0f, spring(dampingRatio = 0.82f, stiffness = 420f))
+            searchReveal.animateTo(if (open) 1f else 0f, glide(motion, Timing.OVERVIEW))
         }
 
         // --- drag & drop -------------------------------------------------------------------
@@ -340,7 +348,7 @@ fun HomeScreen(
                 while (true) {
                     val target = (pagerState.currentPage + direction).coerceIn(0, homePagesState.value - 1)
                     if (target == pagerState.currentPage) break
-                    pagerState.animateScrollToPage(target)
+                    pagerState.animateScrollToPage(target, animationSpec = glide(motionRef.value, Timing.PAGE, EaseOutCubic))
                     delay(650)
                 }
             }
@@ -428,9 +436,9 @@ fun HomeScreen(
                                         scope.launch {
                                             if (searchReveal.value > 0.35f || velocityY > 900f) {
                                                 viewModel.openSearch()
-                                                searchReveal.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 420f))
+                                                searchReveal.animateTo(1f, glide(motionRef.value, Timing.OVERVIEW))
                                             } else {
-                                                searchReveal.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 500f))
+                                                searchReveal.animateTo(0f, glide(motionRef.value, Timing.OVERVIEW))
                                             }
                                         }
                                     },
@@ -484,8 +492,8 @@ fun HomeScreen(
                 // Edit-mode bar.
                 AnimatedVisibility(
                     visible = state.isJiggleMode && !dragState.isDragging && state.openFolderId == null && !modalOpen,
-                    enter = fadeIn() + slideInVertically { -it / 2 },
-                    exit = fadeOut() + slideOutVertically { -it / 2 },
+                    enter = fadeIn(glide(motion, Timing.FOLDER)) + slideInVertically(glide(motion, Timing.FOLDER)) { if (motion == MotionLevel.REDUCED) 0 else -it / 2 },
+                    exit = fadeOut(glide(motion, Timing.FOLDER)) + slideOutVertically(glide(motion, Timing.FOLDER)) { if (motion == MotionLevel.REDUCED) 0 else -it / 2 },
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
                     JiggleTopBar(
@@ -497,8 +505,8 @@ fun HomeScreen(
 
                 AnimatedVisibility(
                     visible = dragState.isDragging,
-                    enter = fadeIn() + slideInVertically { -it },
-                    exit = fadeOut() + slideOutVertically { -it },
+                    enter = fadeIn(glide(motion, Timing.FOLDER)) + slideInVertically(glide(motion, Timing.FOLDER)) { if (motion == MotionLevel.REDUCED) 0 else -it },
+                    exit = fadeOut(glide(motion, Timing.FOLDER)) + slideOutVertically(glide(motion, Timing.FOLDER)) { if (motion == MotionLevel.REDUCED) 0 else -it },
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
                     val item = dragState.payload?.item
@@ -521,8 +529,8 @@ fun HomeScreen(
                 }
                 AnimatedVisibility(
                     visible = openFolder != null,
-                    enter = scaleIn(spring(dampingRatio = 0.78f, stiffness = 380f), initialScale = 0.22f, transformOrigin = folderOrigin) + fadeIn(tween(140)),
-                    exit = scaleOut(spring(dampingRatio = 1f, stiffness = 500f), targetScale = 0.22f, transformOrigin = folderOrigin) + fadeOut(tween(160)),
+                    enter = folderEnter(motion, folderOrigin),
+                    exit = folderExit(motion, folderOrigin),
                 ) {
                     val folder = shownFolder.value
                     if (folder != null) {
@@ -570,9 +578,8 @@ fun HomeScreen(
                 // Claude assistant.
                 AnimatedVisibility(
                     visible = state.overlay == Overlay.Assistant,
-                    enter = fadeIn(tween(180)) + scaleIn(spring(dampingRatio = 0.8f, stiffness = 380f), initialScale = 0.9f, transformOrigin = TransformOrigin(0.5f, 1f)) +
-                        slideInVertically(spring(dampingRatio = 0.85f, stiffness = 380f)) { it / 6 },
-                    exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f, transformOrigin = TransformOrigin(0.5f, 1f)),
+                    enter = riseEnter(motion),
+                    exit = riseExit(motion),
                 ) {
                     AssistantSheet(state = assistantState, actions = viewModel.assistant)
                 }
@@ -580,11 +587,14 @@ fun HomeScreen(
                 // Modal glass sheets.
                 AnimatedVisibility(
                     visible = state.overlay is Overlay.RemoveConfirm,
-                    enter = fadeIn() + scaleIn(initialScale = 0.9f),
-                    exit = fadeOut() + scaleOut(targetScale = 0.92f),
+                    enter = sheetEnter(motion),
+                    exit = sheetExit(motion),
                 ) {
-                    val itemId = (state.overlay as? Overlay.RemoveConfirm)?.itemId
-                    val item = remember(itemId, state.layout) { itemId?.let { LayoutEngine.findItem(state.layout, it) } }
+                    // Keeps the item while the sheet fades out.
+                    val asked = (state.overlay as? Overlay.RemoveConfirm)?.itemId
+                    val itemId = held(asked, hold = asked == null)
+                    val found = remember(itemId, state.layout) { itemId?.let { LayoutEngine.findItem(state.layout, it) } }
+                    val item = held(found, hold = found == null)
                     RemovalSheet(
                         item = item,
                         apps = state.apps,
@@ -595,8 +605,8 @@ fun HomeScreen(
                 }
                 AnimatedVisibility(
                     visible = state.overlay is Overlay.AppActions,
-                    enter = fadeIn() + scaleIn(initialScale = 0.9f),
-                    exit = fadeOut() + scaleOut(targetScale = 0.92f),
+                    enter = sheetEnter(motion),
+                    exit = sheetExit(motion),
                 ) {
                     // Keeps the last app while the sheet fades out.
                     var shownKey by remember { mutableStateOf<String?>(null) }
@@ -618,8 +628,8 @@ fun HomeScreen(
                 }
                 AnimatedVisibility(
                     visible = state.overlay == Overlay.ResetConfirm,
-                    enter = fadeIn() + scaleIn(initialScale = 0.9f),
-                    exit = fadeOut() + scaleOut(targetScale = 0.92f),
+                    enter = sheetEnter(motion),
+                    exit = sheetExit(motion),
                 ) {
                     ConfirmSheet(
                         title = "Ana ekran düzeni sıfırlansın mı?",
@@ -633,8 +643,8 @@ fun HomeScreen(
                 (state.overlay as? Overlay.RestoreConfirm)?.let { restore = it }
                 AnimatedVisibility(
                     visible = state.overlay is Overlay.RestoreConfirm,
-                    enter = fadeIn() + scaleIn(initialScale = 0.9f),
-                    exit = fadeOut() + scaleOut(targetScale = 0.92f),
+                    enter = sheetEnter(motion),
+                    exit = sheetExit(motion),
                 ) {
                     ConfirmSheet(
                         title = "Yedek geri yüklensin mi?",
@@ -646,8 +656,8 @@ fun HomeScreen(
                 }
                 AnimatedVisibility(
                     visible = state.overlay == Overlay.WidgetPicker,
-                    enter = fadeIn() + slideInVertically { it / 3 },
-                    exit = fadeOut() + slideOutVertically { it / 3 },
+                    enter = riseEnter(motion),
+                    exit = riseExit(motion),
                 ) {
                     WidgetPickerSheet(
                         providers = state.widgetProviders,
@@ -658,8 +668,8 @@ fun HomeScreen(
                 }
                 AnimatedVisibility(
                     visible = state.overlay == Overlay.Settings,
-                    enter = fadeIn() + slideInVertically { it / 4 },
-                    exit = fadeOut() + slideOutVertically { it / 4 },
+                    enter = riseEnter(motion),
+                    exit = riseExit(motion),
                 ) {
                     LauncherSettingsScreen(
                         settings = state.settings,
@@ -753,19 +763,15 @@ private fun HomeContent(
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            // Pages tilt and recede as they slide away (depth carousel).
+                            // Pages slide side by side and dim a little on their way out.
                             if (motion == MotionLevel.REDUCED) return@graphicsLayer
                             val offset = (pagerState.currentPage - index) + pagerState.currentPageOffsetFraction
                             val d = abs(offset).coerceIn(0f, 1f)
                             val rich = motion == MotionLevel.RICH
-                            val s = 1f - d * (if (rich) 0.1f else 0.05f)
+                            val s = 1f - d * (if (rich) 0.06f else 0f)
                             scaleX = s
                             scaleY = s
-                            alpha = 1f - d * (if (rich) 0.45f else 0.25f)
-                            if (rich) {
-                                rotationY = offset.coerceIn(-1f, 1f) * 14f
-                                cameraDistance = 14f * density
-                            }
+                            alpha = 1f - d * (if (rich) 0.4f else 0.25f)
                         },
                 ) {
                 if (index < homePageCount) {

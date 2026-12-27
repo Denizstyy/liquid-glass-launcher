@@ -1,5 +1,24 @@
 package com.liquidglass.desktop.ui
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.EaseOutQuad
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -40,9 +59,86 @@ import com.liquidglass.desktop.model.MotionLevel
 /** How much the interface animates; read by every motion helper below. */
 val LocalMotion = compositionLocalOf { MotionLevel.RICH }
 
+/** How long things take in GNOME Shell 50 (Ubuntu 26.04), in milliseconds; its curves are named at each use. */
+object Timing {
+    /** The overview opening and closing. */
+    const val OVERVIEW = 250
+    /** Menus of the top bar. */
+    const val POPUP = 150
+    /** Pages of the application grid. */
+    const val PAGE = 300
+    /** A launched icon growing and fading away. */
+    const val LAUNCH = 250
+    const val NOTIFICATION = 200
+    const val DASH = 200
+    /** All that is left with reduced motion: a short fade. */
+    const val REDUCED = 100
+}
+
+/** How long the launcher's window outlives its closing; a few frames more than the animation. */
+fun closingTime(level: MotionLevel): Int = (if (level == MotionLevel.REDUCED) Timing.REDUCED else Timing.OVERVIEW) + 50
+
+/** Movement that slows down into place without overshooting; short with reduced motion. */
+fun <T> glide(level: MotionLevel, ms: Int, easing: Easing = EaseOutQuad): FiniteAnimationSpec<T> =
+    tween(if (level == MotionLevel.REDUCED) ms.coerceAtMost(Timing.REDUCED) else ms, easing = easing)
+
+/** Sheets over the launcher (settings, a category, the assistant) come forward while fading in. */
+fun sheetEnter(level: MotionLevel, from: Float = 0.92f): EnterTransition {
+    val fade = fadeIn(glide(level, Timing.OVERVIEW))
+    return if (level == MotionLevel.REDUCED) fade else fade + scaleIn(glide(level, Timing.OVERVIEW, EaseOutCubic), initialScale = from)
+}
+
+fun sheetExit(level: MotionLevel, to: Float = 0.95f): ExitTransition {
+    val fade = fadeOut(glide(level, Timing.POPUP))
+    return if (level == MotionLevel.REDUCED) fade else fade + scaleOut(glide(level, Timing.POPUP), targetScale = to)
+}
+
+/** One view replacing another beside it; [forward] when the new one is on the right. */
+fun sideways(level: MotionLevel, forward: Boolean, ms: Int = Timing.PAGE): ContentTransform {
+    val enter = fadeIn(glide(level, ms))
+    val exit = fadeOut(glide(level, ms / 2))
+    if (level == MotionLevel.REDUCED) return enter togetherWith exit
+    val side = if (forward) 1 else -1
+    return (enter + slideInHorizontally(glide(level, ms, EaseOutCubic)) { side * it / 8 }) togetherWith
+        (exit + slideOutHorizontally(glide(level, ms, EaseOutCubic)) { -side * it / 8 })
+}
+
+/** List items slide to their new place; with reduced motion they are just there. */
+@Composable
+fun LazyItemScope.movingItem(): Modifier {
+    val level = LocalMotion.current
+    if (level == MotionLevel.REDUCED) return Modifier
+    return Modifier.animateItem(glide(level, Timing.DASH), glide(level, Timing.DASH), glide(level, Timing.DASH))
+}
+
+/** A colour that fades to its new value, e.g. a highlight under the pointer. */
+@Composable
+fun fadingColor(target: Color): Color =
+    animateColorAsState(target, glide(LocalMotion.current, Timing.POPUP), label = "color").value
+
+/** [value], or what it was before [hold] became true. Keeps content still while it goes away. */
+@Composable
+fun <T> held(value: T, hold: Boolean): T {
+    val last = remember { arrayOf<Any?>(value) }
+    if (!hold) last[0] = value
+    @Suppress("UNCHECKED_CAST")
+    return last[0] as T
+}
+
+/** [value], and for [ms] after it became null its last value, so that it can animate away. */
+@Composable
+fun <T : Any> lingering(value: T?, ms: Int): T? {
+    var last by remember { mutableStateOf(value) }
+    LaunchedEffect(value, ms) {
+        if (value == null) delay(ms.toLong())
+        last = value
+    }
+    return value ?: last.takeIf { ms > 0 }
+}
+
 /** Spring used for "physical" movements (press, hover, magnification). */
 fun <T> bouncy(level: MotionLevel) = spring<T>(
-    dampingRatio = if (level == MotionLevel.RICH) Spring.DampingRatioMediumBouncy else Spring.DampingRatioNoBouncy,
+    dampingRatio = if (level == MotionLevel.RICH) 0.7f else Spring.DampingRatioNoBouncy,
     stiffness = Spring.StiffnessMediumLow,
 )
 
@@ -50,21 +146,21 @@ fun <T> bouncy(level: MotionLevel) = spring<T>(
  * Fades and lifts content in when it first appears, delayed by its [index] so a grid ripples in.
  * [key] restarts the entrance (e.g. when the window is shown again).
  */
-fun Modifier.staggeredEntrance(index: Int, key: Any? = Unit, stepMs: Int = 18, maxDelayMs: Int = 320): Modifier = composed {
+fun Modifier.staggeredEntrance(index: Int, key: Any? = Unit, stepMs: Int = 15, maxDelayMs: Int = 150, enabled: Boolean = true): Modifier = composed {
     val level = LocalMotion.current
-    if (level == MotionLevel.REDUCED) return@composed this
+    if (level == MotionLevel.REDUCED || !enabled) return@composed this
     val progress = remember(key) { Animatable(0f) }
     LaunchedEffect(key) {
         progress.snapTo(0f)
-        kotlinx.coroutines.delay((index * stepMs).coerceAtMost(maxDelayMs).toLong())
-        progress.animateTo(1f, if (level == MotionLevel.RICH) spring(dampingRatio = 0.62f, stiffness = 260f) else tween(220, easing = FastOutSlowInEasing))
+        delay((index * stepMs).coerceAtMost(maxDelayMs).toLong())
+        progress.animateTo(1f, glide(level, Timing.OVERVIEW, EaseOutCubic))
     }
-    val rise = if (level == MotionLevel.RICH) 26.dp else 10.dp
+    val rise = if (level == MotionLevel.RICH) 20.dp else 8.dp
     graphicsLayer {
         val p = progress.value
         alpha = p.coerceIn(0f, 1f)
         translationY = (1f - p) * rise.toPx()
-        val s = 0.86f + 0.14f * p
+        val s = 0.92f + 0.08f * p
         scaleX = s
         scaleY = s
     }
