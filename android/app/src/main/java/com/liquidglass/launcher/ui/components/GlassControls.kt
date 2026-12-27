@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.liquidglass.launcher.ui.glass.GlassSurface
 import com.liquidglass.launcher.ui.theme.GlassColors
 import com.liquidglass.launcher.ui.theme.LocalGlassStyle
+import com.liquidglass.launcher.ui.widgets.TurkishLocale
 
 /** Capsule glass button with optional glyph. */
 @Composable
@@ -85,7 +86,7 @@ fun GlassSection(title: String?, modifier: Modifier = Modifier, content: @Compos
     Column(modifier.fillMaxWidth()) {
         if (title != null) {
             Text(
-                text = title.uppercase(),
+                text = title.uppercase(TurkishLocale),
                 style = MaterialTheme.typography.labelMedium,
                 color = style.secondaryContent,
                 modifier = Modifier.padding(start = 18.dp, bottom = 6.dp),

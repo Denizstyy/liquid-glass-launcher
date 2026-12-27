@@ -17,6 +17,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.IBinder
 import android.provider.Settings
 import android.util.Log
 import android.view.View
@@ -35,7 +36,10 @@ import com.liquidglass.launcher.model.AppInfo
 import com.liquidglass.launcher.ui.screens.home.HomeScreen
 import com.liquidglass.launcher.ui.screens.home.HomeViewModel
 import com.liquidglass.launcher.ui.screens.home.LauncherEvent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -49,6 +53,9 @@ class MainActivity : ComponentActivity() {
     private var cellWidthPx = 0f
     private var cellHeightPx = 0f
     private var lastSystemBarsLight: Boolean? = null
+
+    private class WallpaperOffset(val token: IBinder, val fraction: Float, val step: Float)
+    private val wallpaperOffsets = Channel<WallpaperOffset>(Channel.CONFLATED)
 
     private val bindWidgetLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val pending = pendingWidget ?: return@registerForActivityResult
@@ -102,6 +109,8 @@ class MainActivity : ComponentActivity() {
                 override fun handleOnBackPressed() = viewModel.onBack()
             },
         )
+
+        lifecycleScope.launch { moveWallpaper() }
 
         setContent {
             HomeScreen(
@@ -351,13 +360,20 @@ class MainActivity : ComponentActivity() {
 
     private fun updateWallpaperOffset(fraction: Float, pageCount: Int) {
         val token = window.decorView.windowToken ?: return
-        try {
-            val wm = WallpaperManager.getInstance(this)
-            val step = if (pageCount > 1) 1f / (pageCount - 1) else 0f
-            wm.setWallpaperOffsetSteps(step, 0f)
-            wm.setWallpaperOffsets(token, fraction.coerceIn(0f, 1f), 0.5f)
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "setWallpaperOffsets failed", e)
+        val step = if (pageCount > 1) 1f / (pageCount - 1) else 0f
+        wallpaperOffsets.trySend(WallpaperOffset(token, fraction.coerceIn(0f, 1f), step))
+    }
+
+    /** Each move is a call into the system, so a page swipe makes them off the main thread, newest first. */
+    private suspend fun moveWallpaper() = withContext(Dispatchers.Default) {
+        val wm = WallpaperManager.getInstance(this@MainActivity)
+        for (offset in wallpaperOffsets) {
+            try {
+                wm.setWallpaperOffsetSteps(offset.step, 0f)
+                wm.setWallpaperOffsets(offset.token, offset.fraction, 0.5f)
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "setWallpaperOffsets failed", e)
+            }
         }
     }
 

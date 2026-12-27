@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.liquidglass.launcher.model.MotionLevel
@@ -156,13 +158,15 @@ fun <T> bouncy(level: MotionLevel) = spring<T>(
 
 /**
  * Fades, lifts and scales content in when it appears, delayed by [index] so a grid ripples in.
- * Changing [key] replays the entrance (e.g. each time the launcher comes back to the front).
+ * Changing [key] replays the entrance (e.g. each time the launcher comes back to the front);
+ * null means the content is simply there.
  */
 fun Modifier.staggeredEntrance(index: Int, key: Any? = Unit, stepMs: Int = 15, maxDelayMs: Int = 150): Modifier = composed {
     val level = LocalMotion.current
     if (level == MotionLevel.REDUCED) return@composed this
-    val progress = remember(key) { Animatable(0f) }
+    val progress = remember(key) { Animatable(if (key == null) 1f else 0f) }
     LaunchedEffect(key) {
+        if (key == null) return@LaunchedEffect
         progress.snapTo(0f)
         delay((index * stepMs).coerceAtMost(maxDelayMs).toLong())
         progress.animateTo(1f, glide(level, Timing.OVERVIEW, EaseOutCubic))
@@ -175,6 +179,19 @@ fun Modifier.staggeredEntrance(index: Int, key: Any? = Unit, stepMs: Int = 15, m
         val s = 0.92f + 0.08f * p
         scaleX = s
         scaleY = s
+    }
+}
+
+/**
+ * Entrance key for one page of the home screen: follows [tick] while the page is [shown] and keeps
+ * its value otherwise. Turning pages must not change it, or every icon vanishes and comes back mid-swipe.
+ */
+@Composable
+fun entranceKey(tick: Int, shown: () -> Boolean): Int? {
+    val last = remember { arrayOfNulls<Int>(1) }
+    return remember(tick) {
+        if (Snapshot.withoutReadObservation(shown)) last[0] = tick
+        last[0]
     }
 }
 
@@ -192,9 +209,10 @@ fun Modifier.pressBounce(pressedScale: Float = 0.88f): Modifier = composed {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 scope.launch { scale.animateTo(pressedScale, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium)) }
+                // Someone taking the finger over (a page swipe, a list) ends the press too.
                 do {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                } while (event.changes.any { it.pressed })
+                    val event = awaitPointerEvent(PointerEventPass.Final)
+                } while (event.changes.any { it.pressed } && event.changes.none { it.isConsumed && it.positionChangedIgnoreConsumed() })
                 scope.launch { scale.animateTo(1f, bouncy(level)) }
             }
         }

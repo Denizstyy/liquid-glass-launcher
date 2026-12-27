@@ -23,6 +23,7 @@ import com.liquidglass.launcher.model.GlassThemeMode
 import com.liquidglass.launcher.model.MotionLevel
 import com.liquidglass.launcher.ui.components.LocalMotion
 import com.liquidglass.launcher.ui.components.effectiveMotion
+import com.liquidglass.launcher.ui.components.entranceKey
 import com.liquidglass.launcher.ui.components.pressBounce
 import com.liquidglass.launcher.ui.components.staggeredEntrance
 import com.liquidglass.launcher.ui.screens.assistant.AssistantSheet
@@ -82,6 +83,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -640,6 +642,21 @@ fun HomeScreen(
                         onDismiss = viewModel::dismissOverlay,
                     )
                 }
+                AnimatedVisibility(
+                    visible = state.overlay == Overlay.SettingsResetConfirm,
+                    enter = sheetEnter(motion),
+                    exit = sheetExit(motion),
+                ) {
+                    ConfirmSheet(
+                        title = "Tüm ayarlar sıfırlansın mı?",
+                        message = "Görünüm, ana ekran, kilit ekranı, hareket ve Tini AI ayarların varsayılana döner. " +
+                            "Klasörlerin, widget'ların ve indirilen Tini modeli silinmez; ızgara değişirse simgelerin yeri kayabilir. " +
+                            "Bugünkü ayarlarını saklamak için önce Yedekleme bölümünden yedek al.",
+                        confirmLabel = "Ayarları Sıfırla",
+                        onConfirm = viewModel::resetSettings,
+                        onDismiss = viewModel::dismissOverlay,
+                    )
+                }
                 var restore by remember { mutableStateOf<Overlay.RestoreConfirm?>(null) }
                 (state.overlay as? Overlay.RestoreConfirm)?.let { restore = it }
                 AnimatedVisibility(
@@ -699,7 +716,7 @@ fun HomeScreen(
                         onResetLayout = viewModel::requestReset,
                         onSaveBackup = viewModel::saveBackup,
                         onPickBackup = viewModel::pickBackup,
-                        onResetSettings = viewModel::resetSettings,
+                        onResetSettings = viewModel::requestSettingsReset,
                         lockPermissions = lockPermissions,
                         onLockScreenEnabled = viewModel::setLockScreenEnabled,
                         onDoubleTapLock = viewModel::setDoubleTapLock,
@@ -781,9 +798,12 @@ private fun HomeContent(
                         .fillMaxSize()
                         .graphicsLayer {
                             // Pages slide side by side and dim a little on their way out.
-                            if (motion == MotionLevel.REDUCED) return@graphicsLayer
                             val offset = (pagerState.currentPage - index) + pagerState.currentPageOffsetFraction
                             val d = abs(offset).coerceIn(0f, 1f)
+                            // A moving page is drawn once into a texture that then slides, instead of
+                            // painting every glass layer and icon again on each frame.
+                            compositingStrategy = if (d > 0f && d < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                            if (motion == MotionLevel.REDUCED) return@graphicsLayer
                             val rich = motion == MotionLevel.RICH
                             val s = 1f - d * (if (rich) 0.06f else 0f)
                             scaleX = s
@@ -896,6 +916,7 @@ private fun HomePageGrid(
     val haptics = LocalHapticFeedback.current
     val isJiggle by rememberUpdatedState(state.isJiggleMode)
     val style = LocalGlassStyle.current
+    val entranceKey = entranceKey(entranceTick) { pagerState.currentPage == pageIndex }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -954,7 +975,7 @@ private fun HomePageGrid(
                     HomeItemCell(
                         // Ripple outward from the top-left corner, row by row.
                         entrance = item.y * grid.columns + item.x,
-                        entranceKey = if (pagerState.currentPage == pageIndex) entranceTick else Unit,
+                        entranceKey = entranceKey,
                         item = item,
                         source = DragSource.Page(pageIndex),
                         state = state,
