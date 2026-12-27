@@ -1,12 +1,12 @@
 {
-  "versionCode": 14,
-  "versionName": "1.11.1",
+  "versionCode": 15,
+  "versionName": "1.12.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "8b84a6e890b8cd35d65c156648aaa87548a2cefe1e872afe2f407237871fe190",
+  "apkSha256": "794777e9b93a41e03b5a6d6a2add06e31b4db933bbed90ef7d8e8d7a7a7f5aee",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "\"Tüm ayarları sıfırla\" artık önce soruyor, sayfa geçişleri daha hafif, klavye Ayarlar'daki yazı kutusunu örtmüyor, arama en iyi sonuçtan başlıyor, başlıklarda İ doğru yazılıyor. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "Simgeye uzun basınca uygulama kısayollarıyla menü açılıyor; arama hesap yapıyor, birim çeviriyor ve telefon ayarlarını buluyor; TalkBack desteği geldi; arama açıkken pil boşa harcanmıyor; düzenleme, widget ve Kütüphane hataları düzeltildi. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }

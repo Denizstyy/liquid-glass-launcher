@@ -27,6 +27,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.repeatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -53,6 +54,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -240,15 +242,30 @@ fun Modifier.shimmer(active: Boolean, color: Color = Color.White.copy(alpha = 0.
     val x by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(1_400, easing = LinearEasing)), label = "x")
     drawWithContent {
         drawContent()
-        val w = size.width
-        drawRect(
-            Brush.linearGradient(
-                listOf(Color.Transparent, color, Color.Transparent),
-                start = Offset(w * x - w * 0.4f, 0f),
-                end = Offset(w * x, size.height),
-            ),
-        )
+        lightBand(x, color)
     }
+}
+
+/** The light band of [shimmer], passing twice when the content appears and then gone. */
+fun Modifier.glint(color: Color): Modifier = composed {
+    if (LocalMotion.current == MotionLevel.REDUCED) return@composed this
+    val x = remember { Animatable(-1f) }
+    LaunchedEffect(Unit) { x.animateTo(2f, repeatable(2, tween(1_400, easing = LinearEasing))) }
+    drawWithContent {
+        drawContent()
+        if (x.value < 2f) lightBand(x.value, color)
+    }
+}
+
+private fun DrawScope.lightBand(x: Float, color: Color) {
+    val w = size.width
+    drawRect(
+        Brush.linearGradient(
+            listOf(Color.Transparent, color, Color.Transparent),
+            start = Offset(w * x - w * 0.4f, 0f),
+            end = Offset(w * x, size.height),
+        ),
+    )
 }
 
 /** Glowing, rotating rim drawn around the assistant while it answers. */

@@ -1,5 +1,10 @@
 package com.liquidglass.launcher.ui.components
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
@@ -126,7 +131,8 @@ data class DragStartInfo(
  * Long press always hands the item to the drag layer, which tells a hold from a drag; in edit
  * mode a drag starts as soon as the finger passes touch slop. Use [pass] = Initial for hosts whose
  * children consume events themselves (Android widget views), or [overButtons] when they are
- * buttons that only take the tap.
+ * buttons that only take the tap. Screen readers open the item without a touch unless [opens] is
+ * false, for items whose content has its own controls; [onMenu] is what holding the item does there.
  */
 @Composable
 fun Modifier.launcherItemGestures(
@@ -136,15 +142,32 @@ fun Modifier.launcherItemGestures(
     onDragStart: (DragStartInfo) -> Unit,
     pass: PointerEventPass = PointerEventPass.Main,
     enabled: Boolean = true,
+    opens: Boolean = true,
+    onMenu: (() -> Unit)? = null,
     overButtons: Boolean = false,
 ): Modifier {
     val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val currentTap by rememberUpdatedState(onTap)
     val currentDrag by rememberUpdatedState(onDragStart)
+    val currentMenu by rememberUpdatedState(onMenu)
     val currentAllow by rememberUpdatedState(allowDragStart)
     val haptics = LocalHapticFeedback.current
     return this
         .onGloballyPositioned { coordinates[0] = it }
+        .then(
+            if (enabled && opens) {
+                Modifier.semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    onClick("Aç") {
+                        currentTap(coordinates[0]?.takeIf { it.isAttached }?.boundsInWindow())
+                        true
+                    }
+                    if (onMenu != null) onLongClick("Menüyü aç") { currentMenu?.invoke(); true }
+                }
+            } else {
+                Modifier
+            },
+        )
         .pointerInput(key, pass, enabled, overButtons) {
             if (!enabled) return@pointerInput
             awaitEachGesture {

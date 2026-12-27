@@ -1,5 +1,8 @@
 package com.liquidglass.launcher.ui.screens.search
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import com.liquidglass.launcher.ui.components.ASSISTANT_NAME
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,9 +12,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.liquidglass.launcher.ui.components.AURORA
-import com.liquidglass.launcher.ui.components.floating
 import com.liquidglass.launcher.ui.components.pressBounce
-import com.liquidglass.launcher.ui.components.shimmer
+import com.liquidglass.launcher.ui.components.glint
 import com.liquidglass.launcher.ui.components.staggeredEntrance
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.getValue
@@ -166,7 +168,8 @@ fun SpotlightSearchOverlay(
                             onKeyboardAction = { onSubmit() },
                             modifier = Modifier
                                 .weight(1f)
-                                .focusRequester(focusRequester),
+                                .focusRequester(focusRequester)
+                                .semantics { contentDescription = "Ara" },
                             decorator = { inner ->
                                 Box(contentAlignment = Alignment.CenterStart) {
                                     if (fieldState.text.isEmpty()) {
@@ -180,6 +183,7 @@ fun SpotlightSearchOverlay(
                             Box(
                                 modifier = Modifier
                                     .padding(start = 8.dp)
+                                    .semantics { contentDescription = "Aramayı temizle" }
                                     .glassTapTarget { fieldState.clearText() },
                             ) {
                                 GlassGlyph(Glyph.Close, style.secondaryContent, size = 16.dp)
@@ -195,7 +199,8 @@ fun SpotlightSearchOverlay(
                             .pressBounce(0.84f)
                             .clip(CircleShape)
                             .background(Brush.linearGradient(AURORA))
-                            .clickable(onClickLabel = ASSISTANT_NAME, onClick = onOpenAssistant),
+                            .semantics { contentDescription = ASSISTANT_NAME }
+                            .clickable(role = Role.Button, onClick = onOpenAssistant),
                         contentAlignment = Alignment.Center,
                     ) {
                         GlassGlyph(Glyph.Sparkle, Color.White, size = 20.dp)
@@ -244,6 +249,7 @@ fun SpotlightSearchOverlay(
                                         allowDragStart = { false },
                                         onTap = { bounds -> onAppTap(best, bounds) },
                                         onDragStart = { onAppLongPress(best) },
+                                        onMenu = { onAppLongPress(best) },
                                     )
                                     .padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -322,7 +328,7 @@ private fun AskAssistantCard(query: String, onAsk: () -> Unit, modifier: Modifie
     GlassSurface(
         modifier = modifier
             .fillMaxWidth()
-            .shimmer(true, Color.White.copy(alpha = 0.10f)),
+            .glint(Color.White.copy(alpha = 0.10f)),
         shape = RoundedCornerShape(24.dp),
         onClick = onAsk,
     ) {
@@ -333,7 +339,6 @@ private fun AskAssistantCard(query: String, onAsk: () -> Unit, modifier: Modifie
             Box(
                 Modifier
                     .size(36.dp)
-                    .floating(true, 2.dp)
                     .clip(CircleShape)
                     .background(Brush.linearGradient(AURORA)),
                 contentAlignment = Alignment.Center,
@@ -380,6 +385,7 @@ private fun AppRows(apps: List<AppInfo>, iconSize: Dp, onAppTap: (AppInfo, Rect?
                             allowDragStart = { false },
                             onTap = { bounds -> onAppTap(app, bounds) },
                             onDragStart = { onAppLongPress(app) },
+                            onMenu = { onAppLongPress(app) },
                         ),
                     )
                 }

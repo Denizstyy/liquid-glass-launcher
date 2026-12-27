@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.components
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -105,12 +107,12 @@ private class JiggleNode(private var enabled: Boolean, private var seed: Int) : 
     }
 }
 
-/** Small "–" glass badge shown at the top-left of items in edit mode. */
+/** Small "–" glass badge shown at the top-left of items in edit mode; [name] is the item it removes. */
 @Composable
-fun RemoveBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun RemoveBadge(onClick: () -> Unit, name: String, modifier: Modifier = Modifier) {
     val style = LocalGlassStyle.current
     GlassSurface(
-        modifier = modifier.size(24.dp),
+        modifier = modifier.size(24.dp).semantics { contentDescription = "$name: kaldır" },
         shape = CircleShape,
         glassTint = if (style.isLight) Color(0xFFE9EAEE) else Color(0xFF2A2C33),
         glassAlpha = 0.9f,

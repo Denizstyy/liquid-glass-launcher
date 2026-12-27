@@ -239,7 +239,7 @@ fun GlassSurface(
             .clip(shape)
             .then(
                 if (clickable) {
-                    Modifier.semantics {
+                    Modifier.semantics(mergeDescendants = true) {
                         role = Role.Button
                         if (onClick != null) onClick { currentOnClick?.invoke(); true }
                         if (onLongClick != null) onLongClick { currentOnLongClick?.invoke(); true }

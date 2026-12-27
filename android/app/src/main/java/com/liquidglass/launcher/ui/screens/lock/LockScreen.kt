@@ -1,5 +1,10 @@
 package com.liquidglass.launcher.ui.screens.lock
 
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.text.TextAutoSize
 import android.app.AlarmManager
 import android.content.BroadcastReceiver
@@ -140,9 +145,9 @@ fun LockScreen(
     val heightHolder = remember { floatArrayOf(1f) }
     var unlocking by remember { mutableStateOf(false) }
 
-    fun settle(velocityY: Float) {
+    fun settle(velocityY: Float, unlock: Boolean = false) {
         if (unlocking) return
-        val pass = progress.value > 0.22f || velocityY < -1600f
+        val pass = unlock || progress.value > 0.22f || velocityY < -1600f
         scope.launch {
             if (pass) {
                 unlocking = true
@@ -280,7 +285,7 @@ fun LockScreen(
                     }
                 }
             }
-            BottomBar(model, model.settings.lockShowShortcuts, onToggleTorch, onCamera)
+            BottomBar(model, model.settings.lockShowShortcuts, onUnlock = { settle(0f, unlock = true) }, onToggleTorch, onCamera)
         }
         AnimatedVisibility(
             visible = model.preview,
@@ -462,6 +467,7 @@ private fun NotificationCard(notification: LockNotification, app: AppInfo?, onOp
         GlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
+                .semantics { customActions = listOf(CustomAccessibilityAction("Bildirimi sil") { onDismiss(); true }) }
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                 .graphicsLayer { alpha = (1f - abs(offsetX.value) / widthPx).coerceIn(0f, 1f) }
                 .draggable(
@@ -526,7 +532,7 @@ private fun NotificationCard(notification: LockNotification, app: AppInfo?, onOp
 }
 
 @Composable
-private fun BottomBar(model: LockScreenModel, shortcuts: Boolean, onToggleTorch: () -> Unit, onCamera: () -> Unit) {
+private fun BottomBar(model: LockScreenModel, shortcuts: Boolean, onUnlock: () -> Unit, onToggleTorch: () -> Unit, onCamera: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -538,7 +544,16 @@ private fun BottomBar(model: LockScreenModel, shortcuts: Boolean, onToggleTorch:
         } else {
             Spacer(Modifier.size(54.dp))
         }
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        // A screen reader cannot swipe up, so the hint is also a button for it.
+        Column(
+            Modifier
+                .weight(1f)
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    onClick("Kilidi aç") { onUnlock(); true }
+                },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Text(
                 if (model.isUnlocked) "Açmak için yukarı kaydır" else "Kilidi açmak için yukarı kaydır",
                 color = Color.White.copy(alpha = 0.85f),
