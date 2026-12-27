@@ -27,6 +27,8 @@ data class DragPayload(val item: HomeItem, val source: DragSource)
 sealed interface DropTarget {
     data class Cell(val page: Int, val x: Int, val y: Int, val mergeWithId: String? = null) : DropTarget
     data class Dock(val index: Int, val mergeWithId: String? = null) : DropTarget
+    /** A new place in the folder the app is already in. */
+    data class InFolder(val folderId: String, val index: Int) : DropTarget
     data object RemoveFromHome : DropTarget
     data object Uninstall : DropTarget
     data object None : DropTarget
@@ -375,6 +377,19 @@ object LayoutEngine {
             }
         }
 
+    fun moveInFolder(layout: LauncherLayout, folderId: String, appKey: String, index: Int): LauncherLayout =
+        replaceItem(layout, folderId) { item ->
+            if (item is HomeItem.Folder && appKey in item.folder.appKeys) {
+                item.copy(folder = item.folder.copy(appKeys = moved(item.folder.appKeys, appKey, index)))
+            } else {
+                item
+            }
+        }
+
+    /** [list] with [element] taken out and put back at [index]. */
+    fun <T> moved(list: List<T>, element: T, index: Int): List<T> =
+        (list - element).toMutableList().apply { add(index.coerceIn(0, size), element) }
+
     fun renameFolder(layout: LauncherLayout, folderId: String, name: String): LauncherLayout =
         replaceItem(layout, folderId) { item ->
             if (item is HomeItem.Folder) item.copy(folder = item.folder.copy(name = name)) else item
@@ -394,6 +409,10 @@ object LayoutEngine {
         val from = payload.source
         // Back into the folder it came from: taking it out first could have dissolved the folder.
         if (from is DragSource.Folder && target.mergeId == from.folderId) return DropOutcome(layout, accepted = true)
+        if (target is DropTarget.InFolder) {
+            val app = item as? HomeItem.App ?: return DropOutcome(layout, accepted = false)
+            return DropOutcome(moveInFolder(layout, target.folderId, app.appKey, target.index), accepted = true)
+        }
         val base = when (val source = from) {
             is DragSource.Folder -> {
                 val app = item as? HomeItem.App ?: return DropOutcome(layout, accepted = false)
@@ -415,6 +434,7 @@ object LayoutEngine {
             }
             is DropTarget.Cell -> dropOnCell(layout, base, payload, target, grid, folderNameFor)
             is DropTarget.Dock -> dropOnDock(layout, base, payload, target, grid, folderNameFor)
+            is DropTarget.InFolder -> DropOutcome(layout, accepted = false)
         }
     }
 
