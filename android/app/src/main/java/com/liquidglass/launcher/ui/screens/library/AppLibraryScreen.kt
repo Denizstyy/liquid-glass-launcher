@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.library
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.liquidglass.launcher.ui.components.glide
 import com.liquidglass.launcher.ui.components.Timing
 import androidx.compose.ui.graphics.graphicsLayer
@@ -148,7 +150,7 @@ fun AppLibraryScreen(
                         inputTransformation = InputTransformation.maxLengthTrim(60),
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = style.content),
                         cursorBrush = SolidColor(style.accent),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).semantics { contentDescription = "Uygulama Kütüphanesi'nde ara" },
                         decorator = { inner ->
                             Box(contentAlignment = Alignment.CenterStart) {
                                 if (filter.isEmpty()) {
@@ -159,7 +161,7 @@ fun AppLibraryScreen(
                         },
                     )
                     if (filter.isNotEmpty()) {
-                        Box(Modifier.glassTapTarget { filterState.clearText() }) { GlassGlyph(Glyph.Close, style.secondaryContent, size = 15.dp) }
+                        Box(Modifier.semantics { contentDescription = "Aramayı temizle" }.glassTapTarget { filterState.clearText() }) { GlassGlyph(Glyph.Close, style.secondaryContent, size = 15.dp) }
                     }
                 }
             }
@@ -259,11 +261,12 @@ private fun LibraryIcon(app: AppInfo?, size: Dp, onAppTap: (AppInfo, Rect?) -> U
         return
     }
     Box(
-        Modifier.launcherItemGestures(
+        Modifier.semantics { contentDescription = app.label }.launcherItemGestures(
             key = app.key,
             allowDragStart = { false },
             onTap = { bounds -> onAppTap(app, bounds) },
             onDragStart = { onAppLongPress(app) },
+            onMenu = { onAppLongPress(app) },
         ),
     ) {
         AppIconImage(app, size)
@@ -326,6 +329,7 @@ private fun AlphabeticalList(sections: List<AlphaSection>, onAppTap: (AppInfo, R
                                 allowDragStart = { false },
                                 onTap = { bounds -> onAppTap(app, bounds) },
                                 onDragStart = { onAppLongPress(app) },
+                                onMenu = { onAppLongPress(app) },
                             )
                             .padding(horizontal = 18.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -384,6 +388,7 @@ private fun ExpandedCategory(group: LibraryCategory, iconSize: Dp, onAppTap: (Ap
                                     allowDragStart = { false },
                                     onTap = { bounds -> onAppTap(app, bounds) },
                                     onDragStart = { onAppLongPress(app) },
+                                    onMenu = { onAppLongPress(app) },
                                 ),
                             )
                         }

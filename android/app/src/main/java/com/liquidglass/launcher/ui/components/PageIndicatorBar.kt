@@ -1,5 +1,10 @@
 package com.liquidglass.launcher.ui.components
 
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -36,13 +41,15 @@ import kotlin.math.abs
 /**
  * iOS page dots in a glass pill. Tap opens Spotlight; sliding a finger across scrubs pages.
  * The last dot is the App Library. Dot activity is computed in the draw phase from the pager
- * position, so scrolling never recomposes this bar.
+ * position, so scrolling never recomposes this bar. [onEdit] is for screen readers, which cannot
+ * press and hold an empty spot of the home screen.
  */
 @Composable
 fun PageIndicatorBar(
     pagerState: PagerState,
     homePageCount: Int,
     onSearchClick: () -> Unit,
+    onEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val style = LocalGlassStyle.current
@@ -52,12 +59,18 @@ fun PageIndicatorBar(
     val dotSpacing = 14.dp
     val leading = 13.dp + 8.dp
     val onSearch by rememberUpdatedState(onSearchClick)
+    val edit by rememberUpdatedState(onEdit)
 
     val motion = LocalMotion.current
     GlassSurface(
         modifier = modifier
             .height(30.dp)
-            .semantics { contentDescription = "Sayfa ${pagerState.currentPage + 1} / $totalDots. Aramak için dokun" },
+            .semantics(mergeDescendants = true) {
+                contentDescription = "Sayfa ${pagerState.currentPage + 1} / $totalDots"
+                role = Role.Button
+                onClick("Ara") { onSearch(); true }
+                customActions = listOf(CustomAccessibilityAction("Ana ekranı düzenle") { edit(); true })
+            },
         shape = RoundedCornerShape(15.dp),
         contentAlignment = Alignment.Center,
     ) {
