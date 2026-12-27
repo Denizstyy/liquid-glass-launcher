@@ -113,6 +113,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.liquidglass.launcher.data.apps.AppShortcut
 import com.liquidglass.launcher.data.apps.IconCache
 import com.liquidglass.launcher.data.widgets.LauncherWidgetHostManager
 import com.liquidglass.launcher.model.GridConfig
@@ -335,7 +336,7 @@ fun HomeScreen(
         val hoverTarget: State<DropTarget> = remember {
             derivedStateOf {
                 val payload = dragState.payload
-                if (payload == null) {
+                if (payload == null || dragState.isHeld) {
                     DropTarget.None
                 } else {
                     val s = stateRef.value
@@ -345,15 +346,18 @@ fun HomeScreen(
                 }
             }
         }
-        val onRelease: () -> Unit = remember(viewModel) {
-            {
+        val onRelease: (Boolean) -> Unit = remember(viewModel) {
+            { cancelled ->
                 val target = hoverTarget.value
-                dragState.end()?.let { viewModel.onDrop(it, target) }
+                val held = dragState.isHeld
+                dragState.end()?.let {
+                    if (!held) viewModel.onDrop(it, target) else if (!cancelled) viewModel.onHeldInPlace(it)
+                }
             }
         }
         LaunchedEffect(dragState, pagerState) {
             snapshotFlow {
-                if (!dragState.isDragging) {
+                if (!dragState.isDragging || dragState.isHeld) {
                     0
                 } else {
                     val g = dragState.gridRect
@@ -384,7 +388,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .onSizeChanged { viewport.value = it }
-                    .dragTracker(dragState, onRelease),
+                    .dragTracker(dragState, onMoved = viewModel::onDragStarted, onRelease = onRelease),
             ) {
                 // The home layer shrinks a little under a sheet; past its edges code mode shows its own
                 // page, not the phone's wallpaper.
@@ -526,7 +530,7 @@ fun HomeScreen(
                 }
 
                 AnimatedVisibility(
-                    visible = dragState.isDragging,
+                    visible = dragState.isDragging && !dragState.isHeld,
                     enter = fadeIn(glide(motion, Timing.FOLDER)) + slideInVertically(glide(motion, Timing.FOLDER)) { if (motion == MotionLevel.REDUCED) 0 else -it },
                     exit = fadeOut(glide(motion, Timing.FOLDER)) + slideOutVertically(glide(motion, Timing.FOLDER)) { if (motion == MotionLevel.REDUCED) 0 else -it },
                     modifier = Modifier.align(Alignment.TopCenter),
@@ -566,11 +570,10 @@ fun HomeScreen(
                             onAppTap = { app, bounds -> viewModel.onAppTap(app, bounds) },
                             onAppDragStart = { app, info ->
                                 val payload = DragPayload(HomeItem.App(LayoutEngine.newId("app"), app.key), DragSource.Folder(folder.id))
-                                dragState.start(payload, info)
-                                viewModel.onDragStarted(payload)
+                                dragState.start(payload, info, arranging = state.isJiggleMode)
+                                if (state.isJiggleMode) viewModel.onDragStarted(payload)
                             },
                             onRemoveFromFolder = { key -> viewModel.moveOutOfFolder(folder.id, key) },
-                            onEnterJiggle = viewModel::enterJiggle,
                         )
                     }
                 }
@@ -630,22 +633,33 @@ fun HomeScreen(
                     enter = sheetEnter(motion),
                     exit = sheetExit(motion),
                 ) {
-                    // Keeps the last app while the sheet fades out.
-                    var shownKey by remember { mutableStateOf<String?>(null) }
-                    (state.overlay as? Overlay.AppActions)?.let { shownKey = it.appKey }
-                    val key = shownKey
-                    val app = key?.let { state.apps[it] }
-                    val onHome = remember(key, state.layout) { key != null && key in LayoutEngine.keysOnHome(state.layout) }
+                    // Keeps the last app, and what could be done with it, while the sheet fades out.
+                    val asked = state.overlay as? Overlay.AppActions
+                    val overlay = held(asked, hold = asked == null)
+                    val app = held(asked?.let { state.apps[it.appKey] }, hold = asked == null)
+                    val place = held(asked?.let { appPlace(state.layout, it, state.grid) }, hold = asked == null)
                     AppActionsSheet(
                         app = app,
-                        onHome = onHome,
-                        onAddToHome = { key?.let(viewModel::addToHome) },
-                        onOpen = {
-                            viewModel.dismissOverlay()
-                            app?.let { viewModel.onAppTap(it, null) }
+                        place = place ?: AppPlace(),
+                        shortcuts = state.appShortcuts,
+                        actions = remember(viewModel, overlay, app) {
+                            object : AppActions {
+                                override fun open() {
+                                    viewModel.dismissOverlay()
+                                    app?.let { viewModel.onAppTap(it, null) }
+                                }
+                                override fun openShortcut(shortcut: AppShortcut) = viewModel.openShortcut(shortcut)
+                                override fun addToHome() { overlay?.let { viewModel.addToHome(it.appKey) } }
+                                override fun addToDock() { overlay?.let { viewModel.addToDock(it) } }
+                                override fun moveOffDock() { overlay?.let { viewModel.moveOffDock(it) } }
+                                override fun takeOutOfFolder() { overlay?.let { viewModel.takeOutOfFolder(it) } }
+                                override fun removeFromHome() { overlay?.itemId?.let(viewModel::removeFromHome) }
+                                override fun editHome() = viewModel.editHome()
+                                override fun appDetails() { app?.let(viewModel::openAppDetails) }
+                                override fun uninstall() { app?.let(viewModel::requestUninstall) }
+                                override fun dismiss() = viewModel.dismissOverlay()
+                            }
                         },
-                        onUninstall = { viewModel.requestUninstall(it) },
-                        onDismiss = viewModel::dismissOverlay,
                     )
                 }
                 AnimatedVisibility(
@@ -1092,8 +1106,8 @@ private fun HomeItemCell(
                 onTap = { bounds -> viewModel.onItemTap(item, bounds) },
                 onDragStart = { info ->
                     val payload = DragPayload(item, source)
-                    dragState.start(payload, info)
-                    viewModel.onDragStarted(payload)
+                    dragState.start(payload, info, arranging = isJiggleState.value)
+                    if (isJiggleState.value) viewModel.onDragStarted(payload)
                 },
                 pass = if (item is HomeItem.AndroidWidget) PointerEventPass.Initial else PointerEventPass.Main,
                 // A long press that starts on a widget's button is still for the widget.

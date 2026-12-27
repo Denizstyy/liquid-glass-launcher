@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,8 +23,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.liquidglass.launcher.data.apps.AppShortcut
 import com.liquidglass.launcher.model.AppInfo
+import com.liquidglass.launcher.model.GridConfig
+import com.liquidglass.launcher.model.LauncherLayout
+import com.liquidglass.launcher.ui.components.GlassActionRow
+import com.liquidglass.launcher.ui.components.GlassGlyph
+import com.liquidglass.launcher.ui.components.glassTapTarget
 import com.liquidglass.launcher.model.HomeItem
 import com.liquidglass.launcher.ui.components.AppIconImage
 import android.os.Build
@@ -136,39 +150,88 @@ val SCREEN_LOCK_ACCESS_TEXT: String = "Android, bir uygulamanın ekranı kilitle
     }) +
     "\n\nBazı banka uygulamaları açık erişilebilirlik hizmetleri için uyarı gösterebilir; istediğin an kapatabilirsin."
 
-/** Long-press actions for an app in the App Library or search. */
+/** Where an app is on the home screen, as far as its menu has to know. */
+data class AppPlace(
+    /** Anywhere on the home screen, folders included. */
+    val onHome: Boolean = false,
+    /** The menu was opened on its own icon there. */
+    val heldOnHome: Boolean = false,
+    val inDock: Boolean = false,
+    val inFolder: Boolean = false,
+    val dockHasRoom: Boolean = false,
+)
+
+fun appPlace(layout: LauncherLayout, menu: Overlay.AppActions, grid: GridConfig): AppPlace = AppPlace(
+    onHome = menu.appKey in LayoutEngine.keysOnHome(layout),
+    heldOnHome = menu.itemId != null || menu.folderId != null,
+    inDock = layout.dock.any { it.id == menu.itemId },
+    inFolder = menu.folderId != null,
+    dockHasRoom = layout.dock.size < grid.dockCapacity,
+)
+
+interface AppActions {
+    fun open()
+    fun openShortcut(shortcut: AppShortcut)
+    fun addToHome()
+    fun addToDock()
+    fun moveOffDock()
+    fun takeOutOfFolder()
+    fun removeFromHome()
+    fun editHome()
+    fun appDetails()
+    fun uninstall()
+    fun dismiss()
+}
+
+/** The menu of an app: its own shortcuts first, then what the launcher can do with it. */
 @Composable
-fun AppActionsSheet(
-    app: AppInfo?,
-    onHome: Boolean,
-    onAddToHome: () -> Unit,
-    onOpen: () -> Unit,
-    onUninstall: (AppInfo) -> Unit,
-    onDismiss: () -> Unit,
-) {
+fun AppActionsSheet(app: AppInfo?, place: AppPlace, shortcuts: List<AppShortcut>, actions: AppActions) {
     val style = LocalGlassStyle.current
-    GlassAlert(onDismiss) {
+    GlassAlert(actions::dismiss) {
         if (app == null) {
             Text("Uygulama bulunamadı", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
-            GlassPillButton(onClick = onDismiss, text = "Tamam", modifier = Modifier.fillMaxWidth())
+            GlassPillButton(onClick = actions::dismiss, text = "Tamam", modifier = Modifier.fillMaxWidth())
             return@GlassAlert
         }
         AppIconImage(app, 56.dp)
         Text(app.label, style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
-        Text(
-            if (onHome) "Bu uygulama zaten ana ekranda." else "Ana ekrana ekleyince bulunduğun sayfaya, yer yoksa sonraki boş yere yerleşir.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = style.secondaryContent,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(6.dp))
-        if (!onHome) {
-            GlassPillButton(onClick = onAddToHome, text = "Ana Ekrana Ekle", glyph = Glyph.Plus, accent = true, modifier = Modifier.fillMaxWidth())
+        Column {
+            shortcuts.forEach { shortcut -> ShortcutRow(shortcut) { actions.openShortcut(shortcut) } }
+            if (shortcuts.isNotEmpty()) {
+                Spacer(Modifier.padding(horizontal = 18.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(style.content.copy(alpha = 0.14f)))
+            }
+            if (!place.heldOnHome) GlassActionRow("Aç", actions::open, glyph = Glyph.Play)
+            if (!place.onHome) GlassActionRow("Ana Ekrana Ekle", actions::addToHome, glyph = Glyph.Plus)
+            if (place.dockHasRoom && !place.inDock && (place.heldOnHome || !place.onHome)) {
+                GlassActionRow("Dock'a Ekle", actions::addToDock, glyph = Glyph.Plus)
+            }
+            if (place.inDock) GlassActionRow("Dock'tan Sayfaya Taşı", actions::moveOffDock, glyph = Glyph.Home)
+            if (place.inFolder) GlassActionRow("Klasörden Çıkar", actions::takeOutOfFolder, glyph = Glyph.Minus)
+            if (place.heldOnHome && !place.inFolder) GlassActionRow("Ana Ekrandan Kaldır", actions::removeFromHome, glyph = Glyph.Minus)
+            if (place.heldOnHome) GlassActionRow("Ana Ekranı Düzenle", actions::editHome, glyph = Glyph.Grid)
+            GlassActionRow("Uygulama Bilgisi", actions::appDetails, glyph = Glyph.List)
+            if (!app.isSystemApp) GlassActionRow("Uygulamayı Sil", actions::uninstall, glyph = Glyph.Trash, destructive = true)
         }
-        GlassPillButton(onClick = onOpen, text = "Aç", modifier = Modifier.fillMaxWidth())
-        if (!app.isSystemApp) {
-            GlassPillButton(onClick = { onUninstall(app) }, text = "Uygulamayı Sil", glyph = Glyph.Trash, destructive = true, modifier = Modifier.fillMaxWidth())
+        GlassPillButton(onClick = actions::dismiss, text = "Vazgeç", modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun ShortcutRow(shortcut: AppShortcut, onClick: () -> Unit) {
+    val style = LocalGlassStyle.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassTapTarget(onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (shortcut.icon != null) {
+            Image(shortcut.icon, contentDescription = null, modifier = Modifier.size(26.dp).clip(CircleShape))
+        } else {
+            GlassGlyph(Glyph.Bolt, style.content, size = 26.dp)
         }
-        GlassPillButton(onClick = onDismiss, text = "Vazgeç", modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.width(8.dp))
+        Text(shortcut.label, style = MaterialTheme.typography.bodyLarge, color = style.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

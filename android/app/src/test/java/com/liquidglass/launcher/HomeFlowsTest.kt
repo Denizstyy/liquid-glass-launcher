@@ -235,7 +235,8 @@ class HomeFlowsTest {
         rule.onNodeWithText("Oyun 1").performTouchInput { longClick() }
         settle()
         assertNotNull("the folder fell apart", LayoutEngine.findFolder(vm.uiState.value.layout, folder.id))
-        assertTrue(vm.uiState.value.isJiggleMode)
+        val menu = vm.uiState.value.overlay as? Overlay.AppActions
+        assertEquals("the menu of the held app", keys[0], menu?.appKey)
         assertEquals("the folder closed", folder.id, vm.uiState.value.openFolderId)
     }
 
