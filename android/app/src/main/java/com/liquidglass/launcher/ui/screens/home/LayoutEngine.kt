@@ -295,6 +295,10 @@ object LayoutEngine {
         if (installedOrdered.isEmpty()) return layout
         val installed = installedOrdered.toHashSet()
         var result = prune(follow(layout, heirsOf(keysOnHome(layout), layout.knownAppKeys, installed)), installed)
+        // Shortcuts go with their app. Not every app that offers them has an icon of its own, so only those known to be gone.
+        val here = installed.mapTo(HashSet()) { it.substringBefore('/') }
+        val left = layout.knownAppKeys.mapTo(HashSet()) { it.substringBefore('/') } - here
+        shortcuts(result).filter { it.packageName in left }.forEach { result = removeEmptyPages(removeItem(result, it.id)) }
         // Newly installed apps are placed only if the user wants that; they are in the App Library anyway
         // and can be added to the home screen from there or from search.
         if (placeNew && layout.knownAppKeys.isNotEmpty()) {
@@ -309,6 +313,9 @@ object LayoutEngine {
         layout.dock.forEach { set.addAll(it.appKeys) }
         return set
     }
+
+    fun shortcuts(layout: LauncherLayout): List<HomeItem.Shortcut> =
+        (layout.pages.flatMap { it.items } + layout.dock).filterIsInstance<HomeItem.Shortcut>()
 
     fun widgetIds(layout: LauncherLayout): Set<Int> =
         layout.pages.flatMap { it.items }.filterIsInstance<HomeItem.AndroidWidget>().mapTo(HashSet()) { it.appWidgetId }
@@ -383,6 +390,23 @@ object LayoutEngine {
     fun ensureTrailingEmptyPage(layout: LauncherLayout): LauncherLayout {
         val last = layout.pages.lastOrNull()
         return if (last != null && last.items.isEmpty()) layout else layout.copy(pages = layout.pages + HomePage(newId("page")))
+    }
+
+    /** Puts [item] back where it was: on [page], or in the dock when that is null; near it when the place is taken. */
+    fun putBack(layout: LauncherLayout, item: HomeItem, page: Int?, grid: GridConfig): LauncherLayout {
+        if (item is HomeItem.App && item.appKey in keysOnHome(layout)) return layout
+        if (page == null && layout.dock.size < grid.dockCapacity) {
+            return layout.copy(dock = reindexDock(layout.dock.toMutableList().apply { add(item.x.coerceIn(0, size), item) }))
+        }
+        val pages = layout.pages.toMutableList()
+        val index = (page ?: 0).coerceIn(0, pages.size)
+        if (index == pages.size) pages += HomePage(newId("page"))
+        val at = pages[index]
+        if (page != null && fits(occupancy(at.items, grid), item.x, item.y, item.spanX, item.spanY, grid)) {
+            pages[index] = at.copy(items = at.items + item)
+            return layout.copy(pages = pages)
+        }
+        return placeAnywhere(layout.copy(pages = pages), item, grid, index)
     }
 
     private fun reindexDock(dock: List<HomeItem>): List<HomeItem> =

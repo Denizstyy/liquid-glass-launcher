@@ -1,6 +1,8 @@
 package com.liquidglass.launcher.data.apps
 
+import android.content.ComponentName
 import android.content.Context
+import android.graphics.Rect
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.graphics.drawable.Drawable
@@ -14,6 +16,12 @@ import androidx.core.graphics.drawable.toBitmap
 import com.liquidglass.launcher.model.AppInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** What another app asked to put on the home screen and the user agreed to. */
+sealed interface PinnedItem {
+    data class Shortcut(val packageName: String, val id: String, val label: String) : PinnedItem
+    data class Widget(val provider: ComponentName) : PinnedItem
+}
 
 /** A quick action an app offers for its icon, such as "Yeni gizli sekme". */
 class AppShortcut(val info: ShortcutInfo, val label: String, val icon: ImageBitmap?)
@@ -66,6 +74,40 @@ class AppShortcuts(context: Context) {
     } catch (e: RuntimeException) { // disabled or gone since the menu was opened
         Log.w(TAG, "Shortcut ${shortcut.info.id} did not start", e)
         false
+    }
+
+    fun startPinned(packageName: String, id: String, bounds: Rect?, options: Bundle?): Boolean = try {
+        launcherApps?.startShortcut(packageName, id, bounds, options, Process.myUserHandle())
+        launcherApps != null
+    } catch (e: RuntimeException) { // gone with its app's data, or this is not the default launcher any more
+        Log.w(TAG, "Pinned shortcut of $packageName did not start", e)
+        false
+    }
+
+    private fun pinned(service: LauncherApps, packageName: String): List<ShortcutInfo> = service.getShortcuts(
+        LauncherApps.ShortcutQuery().setPackage(packageName).setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED),
+        Process.myUserHandle(),
+    ).orEmpty()
+
+    suspend fun pinnedIcon(packageName: String, id: String): Drawable? = withContext(Dispatchers.IO) {
+        try {
+            val service = launcherApps ?: return@withContext null
+            pinned(service, packageName).firstOrNull { it.id == id }?.let { service.getShortcutIconDrawable(it, DisplayMetrics.DENSITY_XXHIGH) }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "No icon for a shortcut of $packageName", e)
+            null
+        }
+    }
+
+    /** Tells Android which shortcuts of [packageName] are on the home screen: exactly [ids]. */
+    suspend fun setPinned(packageName: String, ids: List<String>): Boolean = withContext(Dispatchers.IO) {
+        try {
+            launcherApps?.pinShortcuts(packageName, ids, Process.myUserHandle())
+            launcherApps != null
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Shortcuts of $packageName could not be pinned", e)
+            false
+        }
     }
 
     private companion object {

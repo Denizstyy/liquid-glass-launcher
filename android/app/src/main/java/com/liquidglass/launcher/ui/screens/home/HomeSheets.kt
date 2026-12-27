@@ -116,6 +116,7 @@ fun RemovalSheet(
                 "İçindeki uygulamalar Uygulama Kütüphanesi'nde kalmaya devam eder.",
                 "Klasörü Kaldır",
             )
+            is HomeItem.Shortcut -> Triple("“${item.label}” kısayolu kaldırılsın mı?", "Uygulaması yerinde kalır.", "Kısayolu Kaldır")
             is HomeItem.BuiltInWidget -> Triple("“${item.type.displayName}” widget'ı kaldırılsın mı?", null, "Widget'ı Kaldır")
             is HomeItem.AndroidWidget -> Triple("Widget kaldırılsın mı?", null, "Widget'ı Kaldır")
             null -> Triple("Öğe bulunamadı", null, "Tamam")
@@ -282,6 +283,7 @@ fun appPlace(layout: LauncherLayout, menu: Overlay.AppActions, grid: GridConfig,
 interface AppActions {
     fun open()
     fun openShortcut(shortcut: AppShortcut)
+    fun pinShortcut(shortcut: AppShortcut)
     fun addToHome()
     fun addToDock()
     fun moveOffDock()
@@ -308,7 +310,7 @@ fun AppActionsSheet(app: AppInfo?, place: AppPlace, shortcuts: List<AppShortcut>
         AppIconImage(app, 56.dp)
         Text(app.label, style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
         Column {
-            shortcuts.forEach { shortcut -> ShortcutRow(shortcut) { actions.openShortcut(shortcut) } }
+            shortcuts.forEach { shortcut -> ShortcutRow(shortcut, onClick = { actions.openShortcut(shortcut) }, onPin = { actions.pinShortcut(shortcut) }.takeUnless { place.locked }) }
             if (shortcuts.isNotEmpty()) {
                 Spacer(Modifier.padding(horizontal = 18.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(style.content.copy(alpha = 0.14f)))
             }
@@ -331,21 +333,32 @@ fun AppActionsSheet(app: AppInfo?, place: AppPlace, shortcuts: List<AppShortcut>
 }
 
 @Composable
-private fun ShortcutRow(shortcut: AppShortcut, onClick: () -> Unit) {
+private fun ShortcutRow(shortcut: AppShortcut, onClick: () -> Unit, onPin: (() -> Unit)?) {
     val style = LocalGlassStyle.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .glassTapTarget(onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (shortcut.icon != null) {
-            Image(shortcut.icon, contentDescription = null, modifier = Modifier.size(26.dp).clip(CircleShape))
-        } else {
-            GlassGlyph(Glyph.Bolt, style.content, size = 26.dp)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .glassTapTarget(onClick)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (shortcut.icon != null) {
+                Image(shortcut.icon, contentDescription = null, modifier = Modifier.size(26.dp).clip(CircleShape))
+            } else {
+                GlassGlyph(Glyph.Bolt, style.content, size = 26.dp)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(shortcut.label, style = MaterialTheme.typography.bodyLarge, color = style.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Spacer(Modifier.width(8.dp))
-        Text(shortcut.label, style = MaterialTheme.typography.bodyLarge, color = style.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (onPin != null) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .glassTapTarget(onPin)
+                    .semantics { contentDescription = "${shortcut.label} kısayolunu ana ekrana ekle" },
+                contentAlignment = Alignment.Center,
+            ) { GlassGlyph(Glyph.Plus, style.secondaryContent, size = 18.dp) }
+        }
     }
 }

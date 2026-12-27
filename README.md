@@ -2,9 +2,15 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.14.0 ile gelenler
+## Android 1.15.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **"Ana ekrana ekle" artık çalışıyor.** Tarayıcıdaki bir sayfa, bir sohbet ya da başka bir uygulamanın önerdiği kısayol ve widget ana ekrana konabilir. Önceki sürümlerde bu istekler hiçbir şey yapmıyordu.
+- **Uygulama menüsündeki kısayolları ana ekrana koyun.** Uygulamaya uzun basın, kısayolun yanındaki + simgesine dokunun.
+- **Geri al.** Ana ekrandan kaldırdığınız simge, klasör ya da widget birkaç saniye içinde tek dokunuşla yerine döner.
+
+### 1.14.0 ile gelmişti
 
 - **Daha hızlı açılış.** Ana ekran, telefon uygulama listesini hazırlayana kadar boş beklemez: son bilinen uygulamalarla hemen gelir, değişiklikler ardından işlenir.
 - **Aşağı kaydırınca ne açılacağını seçin.** Ayarlar › Ana Ekran'da arama, bildirim paneli ya da hiçbiri.

@@ -200,6 +200,12 @@ class MainActivity : ComponentActivity() {
     private fun handleEvent(event: LauncherEvent) {
         when (event) {
             is LauncherEvent.LaunchApp -> launchApp(event.app, event.sourceBounds)
+            is LauncherEvent.LaunchPinned -> {
+                val bounds = event.sourceBounds?.takeIf { it.width > 0f && it.height > 0f }
+                if (!container.appShortcuts.startPinned(event.item.packageName, event.item.shortcutId, bounds?.let(::androidRect), bounds?.let(::growFrom))) {
+                    toast("“${event.item.label}” artık açılamıyor; uygulaması onu kaldırmış olabilir")
+                }
+            }
             is LauncherEvent.LaunchShortcut -> if (!container.appShortcuts.start(event.shortcut)) toast("Kısayol açılamadı")
             is LauncherEvent.Uninstall -> safeStart(
                 Intent(Intent.ACTION_DELETE, Uri.fromParts("package", event.app.packageName, null))
@@ -239,15 +245,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun androidRect(r: androidx.compose.ui.geometry.Rect) =
+        android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
+
+    /** What opens grows out of its icon. */
+    private fun growFrom(r: androidx.compose.ui.geometry.Rect): Bundle? =
+        ActivityOptions.makeScaleUpAnimation(window.decorView, r.left.toInt(), r.top.toInt(), r.width.toInt(), r.height.toInt()).toBundle()
+
     private fun launchApp(app: AppInfo, bounds: androidx.compose.ui.geometry.Rect?) {
         val intent = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(app.componentName)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         val options = bounds?.takeIf { it.width > 0f && it.height > 0f }?.let { rect ->
-            intent.sourceBounds = android.graphics.Rect(rect.left.toInt(), rect.top.toInt(), rect.right.toInt(), rect.bottom.toInt())
-            val root: View = window.decorView
-            ActivityOptions.makeScaleUpAnimation(root, rect.left.toInt(), rect.top.toInt(), rect.width.toInt(), rect.height.toInt()).toBundle()
+            intent.sourceBounds = androidRect(rect)
+            growFrom(rect)
         }
         try {
             startActivity(intent, options)
