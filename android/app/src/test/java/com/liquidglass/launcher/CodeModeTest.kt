@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.os.Looper
 import android.os.SystemClock
@@ -42,6 +43,9 @@ class CodeModeTest {
 
     private val width = 1233
     private val height = 2673
+
+    /** Just under the clock card at the top of the home screen. */
+    private val belowClock = 760
 
     // Where things are on the 411 x 891 dp screen, in pixels.
     private val exitX = 1110f
@@ -90,6 +94,8 @@ class CodeModeTest {
             Thread.sleep(4)
         }
     }
+
+    private fun minute() = System.currentTimeMillis() / 60_000
 
     private fun layOut(activity: MainActivity) = activity.window.decorView.apply {
         measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
@@ -156,6 +162,7 @@ class CodeModeTest {
     @Test @Config(sdk = [28]) fun holdingForThreeSecondsOpensTheModeAndLeavingRestoresEverything() = run { activity, vm, finger ->
         val app = ApplicationProvider.getApplicationContext<LauncherApplication>()
         val before = vm.uiState.value
+        val startMinute = minute()
         picture(activity, "android-code-before")
 
         // Empty space in the lower half of the page.
@@ -208,10 +215,11 @@ class CodeModeTest {
         assertEquals(before.isJiggleMode, after.isJiggleMode)
         assertNull("its backdrop is freed", vm.codeWallpaper.value)
         picture(activity, "android-code-after")
-        assertTrue(
-            "the home screen looks as it did",
-            File("build/screenshots/android-code-before.png").readBytes().contentEquals(File("build/screenshots/android-code-after.png").readBytes()),
-        )
+        // The clock at the top moves on when a minute ends in between; everything below it must match.
+        val pictures = listOf("before", "after").map { BitmapFactory.decodeFile("build/screenshots/android-code-$it.png") }
+        val top = if (minute() == startMinute) 0 else belowClock
+        val (was, now) = pictures.map { p -> IntArray(width * (height - top)).also { p.getPixels(it, 0, width, 0, top, width, height - top) } }
+        assertTrue("the home screen looks as it did", was.contentEquals(now))
     }
 
     @Test @Config(sdk = [35]) fun holdingAnIconPutsItBackWhereItWas() = run { _, vm, finger ->
