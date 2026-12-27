@@ -13,6 +13,7 @@ import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.liquidglass.tini.TiniModelInfo
 import com.liquidglass.code.CODE_HOLD_RING_MS
 import com.liquidglass.code.CodeHoldRing
 import com.liquidglass.code.CodeHoldState
@@ -280,10 +281,12 @@ fun HomeScreen(
                 withContext(Dispatchers.Main.immediate) {
                     viewModel.events.collect { event ->
                         when (event) {
-                            // The pages are not on the screen in code mode, and scrolling would wait for them.
-                            is LauncherEvent.ScrollToPage -> if (!stateRef.value.isCodeMode) {
+                            is LauncherEvent.ScrollToPage -> {
                                 val target = event.page.coerceIn(0, homePagesState.value)
-                                if (event.animate && motionRef.value != MotionLevel.REDUCED) {
+                                if (stateRef.value.isCodeMode) {
+                                    // The pages are not on the screen, and scrolling would wait for them.
+                                    pagerState.requestScrollToPage(target)
+                                } else if (event.animate && motionRef.value != MotionLevel.REDUCED) {
                                     launch { pagerState.animateScrollToPage(target, animationSpec = glide(motionRef.value, Timing.PAGE, EaseOutCubic)) }
                                 } else {
                                     pagerState.scrollToPage(target)
@@ -301,8 +304,9 @@ fun HomeScreen(
         }
 
         LaunchedEffect(pagerState) {
-            snapshotFlow { pagerState.settledPage }
-                .collect { page -> viewModel.onCurrentPageChanged(page, page >= homePagesState.value) }
+            // Adding or removing a page can turn the page in view into the library, or the other way round.
+            snapshotFlow { pagerState.settledPage to homePagesState.value }
+                .collect { (page, homeCount) -> viewModel.onCurrentPageChanged(page, page >= homeCount) }
         }
         LaunchedEffect(pagerState) {
             snapshotFlow { parallax() }
@@ -321,7 +325,7 @@ fun HomeScreen(
         val hoverTarget: State<DropTarget> = remember {
             derivedStateOf {
                 val payload = dragState.payload
-                if (payload == null || !dragState.hasMoved) {
+                if (payload == null || dragState.isHeld) {
                     DropTarget.None
                 } else {
                     val s = stateRef.value
@@ -334,15 +338,15 @@ fun HomeScreen(
         val onRelease: (Boolean) -> Unit = remember(viewModel) {
             { cancelled ->
                 val target = hoverTarget.value
-                val moved = dragState.hasMoved
+                val held = dragState.isHeld
                 dragState.end()?.let {
-                    if (moved) viewModel.onDrop(it, target) else if (!cancelled) viewModel.onHeldInPlace(it)
+                    if (!held) viewModel.onDrop(it, target) else if (!cancelled) viewModel.onHeldInPlace(it)
                 }
             }
         }
         LaunchedEffect(dragState, pagerState) {
             snapshotFlow {
-                if (!dragState.isDragging || !dragState.hasMoved) {
+                if (!dragState.isDragging || dragState.isHeld) {
                     0
                 } else {
                     val g = dragState.gridRect
@@ -511,7 +515,7 @@ fun HomeScreen(
                 }
 
                 AnimatedVisibility(
-                    visible = dragState.isDragging && dragState.hasMoved,
+                    visible = dragState.isDragging && !dragState.isHeld,
                     enter = fadeIn(glide(motion, Timing.FOLDER)) + slideInVertically(glide(motion, Timing.FOLDER)) { if (motion == MotionLevel.REDUCED) 0 else -it },
                     exit = fadeOut(glide(motion, Timing.FOLDER)) + slideOutVertically(glide(motion, Timing.FOLDER)) { if (motion == MotionLevel.REDUCED) 0 else -it },
                     modifier = Modifier.align(Alignment.TopCenter),
@@ -551,7 +555,7 @@ fun HomeScreen(
                             onAppTap = { app, bounds -> viewModel.onAppTap(app, bounds) },
                             onAppDragStart = { app, info ->
                                 val payload = DragPayload(HomeItem.App(LayoutEngine.newId("app"), app.key), DragSource.Folder(folder.id))
-                                dragState.start(payload, info, moved = state.isJiggleMode)
+                                dragState.start(payload, info, arranging = state.isJiggleMode)
                                 if (state.isJiggleMode) viewModel.onDragStarted(payload)
                             },
                             onRemoveFromFolder = { key -> viewModel.moveOutOfFolder(folder.id, key) },
@@ -671,6 +675,20 @@ fun HomeScreen(
                         onDismiss = viewModel::dismissOverlay,
                     )
                 }
+                AnimatedVisibility(
+                    visible = state.overlay == Overlay.ModelDeleteConfirm,
+                    enter = sheetEnter(motion),
+                    exit = sheetExit(motion),
+                ) {
+                    ConfirmSheet(
+                        title = "Tini'nin modeli silinsin mi?",
+                        message = "Telefonda ${TiniModelInfo.gb(TiniModelInfo.SIZE)} yer açılır. Yeniden sohbet etmek için modeli baştan indirmen gerekir; " +
+                            "uygulama açma, alarm ve hesap gibi komutlar modelsiz de çalışır.",
+                        confirmLabel = "Modeli Sil",
+                        onConfirm = viewModel::deleteAssistantModel,
+                        onDismiss = viewModel::dismissOverlay,
+                    )
+                }
                 var restore by remember { mutableStateOf<Overlay.RestoreConfirm?>(null) }
                 (state.overlay as? Overlay.RestoreConfirm)?.let { restore = it }
                 AnimatedVisibility(
@@ -744,7 +762,7 @@ fun HomeScreen(
                         assistantModel = assistantState.model,
                         onOpenAssistant = { viewModel.openAssistant() },
                         onAssistantModel = { viewModel.openAssistant() },
-                        onDeleteAssistantModel = viewModel::deleteAssistantModel,
+                        onDeleteAssistantModel = viewModel::requestModelDelete,
                         update = update,
                         updateActions = updateActions,
                     )
@@ -849,7 +867,8 @@ private fun HomeContent(
                         iconSize = iconSize,
                         onAppTap = viewModel::onAppTap,
                         onAppLongPress = viewModel::showAppActions,
-                        onOpenSearch = viewModel::openSearch,
+                        isInView = { pagerState.settledPage == index },
+                        isCovered = state.overlay != Overlay.None || state.openFolderId != null || state.isCodeMode,
                     )
                 }
                 }
@@ -1069,10 +1088,12 @@ private fun HomeItemCell(
                 onTap = { bounds -> viewModel.onItemTap(item, bounds) },
                 onDragStart = { info ->
                     val payload = DragPayload(item, source)
-                    dragState.start(payload, info, moved = isJiggleState.value)
+                    dragState.start(payload, info, arranging = isJiggleState.value)
                     if (isJiggleState.value) viewModel.onDragStarted(payload)
                 },
                 pass = if (item is HomeItem.AndroidWidget) PointerEventPass.Initial else PointerEventPass.Main,
+                // A long press that starts on a widget's button is still for the widget.
+                overButtons = item is HomeItem.BuiltInWidget,
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -1129,6 +1150,10 @@ private fun ItemVisual(
         )
         is HomeItem.BuiltInWidget -> Box(Modifier.fillMaxSize().padding(6.dp)) {
             BuiltInGlassWidget(item = item, onOpenSearch = onOpenSearch, modifier = Modifier.fillMaxSize())
+            // In edit mode the widget is moved as a whole; its buttons stay out of reach underneath.
+            if (state.isJiggleMode) {
+                Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } })
+            }
             if (badge != null) Box(Modifier.align(Alignment.TopStart)) { badge() }
         }
         is HomeItem.AndroidWidget -> Box(Modifier.fillMaxSize().padding(6.dp)) {

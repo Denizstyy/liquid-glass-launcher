@@ -296,7 +296,7 @@ fun SpotlightSearchOverlay(
                             GlassActionRow(label = "Play Store'da ara", onClick = onStoreSearch, glyph = Glyph.Grid)
                         }
                     }
-                    if (best == null) {
+                    if (best == null && results.query == query) {
                         item(key = "empty") {
                             Text(
                                 "“${query.trim()}” için uygulama bulunamadı",

@@ -81,6 +81,8 @@ sealed interface Overlay {
     data class RemoveConfirm(val itemId: String) : Overlay
     data object ResetConfirm : Overlay
     data object SettingsResetConfirm : Overlay
+    /** Tini's model takes over a gigabyte to fetch again. */
+    data object ModelDeleteConfirm : Overlay
     /** A backup was picked; [text] says what restoring it would do. */
     data class RestoreConfirm(val backup: Backup, val text: String) : Overlay
     /** Why locking by a double tap needs an accessibility service, before Android asks for it. */
@@ -292,7 +294,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             it.copy(isReady = true, layout = initial, apps = snapshot.byKey, allApps = snapshot.apps)
         }
         layoutWrites.tryEmit(initial)
-        withContext(Dispatchers.IO) { widgetHost.cleanupOrphans(LayoutEngine.widgetIds(initial)) }
+        withContext(Dispatchers.IO) { widgetHost.cleanupOrphans { LayoutEngine.widgetIds(_uiState.value.layout) } }
 
         appRepository.state.filter { it.loaded }.collect { onAppsChanged(it) }
     }
@@ -314,6 +316,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         if (layout == _uiState.value.layout) return
         _uiState.update { it.copy(layout = layout) }
         layoutWrites.tryEmit(layout)
+        // The page in view is gone: the pager would be left standing on the App Library.
+        if (!isLibraryVisible && currentPage > layout.pages.lastIndex) {
+            currentPage = layout.pages.lastIndex.coerceAtLeast(0)
+            send(LauncherEvent.ScrollToPage(currentPage, animate = false))
+        }
     }
 
     private fun mutateLayout(transform: (LauncherLayout) -> LauncherLayout) {
@@ -390,6 +397,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun onDrop(payload: DragPayload, target: DropTarget) {
         val state = _uiState.value
+        val source = payload.source
+        // Let go without going anywhere: back into the folder, which is still there to look at.
+        if (target == DropTarget.None && source is DragSource.Folder) openFolder(source.folderId)
         val outcome = LayoutEngine.applyDrop(state.layout, payload, target, state.grid, ::folderNameFor)
         var layout = outcome.layout
         layout = if (state.isJiggleMode) LayoutEngine.ensureTrailingEmptyPage(layout) else LayoutEngine.removeEmptyPages(layout)
@@ -549,6 +559,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun openSearch() {
         closeFolder()
+        exitJiggle()
         _uiState.update { it.copy(overlay = Overlay.Search) }
     }
 
@@ -567,9 +578,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun launchBestMatch() {
         val state = _uiState.value
-        val best = state.searchResults.bestMatch
+        // Enter can come before the results of the last letter.
+        val results = state.searchResults.takeIf { it.query == state.searchQuery } ?: AppSearchEngine.search(state.searchQuery, state.allApps)
+        val best = results.bestMatch
         when {
-            best != null && state.searchResults.query == state.searchQuery -> onAppTap(best, null)
+            best != null -> onAppTap(best, null)
             state.searchQuery.isNotBlank() -> webSearch()
         }
     }
@@ -601,6 +614,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Removes Tini's model from the phone (over a gigabyte); the assistant then offers to download it again. */
     fun deleteAssistantModel() {
+        dismissOverlay()
         assistant.newChat()
         viewModelScope.launch(Dispatchers.IO) {
             container.tiniServer.stop()
@@ -633,6 +647,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         _uiState.update { it.copy(overlay = Overlay.SettingsResetConfirm) }
     }
 
+    fun requestModelDelete() {
+        _uiState.update { it.copy(overlay = Overlay.ModelDeleteConfirm) }
+    }
+
     fun dismissOverlay() {
         val overlay = _uiState.value.overlay
         if (overlay == Overlay.None) return
@@ -643,7 +661,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 _uiState.update { it.copy(overlay = Overlay.None) }
                 send(LauncherEvent.HideKeyboard)
             }
-            Overlay.SettingsResetConfirm -> _uiState.update { it.copy(overlay = Overlay.Settings) }
+            // Asked from the settings, so "no" goes back there.
+            Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm -> _uiState.update { it.copy(overlay = Overlay.Settings) }
             is Overlay.ScreenLockAccess -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
             is Overlay.AppActions -> _uiState.update { it.copy(overlay = if (overlay.fromSearch) Overlay.Search else Overlay.None) }
             else -> _uiState.update { it.copy(overlay = Overlay.None) }
@@ -673,16 +692,20 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Called by the activity once the widget id is bound (and configured if required). */
     fun onAndroidWidgetReady(appWidgetId: Int, provider: ComponentName, spanX: Int, spanY: Int, page: Int) {
-        val grid = _uiState.value.grid
-        val widget = HomeItem.AndroidWidget(
-            id = LayoutEngine.newId("awidget"),
-            appWidgetId = appWidgetId,
-            provider = provider.flattenToString(),
-            spanX = spanX.coerceIn(1, grid.columns),
-            spanY = spanY.coerceIn(1, grid.rows),
-        )
-        mutateLayout { LayoutEngine.placeAnywhere(it, widget, grid, page) }
-        scrollToItem(widget.id)
+        viewModelScope.launch {
+            // Android may have ended the launcher while the widget's setup screen was open.
+            val grid = uiState.first { it.isReady }.grid
+            val widget = HomeItem.AndroidWidget(
+                id = LayoutEngine.newId("awidget"),
+                appWidgetId = appWidgetId,
+                provider = provider.flattenToString(),
+                spanX = spanX.coerceIn(1, grid.columns),
+                spanY = spanY.coerceIn(1, grid.rows),
+            )
+            mutateLayout { LayoutEngine.placeAnywhere(it, widget, grid, page) }
+            widgetHost.release(appWidgetId)
+            scrollToItem(widget.id)
+        }
     }
 
     fun onAndroidWidgetFailed(message: String) {
@@ -793,7 +816,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun restoreBackup() {
         val backup = (_uiState.value.overlay as? Overlay.RestoreConfirm)?.backup ?: return
-        dismissOverlay()
+        _uiState.update { it.copy(overlay = Overlay.None) }
         exitJiggle()
         viewModelScope.launch {
             val state = _uiState.value

@@ -64,6 +64,11 @@ class DragDropState {
     var payload by mutableStateOf<DragPayload?>(null)
         private set
     var position by mutableStateOf(Offset.Zero)
+    private var startPosition = Offset.Zero
+
+    /** The finger has gone further than a resting one drifts, at least once since the drag began. */
+    var hasMoved by mutableStateOf(false)
+        private set
     var grabOffset: Offset = Offset.Zero
         private set
     var itemSize: IntSize = IntSize.Zero
@@ -79,21 +84,23 @@ class DragDropState {
 
     val isDragging: Boolean get() = payload != null
 
-    /**
-     * False while a long press only holds the item. Letting go then opens its menu; edit mode and the
-     * drop targets wait for the finger to move.
-     */
-    var hasMoved by mutableStateOf(false)
-        private set
-    private var startPosition = Offset.Zero
+    private var arranging = false
 
-    fun start(payload: DragPayload, info: DragStartInfo, moved: Boolean) {
-        this.hasMoved = moved
-        this.startPosition = info.rootPosition
+    /**
+     * A long press outside edit mode only holds the item. Letting go then opens its menu; edit mode
+     * and the drop targets wait for the finger to move.
+     */
+    val isHeld: Boolean get() = isDragging && !arranging && !hasMoved
+
+    /** [arranging]: edit mode is on, so the item is being moved from the start. */
+    fun start(payload: DragPayload, info: DragStartInfo, arranging: Boolean) {
+        this.arranging = arranging
         this.grabOffset = info.grabOffset
         this.itemSize = info.itemSize
         this.pointerId = info.pointerId
         this.position = info.rootPosition
+        this.startPosition = info.rootPosition
+        this.hasMoved = false
         this.payload = payload
     }
 
@@ -138,7 +145,8 @@ fun Modifier.dragTracker(state: DragDropState, onMoved: (DragPayload) -> Unit, o
             event.changes.forEach { it.consume() }
             if (change.pressed) {
                 // A finger resting on an icon wanders more than one that taps.
-                if (state.moveTo(change.position, viewConfiguration.touchSlop * 1.5f)) state.payload?.let(onMoved)
+                val held = state.isHeld
+                if (state.moveTo(change.position, viewConfiguration.touchSlop * 1.5f) && held) state.payload?.let(onMoved)
             } else {
                 onRelease(cancelled)
             }
@@ -157,6 +165,8 @@ fun resolveDropTarget(
     dockSlopPx: Float,
 ): DropTarget {
     val payload = state.payload ?: return DropTarget.None
+    // A long press inside a folder starts edit mode; only a real drag takes the app out of it.
+    if (payload.source is DragSource.Folder && !state.hasMoved) return DropTarget.None
     val item = payload.item
     val p = state.position
     if (state.removeZone.width > 0f && state.removeZone.contains(p)) return DropTarget.RemoveFromHome

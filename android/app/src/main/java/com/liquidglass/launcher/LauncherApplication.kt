@@ -110,8 +110,11 @@ class AppContainer(val application: Application) {
     private val appContext = application.applicationContext
 
     private val packageReceiver = PackageChangeReceiver { event ->
-        iconCache.invalidatePackage(event.packageName)
-        appScope.launch { iconPackManager.onPackageChanged(event.packageName) }
+        // The pack first: icons drawn again before that would still come from its old version.
+        appScope.launch {
+            iconPackManager.onPackageChanged(event.packageName)
+            iconCache.invalidatePackage(event.packageName)
+        }
         appRepository.onPackageEvent(event)
     }
 

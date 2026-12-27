@@ -216,4 +216,29 @@ class LayoutEngineTest {
         assertTrue(added.pages[0].items.any { it is HomeItem.App && it.appKey == whatsapp })
         assertEquals(added, LayoutEngine.addApp(added, whatsapp, grid))
     }
+
+    @Test
+    fun drop_backOntoTheFolderItCameFrom_changesNothing() {
+        val folder = HomeItem.Folder("f", FolderItem("f", "Klasör", listOf("pkg/A", "pkg/B")), 1, 1)
+        val layout = layoutOf(folder)
+        val payload = DragPayload(app("new", "pkg/A", 0, 0), DragSource.Folder("f"))
+        val outcome = LayoutEngine.applyDrop(layout, payload, DropTarget.Cell(0, 1, 1, mergeWithId = "f"), grid, names)
+        assertEquals(layout, outcome.layout)
+        val dock = layout.copy(pages = listOf(HomePage("p0")), dock = listOf(folder))
+        assertEquals(dock, LayoutEngine.applyDrop(dock, payload, DropTarget.Dock(0, mergeWithId = "f"), grid, names).layout)
+    }
+
+    @Test
+    fun sync_withNoAppsAtAll_keepsTheLayout() {
+        // The launcher itself is an app: an empty list means Android could not answer.
+        val layout = layoutOf(app("a", "pkg/A", 0, 0))
+        assertEquals(layout, LayoutEngine.sync(layout, emptyList(), grid))
+    }
+
+    @Test
+    fun startingApps_includePreinstalledAppsThatWereUpdated() {
+        val dialer = info("com.google.android.dialer", "Telefon", system = false).copy(isPreinstalled = true)
+        val other = info("com.example.game", "Oyun", system = false)
+        assertEquals(listOf(dialer), LayoutEngine.startingApps(listOf(dialer, other), listOf("com.google.android.dialer")))
+    }
 }
