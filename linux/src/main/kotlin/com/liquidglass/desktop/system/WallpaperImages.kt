@@ -33,8 +33,8 @@ object WallpaperProcessor {
         return fromImage(image, blurRadius, file.absolutePath)
     }
 
-    fun fromImage(image: Image, blurRadius: Int, source: String): WallpaperImages {
-        val sharp = resize(image, 2560)
+    fun fromImage(image: Image, blurRadius: Int, source: String, maxWidth: Int = 2560): WallpaperImages {
+        val sharp = resize(image, maxWidth)
         // Blur a quarter-size copy: four times cheaper and indistinguishable once stretched.
         val small = resize(image, 640)
         val sigma = (blurRadius / 4f).coerceAtLeast(0.5f)

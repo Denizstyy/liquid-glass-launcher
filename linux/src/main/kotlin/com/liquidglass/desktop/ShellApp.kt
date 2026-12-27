@@ -19,9 +19,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.window.Window
+import com.liquidglass.code.CodeSuggestion
 import com.liquidglass.desktop.system.AppExit
 import com.liquidglass.desktop.desktop.IconResolver
-import com.liquidglass.desktop.model.ThemeMode
+import com.liquidglass.desktop.model.DesktopApp
+import com.liquidglass.desktop.state.DesktopItem
 import com.liquidglass.desktop.state.LauncherViewModel
 import com.liquidglass.desktop.state.PowerAction
 import com.liquidglass.desktop.state.ShellEvent
@@ -39,7 +41,8 @@ import com.liquidglass.desktop.ui.shell.LocalPopupRounded
 import androidx.compose.ui.graphics.toArgb
 import com.liquidglass.desktop.ui.shell.DesktopMenuActions
 import com.liquidglass.desktop.ui.shell.DesktopMenuContent
-import com.liquidglass.desktop.ui.shell.DesktopView
+import com.liquidglass.desktop.ui.shell.DesktopActions
+import com.liquidglass.desktop.ui.shell.ShellDesktop
 import com.liquidglass.desktop.ui.shell.PanelActions
 import com.liquidglass.desktop.ui.shell.PowerContent
 import com.liquidglass.desktop.ui.shell.QuickSettingsActions
@@ -91,7 +94,7 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
             if (now != screen) screen = now
         }
     }
-    val palette = GlassPalette.of(launcher.settings.theme)
+    val palette = GlassPalette.of(launcher.settings)
     var toast by remember { mutableStateOf<String?>(null) }
     var popupAnchorRight by remember { mutableStateOf(0f) }
     var desktopMenuAt by remember { mutableStateOf(Offset.Zero) }
@@ -124,12 +127,12 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
 
     @Composable
     fun Themed(originPx: Offset, content: @Composable () -> Unit) {
-        MaterialTheme(colorScheme = if (launcher.settings.theme == ThemeMode.DARK) darkColorScheme() else lightColorScheme()) {
+        MaterialTheme(colorScheme = if (palette.dark) darkColorScheme() else lightColorScheme()) {
             CompositionLocalProvider(
                 LocalPalette provides palette,
                 com.liquidglass.desktop.ui.LocalMotion provides launcher.settings.motion,
                 LocalGlassIntensity provides launcher.settings.glassIntensity,
-                LocalWallpaper provides launcher.wallpaper,
+                LocalWallpaper provides launcher.shownWallpaper,
                 LocalRootSize provides rootPx,
                 LocalWindowOrigin provides originPx,
                 LocalIconResolver provides resolver,
@@ -167,15 +170,26 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
             }
         }
         Themed(Offset.Zero) {
-            DesktopView(
+            ShellDesktop(
+                launcher = launcher,
                 items = shell.desktopItems,
-                showClock = launcher.settings.showWidgets,
-                onOpen = shellVm::openDesktopItem,
-                onContextMenu = { pos ->
-                    desktopMenuAt = Offset(pos.x / screen.scale.toFloat(), pos.y / screen.scale.toFloat())
-                    shellVm.openPopup(ShellPopup.DesktopMenu)
+                actions = remember(shellVm, launcherVm) {
+                    object : DesktopActions {
+                        override fun open(item: DesktopItem) = shellVm.openDesktopItem(item)
+                        override fun launch(app: DesktopApp) = launcherVm.launch(app)
+                        override fun openMenu(at: Offset) {
+                            desktopMenuAt = Offset(at.x / screen.scale.toFloat(), at.y / screen.scale.toFloat())
+                            shellVm.openPopup(ShellPopup.DesktopMenu)
+                        }
+                        override fun onBackgroundClick() = shellVm.closePopup()
+                        override fun enterCodeMode() {
+                            shellVm.closePopup()
+                            launcherVm.enterCodeMode()
+                        }
+                        override fun exitCodeMode() = launcherVm.exitCodeMode()
+                        override fun openSuggestion(tool: CodeSuggestion) = shellVm.openSuggestion(tool)
+                    }
                 },
-                onBackgroundClick = shellVm::closePopup,
             )
         }
     }

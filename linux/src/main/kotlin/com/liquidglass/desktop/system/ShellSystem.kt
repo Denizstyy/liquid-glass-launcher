@@ -189,8 +189,12 @@ class PowerActions(private val wayland: Boolean = System.getenv("WAYLAND_DISPLAY
         if (shell.run(listOf("systemctl", action), 10_000) != null) null else "İşlem yapılamadı: systemctl $action"
 }
 
-/** Opens files and folders with the user's default application. */
+/** Opens files, folders and web pages with the user's default application. */
 object FileOpener {
+    /** A web page in the browser; false when there is no opener. */
+    fun openUrl(url: String, shell: Shell = Shell.System): Boolean =
+        listOf(listOf("xdg-open", url), listOf("gio", "open", url)).any { shell.has(it[0]) && shell.detach(it) }
+
     fun open(file: File): Boolean {
         val command = when {
             Shell.System.has("gio") -> listOf("gio", "open", file.absolutePath)

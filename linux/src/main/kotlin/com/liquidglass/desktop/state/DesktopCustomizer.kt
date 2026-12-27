@@ -49,7 +49,8 @@ class DesktopCustomizer(
             val why = if (rejected.isEmpty()) "Değerler zaten böyleydi, bir şey değişmedi." else "Geçersiz değerler: ${rejected.joinToString()}."
             return AiToolOutcome(ok = rejected.isEmpty(), text = why + " Şu anki ayarlar: " + current())
         }
-        update { settings }
+        // Only the look: anything else may have changed since [before] was read.
+        update { it.withLookOf(settings).copy(wallpaperPath = settings.wallpaperPath) }
         val text = buildString {
             append("Kaydedildi ve hemen uygulandı: ").append(changed.joinToString())
             if (rejected.isNotEmpty()) append(". Uygulanmayan: ").append(rejected.joinToString())

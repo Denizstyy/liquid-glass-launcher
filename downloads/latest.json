@@ -1,12 +1,12 @@
 {
-  "versionCode": 11,
-  "versionName": "1.9.0",
+  "versionCode": 12,
+  "versionName": "1.10.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "abc4bbe8f0a896237f4b241f7c7ee5f5aa9d2f7c25d3d2aedb4960b3eec733bb",
-  "linuxVersion": "1.9.0",
-  "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.9.0_amd64.deb",
-  "debSha256": "c97a94f3bd5d482acbeec356dec57c66991409c2c39d6c1e7933482d6f7ef742",
-  "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.9.0-linux-x64.tar.gz",
-  "tarSha256": "a1bd682d746c5007d3b8e0ca0bff815a6de973c33f8ff8201aa3eb91e4c3d132",
-  "notes": "Tini artık iş yapıyor: \"Yarın 7 buçuğa alarm kur\", \"Sesi 40 yap\", \"250'nin yüzde 18'i\" de; beklemeden yapar, model inmeden de çalışır. Görünüm değişikliklerini \"geri al\" diyerek geri alabilirsin. Linux'ta da artık Claude yerine Tini var: tamamen bilgisayarında, API anahtarı ve ücret olmadan."
+  "apkSha256": "becb50924dea6c47df41661dafd20c559d385188df02e7b1cd06a1029f4df382",
+  "linuxVersion": "1.10.0",
+  "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
+  "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
+  "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
+  "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
+  "notes": "Yazılım modu geldi: ana ekrana 3 saniye basılı tut. Güvenlik, ağ, terminal ve kod uygulamaların öne gelir, görünüm kod temasına döner. \"Çık\" düğmesine basınca her şey eski hâline döner."
 }

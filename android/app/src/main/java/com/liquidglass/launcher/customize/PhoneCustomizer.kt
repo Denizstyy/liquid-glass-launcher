@@ -55,7 +55,9 @@ class PhoneCustomizer(
             val why = if (rejected.isEmpty()) "Değerler zaten böyleydi, bir şey değişmedi." else "Geçersiz değerler: ${rejected.joinToString()}."
             return AiToolOutcome(ok = rejected.isEmpty(), text = why + " Şu anki ayarlar: " + describe(read()))
         }
-        if (settings != read()) update { settings }
+        // Only the look: painting the wallpaper may have changed another setting meanwhile (code mode ends).
+        val look = settings
+        update { it.withHomeLookOf(look).copy(gridPreset = look.gridPreset) }
         val text = buildString {
             append("Kaydedildi: ").append(changed.joinToString())
             if (rejected.isNotEmpty()) append(". Uygulanmayan: ").append(rejected.joinToString())

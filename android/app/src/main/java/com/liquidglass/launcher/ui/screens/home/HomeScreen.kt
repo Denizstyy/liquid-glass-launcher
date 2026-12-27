@@ -3,16 +3,25 @@ package com.liquidglass.launcher.ui.screens.home
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.liquidglass.code.CODE_HOLD_RING_MS
+import com.liquidglass.code.CodeHoldRing
+import com.liquidglass.code.CodeHoldState
+import com.liquidglass.code.CodeTheme
+import com.liquidglass.code.circleReveal
+import com.liquidglass.code.codeModeHold
+import com.liquidglass.launcher.model.GlassThemeMode
 import com.liquidglass.launcher.model.MotionLevel
 import com.liquidglass.launcher.ui.components.LocalMotion
 import com.liquidglass.launcher.ui.components.effectiveMotion
 import com.liquidglass.launcher.ui.components.pressBounce
 import com.liquidglass.launcher.ui.components.staggeredEntrance
 import com.liquidglass.launcher.ui.screens.assistant.AssistantSheet
+import com.liquidglass.launcher.ui.screens.code.CodeModeScreen
 import androidx.compose.animation.AnimatedVisibility
 import com.liquidglass.launcher.ui.widgets.LocalNotificationHub
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -64,6 +73,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
@@ -119,6 +129,7 @@ import com.liquidglass.launcher.ui.glass.drawBackdrop
 import com.liquidglass.launcher.ui.screens.library.AppLibraryScreen
 import com.liquidglass.launcher.ui.screens.search.SpotlightSearchOverlay
 import com.liquidglass.launcher.ui.screens.settings.LauncherSettingsScreen
+import com.liquidglass.launcher.ui.theme.GlassColors
 import com.liquidglass.launcher.ui.theme.LiquidGlassTheme
 import com.liquidglass.launcher.ui.theme.LocalGlassStyle
 import com.liquidglass.launcher.ui.widgets.AndroidWidgetContainer
@@ -149,6 +160,7 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val wallpaper by viewModel.wallpaper.collectAsStateWithLifecycle()
+    val codeWallpaper by viewModel.codeWallpaper.collectAsStateWithLifecycle()
     val notifications by viewModel.notificationHub.state.collectAsStateWithLifecycle()
     val lockPermissions by viewModel.lockPermissions.collectAsStateWithLifecycle()
     val update by viewModel.update.collectAsStateWithLifecycle()
@@ -168,7 +180,18 @@ fun HomeScreen(
     var entranceTick by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { entranceTick++ }
 
-    LiquidGlassTheme(settings = state.settings, palette = wallpaper.palette) {
+    // Code mode is a look laid over the user's own: the same glass, dark, over its own backdrop.
+    val codeMode = state.isCodeMode
+    val codeSettings = remember(state.settings) { state.settings.copy(themeMode = GlassThemeMode.DARK_GLASS) }
+    val codePalette = (codeWallpaper ?: wallpaper).palette
+    val codeAccent = Color(CodeTheme.ACCENT)
+    val codePage = remember { Brush.verticalGradient(listOf(Color(CodeTheme.PAGE_TOP), Color(CodeTheme.PAGE_BOTTOM))) }
+
+    LiquidGlassTheme(
+        settings = if (codeMode) codeSettings else state.settings,
+        palette = if (codeMode) codePalette else wallpaper.palette,
+        accent = if (codeMode) codeAccent else GlassColors.SystemBlue,
+    ) {
         val style = LocalGlassStyle.current
         val density = LocalDensity.current
         val scope = rememberCoroutineScope()
@@ -190,6 +213,8 @@ fun HomeScreen(
         val backdrop = remember(wallpaper.images) {
             GlassBackdrop(wallpaper.images.sharp, wallpaper.images.blurredSmall, viewport, parallax)
         }
+        val codeImages = codeWallpaper?.images
+        val codeBackdrop = remember(codeImages) { GlassBackdrop(codeImages?.sharp, codeImages?.blurredSmall, viewport) { 0f } }
 
         val dragState = remember { DragDropState() }
         val stateRef = rememberUpdatedState(state)
@@ -208,6 +233,33 @@ fun HomeScreen(
         val folderBounds = remember { HashMap<String, Rect>() }
         val iconSize: Dp = BaseIconSize * state.settings.iconScale
 
+        // --- code mode ---------------------------------------------------------------------
+        val motion = remember(state.settings.motionLevel, entranceTick) { effectiveMotion(context, state.settings.motionLevel) }
+        val hold = remember { CodeHoldState() }
+        // The mode opens as a circle from under the finger and folds back into its exit button.
+        val codeReveal = remember { Animatable(0f) }
+        val codeOrigin = remember { mutableStateOf(Offset.Unspecified) }
+        LaunchedEffect(codeMode, state.isReady) {
+            val target = if (codeMode) 1f else 0f
+            if (!state.isReady || motion == MotionLevel.REDUCED) {
+                codeReveal.snapTo(target)
+            } else {
+                codeReveal.animateTo(target, tween(if (codeMode) 620 else 420, easing = FastOutSlowInEasing))
+            }
+            viewModel.releaseCodeWallpaper()
+        }
+        val holding by remember { derivedStateOf { hold.position != null } }
+        LaunchedEffect(holding) {
+            if (holding) {
+                delay(CODE_HOLD_RING_MS)
+                viewModel.prepareCodeWallpaper()
+            } else if (codeReveal.value == 0f) {
+                viewModel.releaseCodeWallpaper()
+            }
+        }
+        val homeShown by remember { derivedStateOf { codeReveal.value < 1f } }
+        val codeShown by remember { derivedStateOf { codeReveal.value > 0f } }
+
         SideEffect { onSystemBarsLight(style.lightSystemBars && !modalOpen && state.openFolderId == null) }
 
         // --- one-shot events -------------------------------------------------------------
@@ -216,7 +268,8 @@ fun HomeScreen(
                 withContext(Dispatchers.Main.immediate) {
                     viewModel.events.collect { event ->
                         when (event) {
-                            is LauncherEvent.ScrollToPage -> {
+                            // The pages are not on the screen in code mode, and scrolling would wait for them.
+                            is LauncherEvent.ScrollToPage -> if (!stateRef.value.isCodeMode) {
                                 val target = event.page.coerceIn(0, homePagesState.value)
                                 if (event.animate) {
                                     launch { pagerState.animateScrollToPage(target, animationSpec = spring(dampingRatio = 0.9f, stiffness = 300f)) }
@@ -294,8 +347,8 @@ fun HomeScreen(
         }
 
         CompositionLocalProvider(
-            LocalMotion provides remember(state.settings.motionLevel, entranceTick) { effectiveMotion(context, state.settings.motionLevel) },
-            LocalGlassBackdrop provides backdrop,
+            LocalMotion provides motion,
+            LocalGlassBackdrop provides if (codeMode) codeBackdrop else backdrop,
             LocalIconCache provides iconCache,
             LocalWidgetHost provides widgetHost,
             LocalNotificationHub provides viewModel.notificationHub,
@@ -307,10 +360,26 @@ fun HomeScreen(
                     .onSizeChanged { viewport.value = it }
                     .dragTracker(dragState, onRelease),
             ) {
+                // The home layer shrinks a little under a sheet; past its edges code mode shows its own
+                // page, not the phone's wallpaper.
+                if (codeMode && !homeShown) Spacer(Modifier.fillMaxSize().background(codePage))
                 // Home layer: wallpaper + pages + dock. Blurs and recedes under overlays.
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .codeModeHold(
+                            hold = hold,
+                            enabled = {
+                                val s = stateRef.value
+                                s.isReady && !s.isCodeMode && s.overlay == Overlay.None && s.openFolderId == null &&
+                                    pagerState.currentPage < homePagesState.value
+                            },
+                            onHeld = { position ->
+                                codeOrigin.value = position
+                                dragState.end()
+                                viewModel.enterCodeMode()
+                            },
+                        )
                         .graphicsLayer {
                             val dim = max(searchReveal.value, max(folderAnim.value, modalAnim.value))
                             if (dim > 0.002f) {
@@ -326,43 +395,80 @@ fun HomeScreen(
                             }
                         },
                 ) {
-                    if (backdrop.hasImage) {
-                        Spacer(
-                            Modifier
-                                .fillMaxSize()
-                                .drawBehind { drawBackdrop(backdrop, Offset.Zero, useBlurred = false) },
-                        )
-                    }
-                    HomeContent(
-                        state = state,
-                        pagerState = pagerState,
-                        dragState = dragState,
-                        hoverTarget = hoverTarget,
-                        iconSize = iconSize,
-                        folderBounds = folderBounds,
-                        viewModel = viewModel,
-                        onGridCellSize = onGridCellSize,
-                        entranceTick = entranceTick,
-                        update = update,
-                        dismissedUpdate = dismissedUpdate,
-                        updateActions = updateActions,
-                        onSearchDrag = { dy ->
-                            scope.launch {
-                                val distance = with(density) { 220.dp.toPx() }
-                                searchReveal.snapTo((searchReveal.value + dy / distance).coerceIn(0f, 1f))
+                    if (homeShown) {
+                        LiquidGlassTheme(settings = state.settings, palette = wallpaper.palette) {
+                            CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+                                if (backdrop.hasImage) {
+                                    Spacer(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .drawBehind { drawBackdrop(backdrop, Offset.Zero, useBlurred = false) },
+                                    )
+                                }
+                                HomeContent(
+                                    state = state,
+                                    pagerState = pagerState,
+                                    dragState = dragState,
+                                    hoverTarget = hoverTarget,
+                                    iconSize = iconSize,
+                                    folderBounds = folderBounds,
+                                    viewModel = viewModel,
+                                    onGridCellSize = onGridCellSize,
+                                    entranceTick = entranceTick,
+                                    update = update,
+                                    dismissedUpdate = dismissedUpdate,
+                                    updateActions = updateActions,
+                                    onSearchDrag = { dy ->
+                                        scope.launch {
+                                            val distance = with(density) { 220.dp.toPx() }
+                                            searchReveal.snapTo((searchReveal.value + dy / distance).coerceIn(0f, 1f))
+                                        }
+                                    },
+                                    onSearchDragEnd = { velocityY ->
+                                        scope.launch {
+                                            if (searchReveal.value > 0.35f || velocityY > 900f) {
+                                                viewModel.openSearch()
+                                                searchReveal.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 420f))
+                                            } else {
+                                                searchReveal.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 500f))
+                                            }
+                                        }
+                                    },
+                                )
                             }
-                        },
-                        onSearchDragEnd = { velocityY ->
-                            scope.launch {
-                                if (searchReveal.value > 0.35f || velocityY > 900f) {
-                                    viewModel.openSearch()
-                                    searchReveal.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 420f))
-                                } else {
-                                    searchReveal.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 500f))
+                        }
+                    }
+                    if (codeShown) {
+                        LiquidGlassTheme(settings = codeSettings, palette = codePalette, accent = codeAccent) {
+                            CompositionLocalProvider(LocalGlassBackdrop provides codeBackdrop) {
+                                Box(Modifier.fillMaxSize().circleReveal({ codeReveal.value }, { codeOrigin.value })) {
+                                    Spacer(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .drawBehind {
+                                                drawRect(codePage)
+                                                drawBackdrop(codeBackdrop, Offset.Zero, useBlurred = false)
+                                            },
+                                    )
+                                    CodeModeScreen(
+                                        tools = state.codeTools,
+                                        iconSize = iconSize,
+                                        assistantEnabled = state.settings.assistantEnabled,
+                                        onExit = { center ->
+                                            codeOrigin.value = center
+                                            viewModel.exitCodeMode()
+                                        },
+                                        onAppTap = viewModel::onAppTap,
+                                        onAppLongPress = viewModel::showAppActions,
+                                        onSuggestion = viewModel::openSuggestion,
+                                        onSearch = viewModel::openSearch,
+                                        onAssistant = { viewModel.openAssistant() },
+                                        banner = { UpdateBanner(update, dismissedUpdate, updateActions, Modifier.padding(top = 6.dp)) },
+                                    )
                                 }
                             }
-                        },
-                    )
+                        }
+                    }
                 }
 
                 // Dimming scrim.
@@ -568,6 +674,8 @@ fun HomeScreen(
                         updateActions = updateActions,
                     )
                 }
+
+                CodeHoldRing(hold)
 
                 // Floating drag preview on top of everything.
                 DragPreview(dragState) { item ->

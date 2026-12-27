@@ -3,6 +3,7 @@ package com.liquidglass.desktop.ai
 import com.liquidglass.desktop.model.LauncherSettings
 import com.liquidglass.desktop.system.BatteryReader
 import com.liquidglass.desktop.system.BrightnessControl
+import com.liquidglass.desktop.system.FileOpener
 import com.liquidglass.desktop.system.LockLook
 import com.liquidglass.desktop.system.MediaSource
 import com.liquidglass.desktop.system.NetworkMonitor
@@ -157,7 +158,7 @@ class DesktopControls(
             DeviceCommand.Site.YOUTUBE -> "https://www.youtube.com/results?search_query=$q"
             DeviceCommand.Site.MAPS -> "https://www.google.com/maps/search/?api=1&query=$q"
         }
-        val opened = listOf(listOf("xdg-open", url), listOf("gio", "open", url)).any { shell.has(it[0]) && shell.detach(it) }
+        val opened = FileOpener.openUrl(url, shell)
         return ControlResult(if (opened) "“${c.query}” için aramayı tarayıcıda açtım." else "Tarayıcıyı açamadım (xdg-open bulunamadı).")
     }
 

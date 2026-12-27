@@ -54,7 +54,7 @@ data class GlassStyle(
 
 val LocalGlassStyle = staticCompositionLocalOf { GlassStyle.Default }
 
-fun resolveGlassStyle(settings: LauncherSettings, palette: WallpaperPalette): GlassStyle {
+fun resolveGlassStyle(settings: LauncherSettings, palette: WallpaperPalette, accent: Color = GlassColors.SystemBlue): GlassStyle {
     val light = when (settings.themeMode) {
         GlassThemeMode.AUTO_WALLPAPER -> palette.isLight
         GlassThemeMode.DARK_GLASS -> false
@@ -75,7 +75,7 @@ fun resolveGlassStyle(settings: LauncherSettings, palette: WallpaperPalette): Gl
         labelColor = if (veryLightWallpaper) GlassColors.Ink else GlassColors.White,
         labelShadow = if (veryLightWallpaper) Color(0x55FFFFFF) else GlassColors.LabelShadow,
         lightSystemBars = palette.isTopLight && settings.themeMode != GlassThemeMode.DARK_GLASS,
-        accent = GlassColors.SystemBlue,
+        accent = accent,
     )
 }
 
@@ -83,9 +83,10 @@ fun resolveGlassStyle(settings: LauncherSettings, palette: WallpaperPalette): Gl
 fun LiquidGlassTheme(
     settings: LauncherSettings,
     palette: WallpaperPalette,
+    accent: Color = GlassColors.SystemBlue,
     content: @Composable () -> Unit,
 ) {
-    val style = remember(settings, palette) { resolveGlassStyle(settings, palette) }
+    val style = remember(settings, palette, accent) { resolveGlassStyle(settings, palette, accent) }
     val colors = if (style.isLight) {
         lightColorScheme(
             primary = style.accent,

@@ -9,6 +9,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.liquidglass.launcher.ai.PhoneTini
+import com.liquidglass.code.CodeApp
+import com.liquidglass.code.CodeSuggestion
+import com.liquidglass.code.CodeSuggestions
+import com.liquidglass.code.CodeToolbox
+import com.liquidglass.code.CodeTools
 import com.liquidglass.tini.AiApp
 import com.liquidglass.tini.AiEngine
 import com.liquidglass.tini.AssistantViewModel
@@ -24,6 +29,7 @@ import com.liquidglass.launcher.data.apps.IconPackInfo
 import com.liquidglass.launcher.data.apps.LibraryState
 import com.liquidglass.launcher.data.apps.SearchResults
 import com.liquidglass.launcher.data.widgets.WidgetProviderEntry
+import com.liquidglass.launcher.model.AppCategory
 import com.liquidglass.launcher.model.AppInfo
 import com.liquidglass.launcher.model.BuiltInWidgetType
 import com.liquidglass.launcher.model.GridConfig
@@ -32,8 +38,10 @@ import com.liquidglass.launcher.model.appKeys
 import com.liquidglass.launcher.model.LauncherLayout
 import com.liquidglass.launcher.model.LauncherSettings
 import com.liquidglass.launcher.model.toConfig
+import com.liquidglass.launcher.ui.theme.CodeWallpaper
 import com.liquidglass.launcher.ui.theme.WallpaperState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -83,7 +91,10 @@ data class HomeUiState(
     val widgetProviders: List<WidgetProviderEntry> = emptyList(),
     val isLibraryVisible: Boolean = false,
     val currentPage: Int = 0,
+    /** What code mode shows, kept ready so the mode opens at once. */
+    val codeTools: CodeToolbox<AppInfo> = CodeToolbox(),
 ) {
+    val isCodeMode: Boolean get() = settings.codeMode
     val grid: GridConfig get() = settings.gridPreset.toConfig()
 }
 
@@ -129,6 +140,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     val wallpaper: StateFlow<WallpaperState> = container.wallpaperRepository.state
+
+    private val _codeWallpaper = MutableStateFlow<WallpaperState?>(null)
+    /** Code mode's own backdrop; painted when the mode is about to open and freed after it closes. */
+    val codeWallpaper: StateFlow<WallpaperState?> = _codeWallpaper.asStateFlow()
+    private var codeWallpaperJob: Job? = null
 
     /** Notifications/media bridge (badges, media widget). */
     val notificationHub = container.notificationHub
@@ -191,7 +207,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         look = PhoneCustomizer(
             read = { _uiState.value.settings },
             update = { transform -> updateSettings(transform) },
-            setWallpaper = { top, bottom -> wallpaperPainter.paint(top, bottom) },
+            // Code mode hides the wallpaper, so a new one shows itself by ending the mode.
+            setWallpaper = { top, bottom -> wallpaperPainter.paint(top, bottom).also { if (it) exitCodeMode() } },
         ),
         keepLoaded = { _uiState.value.settings.tiniKeepLoaded },
     )
@@ -211,6 +228,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 .mapLatest { apps -> withContext(Dispatchers.Default) { AppLibraryBuilder.build(apps) } }
                 .collect { library -> _uiState.update { it.copy(library = library) } }
         }
+        viewModelScope.launch {
+            appRepository.state.map { it.apps }.distinctUntilChanged()
+                .mapLatest { apps -> withContext(Dispatchers.Default) { buildCodeTools(apps) } }
+                .collect { tools -> _uiState.update { it.copy(codeTools = tools) } }
+        }
         refreshIconPacks()
     }
 
@@ -218,6 +240,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val settings = prefs.settings.first()
         container.keepTiniLoaded = settings.tiniKeepLoaded
         _uiState.update { it.copy(settings = settings) }
+        if (settings.codeMode) prepareCodeWallpaper()
         val snapshot = appRepository.state.first { it.loaded }
         val stored = prefs.layout.first()
         val grid = settings.gridPreset.toConfig()
@@ -566,7 +589,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun updateSettings(transform: (LauncherSettings) -> LauncherSettings) {
         val old = _uiState.value.settings
-        val new = transform(old).sanitized()
+        val wanted = transform(old).sanitized()
+        // Code mode wears its own theme and backdrop, so a change to either ends it to be seen.
+        val hidden = wanted.codeMode && old.codeMode &&
+            (wanted.themeMode != old.themeMode || wanted.backdropSource != old.backdropSource)
+        val new = if (hidden) wanted.copy(codeMode = false) else wanted
         if (new == old) return
         _uiState.update { it.copy(settings = new) }
         settingsWrites.tryEmit(new)
@@ -628,6 +655,46 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun previewLockScreen() = send(LauncherEvent.PreviewLockScreen)
     fun requestWallpaperAccess() = send(LauncherEvent.RequestWallpaperAccess)
+
+    // ------------------------------------------------------------------ code mode
+
+    /**
+     * Opens code mode over the home screen. The press that got here has already started edit mode
+     * (and a drag, on an icon) after its first half second; both are undone, so the layout under the
+     * mode is the one from before the press. Nothing but the mode's own flag is saved.
+     */
+    fun enterCodeMode() {
+        if (_uiState.value.isCodeMode || _uiState.value.overlay != Overlay.None) return
+        prepareCodeWallpaper()
+        closeFolder()
+        exitJiggle()
+        updateSettings { it.copy(codeMode = true) }
+    }
+
+    /** Back to the user's own home screen, exactly as it was left. */
+    fun exitCodeMode() = updateSettings { it.copy(codeMode = false) }
+
+    /** Paints the mode's backdrop ahead of time, while the finger is still being held. */
+    fun prepareCodeWallpaper() {
+        if (_codeWallpaper.value != null || codeWallpaperJob?.isActive == true) return
+        codeWallpaperJob = viewModelScope.launch {
+            _codeWallpaper.value = withContext(Dispatchers.Default) { CodeWallpaper.create(container.application) }
+        }
+    }
+
+    /** Frees the backdrop (about 12 MB) once the mode is off the screen. */
+    fun releaseCodeWallpaper() {
+        if (_uiState.value.isCodeMode) return
+        codeWallpaperJob?.cancel()
+        _codeWallpaper.value = null
+    }
+
+    fun openSuggestion(suggestion: CodeSuggestion) = send(LauncherEvent.OpenUrl(suggestion.url))
+
+    private fun buildCodeTools(apps: List<AppInfo>): CodeToolbox<AppInfo> =
+        CodeTools.build(apps, CodeSuggestions.android) { app ->
+            CodeApp(id = app.packageName, name = app.label, isGame = app.category == AppCategory.GAMES)
+        }
 
     // ------------------------------------------------------------------ system navigation
 

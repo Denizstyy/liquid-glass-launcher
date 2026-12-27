@@ -2,14 +2,9 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## 1.9.0 ile gelenler
+## 1.10.0 ile gelenler
 
-- **Tini Linux'ta da var.** Claude'un ve API anahtarının yerini aldı: aynı Qwen3.5 2B modeli, llama.cpp ile bilgisayarınızda çalışır. İki uygulama Tini'nin kodunu ortak kullanır.
-- **Tini iş yapar:** alarm, hatırlatıcı, zamanlayıcı, ses, parlaklık, Wi-Fi, Bluetooth, müzik, arama ve hesap. Bunlar modele sorulmadan, beklemeden yapılır.
-- **Model inmeden de kullanılır.** Yalnızca sohbet için model gerekir; komutlar ilk dakikadan çalışır.
-- **Geri al.** Tini'nin yaptığı her görünüm değişikliği "geri al" diyerek ya da düğmeyle geri alınır.
-- **Eski dağıtımlarda da açılır.** Linux paketinin içindeki Java ve Tini'nin motoru artık glibc 2.35 için yapılıyor (Ubuntu 22.04, Debian 12, Mint 21 ve sonrası); önceki paketler daha yenisini istiyordu.
-- **Kapanırken takılmaz.** Linux'ta başlatıcı kapatılınca bazen bellekte asılı kalıyordu; düzeltildi. Kapatmadan hemen önce yapılan ayar değişikliği de artık kaydedilir.
+- **Yazılım modu.** Ana ekrana 3 saniye basılı tutunca siber güvenlik ve yazılım araçlarınız öne gelir, görünüm kod sayfasına döner; **Çık** düğmesi her şeyi eski hâline getirir. Android'de ve Linux'ta var, ayrıntısı [aşağıda](#yazılım-modu).
 
 ## İndir
 
@@ -18,8 +13,8 @@ Hazır dosyalar [`downloads/`](downloads) klasöründe (SHA-256 özetleri `downl
 | Platform | Dosya |
 | --- | --- |
 | Android 8.0+ (Tini AI) | [LiquidGlassLauncher.apk](downloads/LiquidGlassLauncher.apk) |
-| Ubuntu 22.04+, Debian 12+, Mint 21+ (x86-64) | [liquid-glass-launcher_1.9.0_amd64.deb](downloads/liquid-glass-launcher_1.9.0_amd64.deb) |
-| Diğer Linux dağıtımları (x86-64, glibc 2.35+) | [liquid-glass-launcher-1.9.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.9.0-linux-x64.tar.gz) |
+| Ubuntu 22.04+, Debian 12+, Mint 21+ (x86-64) | [liquid-glass-launcher_1.10.0_amd64.deb](downloads/liquid-glass-launcher_1.10.0_amd64.deb) |
+| Diğer Linux dağıtımları (x86-64, glibc 2.35+) | [liquid-glass-launcher-1.10.0-linux-x64.tar.gz](downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz) |
 
 ## Sade ana ekran
 
@@ -29,6 +24,18 @@ Ana ekran yalnızca **beş sistem uygulamasıyla** başlar; diğer her şey Küt
 - **Linux:** Web tarayıcı, Dosyalar, Terminal, Ayarlar ve Metin Düzenleyici (dağıtımın kendi paketlerinden; Flatpak, Snap ve kullanıcı uygulamaları seçilmez). Kütüphane'de veya aramada bir uygulamaya **sağ tıklayın › Ana ekrana ekle**; kaldırmak için ana ekranda sağ tıklayın › Ana ekrandan kaldır.
 
 Önceki sürümden güncelleyenlerde ana ekran bir kez bu sade düzene geçer; Android'de eklediğiniz widget'lar korunur. Android'de Ayarlar › Düzeni Sıfırla da aynı düzene döndürür. Uygulamalar silinmez.
+
+## Yazılım modu
+
+Ana ekrana **3 saniye basılı tutun**. Yaklaşık bir saniye sonra parmağınızın ya da imlecin çevresinde bir halka dolmaya başlar; vazgeçmek için bırakmanız ya da kaydırmanız yeter. Süre dolunca:
+
+- Kurulu araçlarınız dört rafa ayrılmış gelir: **Güvenlik**, **Ağ**, **Terminal ve sistem**, **Kod**. Başlatıcı bunları uygulama kimliğinden, Linux'ta menü kategorisinden ve adından tanır; arama tüm uygulamalarda çalışmaya devam eder.
+- Duvar kâğıdı başlatıcının kendi kaynak kodunu gösteren bir editör sayfasına, renkler koyu bir kod temasına döner.
+- Altta, sizde olmayan bilinen ücretsiz araçlar listelenir (Android'de Aegis, KeePassDX, PCAPdroid, Termux gibi; Linux'ta KeePassXC, Wireshark, ZAP, Ghidra, VSCodium gibi). Satıra dokununca aracın mağaza sayfası açılır; başlatıcı kendiliğinden bir şey kurmaz.
+
+**Çık** düğmesi ana ekranınızı, temanızı, duvar kâğıdınızı ve dock'unuzu olduğu gibi geri getirir: mod bunların hiçbirini değiştirmez, yalnızca üstlerine gelir. Başlatıcıyı yeniden başlatırsanız mod açık kalır. Moddayken Ayarlar'dan ya da Tini ile temayı veya duvar kâğıdını değiştirirseniz mod kapanır ki yeni görünümü görebilesiniz.
+
+Linux'ta hem tam ekran başlatıcının ana sayfasında hem de masaüstü oturumunun masaüstünde farenin sol düğmesiyle çalışır.
 
 ## Özelleştirilebilir kilit ekranı
 
@@ -111,11 +118,11 @@ Kurulumdan sonra ana ekran tuşuna basıp **Liquid Glass**'ı varsayılan başla
 
 ```sh
 # Ubuntu / Debian
-sudo apt install ./liquid-glass-launcher_1.9.0_amd64.deb
+sudo apt install ./liquid-glass-launcher_1.10.0_amd64.deb
 
 # Diğer dağıtımlar (yalnızca kendi kullanıcınız için, sudo gerekmez)
-tar xzf liquid-glass-launcher-1.9.0-linux-x64.tar.gz
-sh liquid-glass-launcher-1.9.0/install.sh
+tar xzf liquid-glass-launcher-1.10.0-linux-x64.tar.gz
+sh liquid-glass-launcher-1.10.0/install.sh
 ```
 
 ### Masaüstü oturumu
@@ -150,7 +157,7 @@ Başlatıcı tek başına her Wayland masaüstünde XWayland üzerinden çalış
 | Linux testleri | `cd linux && ./gradlew test` | |
 | Linux'u çalıştır | `cd linux && LIQUID_GLASS_TINI_DIR=MOTOR ./gradlew run` | |
 
-`shared/` klasöründe Tini'nin iki uygulamada ortak kodu vardır. `website/` klasörü proje sitesidir (statik HTML, Vercel'de yayınlanır).
+`shared/` klasöründe Tini'nin ve yazılım modunun iki uygulamada ortak kodu vardır. `website/` klasörü proje sitesidir (statik HTML, Vercel'de yayınlanır).
 
 ## Lisans
 

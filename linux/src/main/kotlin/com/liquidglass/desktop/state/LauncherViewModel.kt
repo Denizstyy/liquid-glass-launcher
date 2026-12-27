@@ -1,6 +1,11 @@
 package com.liquidglass.desktop.state
 
 import androidx.compose.runtime.Immutable
+import com.liquidglass.code.CodeApp
+import com.liquidglass.code.CodeSuggestion
+import com.liquidglass.code.CodeSuggestions
+import com.liquidglass.code.CodeToolbox
+import com.liquidglass.code.CodeTools
 import com.liquidglass.desktop.ai.DesktopTini
 import com.liquidglass.desktop.ai.DesktopTiniParts
 import com.liquidglass.desktop.data.JsonFileStore
@@ -15,6 +20,8 @@ import com.liquidglass.desktop.model.MediaInfo
 import com.liquidglass.desktop.model.ThemeMode
 import com.liquidglass.desktop.model.ViewMode
 import com.liquidglass.desktop.system.Autostart
+import com.liquidglass.desktop.system.CodeWallpaper
+import com.liquidglass.desktop.system.FileOpener
 import com.liquidglass.desktop.system.BatteryReader
 import com.liquidglass.desktop.system.DirWatcher
 import com.liquidglass.desktop.system.MediaSource
@@ -70,7 +77,13 @@ data class LauncherUiState(
     val autostart: Boolean = false,
     val focusSearchTick: Int = 0,
     val assistantAvailable: Boolean = false,
+    /** Installed security, network, terminal and coding apps, and tools worth adding. */
+    val codeTools: CodeToolbox<DesktopApp> = CodeToolbox(),
+    /** Code mode's page of source code; null while the mode is off. */
+    val codeWallpaper: WallpaperImages? = null,
 ) {
+    /** The wallpaper on the screen now. */
+    val shownWallpaper: WallpaperImages? get() = if (settings.codeMode) codeWallpaper else wallpaper
     val pageSize: Int get() = settings.columns * settings.rows
     val pageCount: Int get() = if (homeApps.isEmpty()) 1 else (homeApps.size + pageSize - 1) / pageSize
     fun isFavorite(app: DesktopApp): Boolean = app.id in settings.favorites
@@ -102,6 +115,9 @@ class LauncherViewModel(
     private val tini: DesktopTiniParts? = null,
     /** Where wallpapers painted for the user go. */
     private val wallpaperDir: java.io.File? = null,
+    /** Paints code mode's page for a blur radius. */
+    private val paintCode: (Int) -> WallpaperImages = CodeWallpaper::create,
+    private val openUrl: (String) -> Boolean = FileOpener::openUrl,
 ) {
     private val _state = MutableStateFlow(LauncherUiState(visible = startVisible))
     val state: StateFlow<LauncherUiState> = _state.asStateFlow()
@@ -111,6 +127,7 @@ class LauncherViewModel(
 
     private var usage = UsageData()
     private var wallpaperJob: Job? = null
+    private var codeWallpaperJob: Job? = null
     /** One writer, latest value only: quick changes in a row never save an older one last. */
     private val settingsWrites = Channel<LauncherSettings>(Channel.CONFLATED)
 
@@ -185,6 +202,7 @@ class LauncherViewModel(
             assistant?.start()
             reloadApps()
             reloadWallpaper()
+            if (settings.codeMode) prepareCodeWallpaper()
         }
         scope.launch {
             var last = withContext(io) { scanner.fingerprint() }
@@ -228,14 +246,17 @@ class LauncherViewModel(
 
     fun reloadApps() {
         scope.launch {
-            val apps = withContext(io) { scanner.scan() }
-            _state.update { recompute(it.copy(apps = apps, loading = false)) }
+            val (apps, tools) = withContext(io) { scanner.scan().let { it to codeTools(it) } }
+            _state.update { recompute(it.copy(apps = apps, codeTools = tools, loading = false)) }
             // First run (or an older settings file): the home page starts with system apps only.
             if (_state.value.settings.homeApps == null && apps.isNotEmpty()) {
                 updateSettings { it.copy(homeApps = HomeApps.starting(apps)) }
             }
         }
     }
+
+    private fun codeTools(apps: List<DesktopApp>): CodeToolbox<DesktopApp> =
+        CodeTools.build(apps, CodeSuggestions.linux) { CodeApp(it.id, it.name, it.categories, isGame = "Game" in it.categories) }
 
     private fun recompute(s: LauncherUiState): LauncherUiState {
         val byId = s.apps.associateBy { it.id }
@@ -442,8 +463,12 @@ class LauncherViewModel(
     @Synchronized
     fun updateSettings(transform: (LauncherSettings) -> LauncherSettings) {
         val before = _state.value.settings
-        val after = transform(before).sanitized()
+        var after = transform(before).sanitized()
         if (after == before) return
+        // A new theme or wallpaper could not be seen behind code mode, so choosing one ends it.
+        if (before.codeMode && (after.theme != before.theme || after.wallpaperPath != before.wallpaperPath)) {
+            after = after.copy(codeMode = false)
+        }
         _state.update { recompute(it.copy(settings = after, assistantAvailable = assistant != null && after.assistantEnabled)) }
         settingsWrites.trySend(after)
         val keep = after.keepsTini()
@@ -453,6 +478,51 @@ class LauncherViewModel(
         }
         if (after.blurRadius != before.blurRadius || after.wallpaperPath != before.wallpaperPath || after.theme != before.theme) {
             reloadWallpaper()
+        }
+        if (after.codeMode && after.blurRadius != before.blurRadius) prepareCodeWallpaper()
+        if (before.codeMode && !after.codeMode) releaseCodeWallpaper()
+    }
+
+    // ------------------------------------------------------------- code mode
+
+    /** Security and coding tools over a page of code; everything the user set up stays stored as it is. */
+    fun enterCodeMode() {
+        if (_state.value.settings.codeMode) return
+        prepareCodeWallpaper()
+        onQueryChange("")
+        updateSettings { it.copy(codeMode = true) }
+    }
+
+    fun exitCodeMode() {
+        onQueryChange("")
+        updateSettings { it.copy(codeMode = false) }
+    }
+
+    private fun prepareCodeWallpaper() {
+        codeWallpaperJob?.cancel()
+        codeWallpaperJob = scope.launch {
+            val page = withContext(io) { paintCode(_state.value.settings.blurRadius) }
+            _state.update { it.copy(codeWallpaper = page) }
+        }
+    }
+
+    /** Frees the page once the mode has folded away on the screen. */
+    private fun releaseCodeWallpaper() {
+        codeWallpaperJob?.cancel()
+        codeWallpaperJob = scope.launch {
+            delay(CODE_PAGE_LINGER_MS)
+            _state.update { if (it.settings.codeMode) it else it.copy(codeWallpaper = null) }
+        }
+    }
+
+    /** The page a missing tool can be installed from. */
+    fun openSuggestion(tool: CodeSuggestion) {
+        scope.launch {
+            if (!withContext(io) { openUrl(tool.url) }) {
+                _events.send(LauncherEvent.Message("Tarayıcı açılamadı. Adres: ${tool.url}"))
+            } else if (_state.value.settings.hideOnLaunch) {
+                hide()
+            }
         }
     }
 
@@ -512,3 +582,6 @@ class LauncherViewModel(
         }
     }
 }
+
+/** Longer than the circle takes to close, in every window that shows it. */
+private const val CODE_PAGE_LINGER_MS = 1_200L

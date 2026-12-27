@@ -3,6 +3,7 @@ package com.liquidglass.desktop.state
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.liquidglass.code.CodeSuggestion
 import com.liquidglass.desktop.desktop.AppScanner
 import com.liquidglass.desktop.desktop.DesktopEntryParser
 import com.liquidglass.desktop.model.DesktopApp
@@ -434,6 +435,15 @@ class ShellViewModel(
             scope.launch {
                 val ok = withContext(io) { FileOpener.open(item.file) }
                 if (!ok) _events.send(ShellEvent.Message("${item.name} açılamadı: gio veya xdg-open bulunamadı"))
+            }
+        }
+    }
+
+    /** A missing code mode tool picked on the desktop; the launcher's own messages would not be seen there. */
+    fun openSuggestion(tool: CodeSuggestion) {
+        scope.launch {
+            if (!withContext(io) { FileOpener.openUrl(tool.url) }) {
+                _events.send(ShellEvent.Message("Tarayıcı açılamadı. Adres: ${tool.url}"))
             }
         }
     }
