@@ -68,12 +68,14 @@ object PhoneBackup {
         current: LauncherSettings,
         apps: Map<String, AppInfo>,
         iconPacks: Set<String>,
+        /** The shortcuts on this phone's home screen: Android gives out no others. */
+        pinned: List<HomeItem.Shortcut> = emptyList(),
     ): RestorePlan {
         var settings = BackupFormat.merge(LauncherSettings.serializer(), current, backup.settings, KEYS).sanitized()
         val lostIconPack = settings.iconPackPackage.let { it != null && it != current.iconPackPackage && it !in iconPacks }
         if (lostIconPack) settings = settings.copy(iconPackPackage = current.iconPackPackage)
 
-        val rebuild = Rebuild(apps)
+        val rebuild = Rebuild(apps, pinned.mapTo(HashSet()) { it.packageName to it.shortcutId })
         val layout = rebuild.layout(backup.layout ?: throw BackupException("Bu yedekte ana ekran düzeni yok; hiçbir şey değiştirilmedi."))
         val missing = rebuild.missing.map { backup.appNames[it] ?: it.substringBefore('/') }.distinct()
         val nothingLeft = rebuild.used.isEmpty() && missing.isNotEmpty()
@@ -89,6 +91,9 @@ object PhoneBackup {
             )
             if (missing.isNotEmpty() && !nothingLeft) {
                 append("\n\nYüklü olmadığı için atlanacak: ${BackupFormat.nameList(missing)}. Yükledikten sonra yedeği yeniden geri yükleyebilirsin.")
+            }
+            if (rebuild.lostShortcuts.isNotEmpty() && !nothingLeft) {
+                append("\n\nBu telefonda olmayan kısayollar atlanacak: ${BackupFormat.nameList(rebuild.lostShortcuts)}. Eklendikleri uygulamadan yeniden ekleyebilirsin.")
             }
             if (lostIconPack) append("\n\nİkon paketi yüklü değil; şimdiki ikonlar kalacak.")
         }
@@ -116,7 +121,8 @@ object PhoneBackup {
      * Reads a layout item by item, so that one unreadable item does not cost the rest. Ids are made
      * anew and every app is placed once: the screen relies on both.
      */
-    private class Rebuild(private val apps: Map<String, AppInfo>) {
+    private class Rebuild(private val apps: Map<String, AppInfo>, private val pinned: MutableSet<Pair<String, String>>) {
+        val lostShortcuts = ArrayList<String>()
         val used = HashSet<String>()
         val missing = LinkedHashSet<String>()
         private val byPackage = apps.values.groupBy { it.packageName }
@@ -141,6 +147,13 @@ object PhoneBackup {
                     else -> item.copy(id = id, folder = FolderItem(id, item.folder.name.trim().ifEmpty { "Klasör" }.take(40), keys))
                 }
             }
+            is HomeItem.Shortcut ->
+                if (pinned.remove(item.packageName to item.shortcutId)) {
+                    item.copy(id = LayoutEngine.newId("shortcut"))
+                } else {
+                    lostShortcuts += item.label
+                    null
+                }
             is HomeItem.BuiltInWidget -> item.copy(id = LayoutEngine.newId("widget"))
             is HomeItem.AndroidWidget -> item.copy(id = LayoutEngine.newId("awidget"))
         }

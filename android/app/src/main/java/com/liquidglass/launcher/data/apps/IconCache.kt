@@ -21,6 +21,7 @@ import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.liquidglass.launcher.model.AppInfo
+import com.liquidglass.launcher.model.HomeItem
 import com.liquidglass.launcher.model.IconShape
 import com.liquidglass.launcher.ui.glass.iconPath
 import kotlinx.coroutines.CoroutineScope
@@ -32,13 +33,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 
 /**
  * Memory cache of fully rendered icons, cut to the chosen [shape]. Rendering happens on a bounded IO
  * dispatcher; concurrent requests for the same key share one job. [epoch] increments whenever
  * cached icons become stale so UI can reload.
  */
-class IconCache(context: Context, private val iconPackManager: IconPackManager) {
+class IconCache(context: Context, private val iconPackManager: IconPackManager, private val shortcuts: AppShortcuts) {
 
     private val appContext = context.applicationContext
     private val pm: PackageManager = appContext.packageManager
@@ -90,6 +92,26 @@ class IconCache(context: Context, private val iconPackManager: IconPackManager) 
             }.also { inFlight[key] = it }
         }
         return job.await()
+    }
+
+    /** The icon of a pinned shortcut, cut like the others; null when Android has none. */
+    suspend fun shortcutIcon(item: HomeItem.Shortcut, sizePx: Int): ImageBitmap? {
+        if (sizePx <= 0) return null
+        val shape = _shape.value
+        val key = "${item.packageName}/#${item.shortcutId}|$sizePx|${shape.name}"
+        memory.get(key)?.let { return it }
+        val drawable = shortcuts.pinnedIcon(item.packageName, item.shortcutId) ?: return null
+        return withContext(decodeDispatcher) {
+            try {
+                val bitmap = createBitmap(sizePx, sizePx)
+                drawMasked(Canvas(bitmap), drawable, sizePx, shape)
+                bitmap.prepareToDraw()
+                bitmap.asImageBitmap().also { memory.put(key, it) }
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Failed to render a shortcut of ${item.packageName}", e)
+                null
+            }
+        }
     }
 
     fun setIconPack(packageName: String?) {

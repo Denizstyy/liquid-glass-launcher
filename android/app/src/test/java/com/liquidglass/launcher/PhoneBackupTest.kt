@@ -64,6 +64,7 @@ class PhoneBackupTest {
         items.map { i ->
             val what = when (i) {
                 is HomeItem.App -> i.appKey
+                is HomeItem.Shortcut -> i.label
                 is HomeItem.Folder -> i.folder.name + i.folder.appKeys
                 is HomeItem.BuiltInWidget -> i.type.name
                 is HomeItem.AndroidWidget -> i.provider + i.appWidgetId

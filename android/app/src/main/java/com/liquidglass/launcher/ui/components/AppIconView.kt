@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.liquidglass.launcher.data.apps.IconCache
 import com.liquidglass.launcher.model.AppInfo
+import com.liquidglass.launcher.model.HomeItem
 import com.liquidglass.launcher.ui.glass.outline
 import com.liquidglass.launcher.ui.theme.LocalGlassStyle
 
@@ -131,6 +132,45 @@ fun AppIconView(
     }
 }
 
+
+/** A pinned shortcut: its own icon with that of its [app] in the corner. */
+@Composable
+fun ShortcutIconView(
+    item: HomeItem.Shortcut,
+    app: AppInfo?,
+    iconSize: Dp,
+    showLabel: Boolean,
+    modifier: Modifier = Modifier,
+    badge: (@Composable () -> Unit)? = null,
+) {
+    val cache = LocalIconCache.current
+    val shape by cache.shape.collectAsState()
+    val px = with(LocalDensity.current) { iconSize.roundToPx() }
+    val icon by produceState<ImageBitmap?>(null, item.shortcutId, item.packageName, px, shape) { value = cache.shortcutIcon(item, px) }
+    Column(
+        modifier = modifier.semantics { contentDescription = "${item.label} kısayolu" },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(iconSize)) {
+            val image = icon
+            if (image != null) {
+                Image(image, contentDescription = null, modifier = Modifier.fillMaxSize(), filterQuality = FilterQuality.Medium)
+            } else {
+                Box(Modifier.fillMaxSize().clip(shape.outline).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                    GlassGlyph(Glyph.Bolt, Color.White, size = iconSize * 0.5f)
+                }
+            }
+            if (app != null) AppIconImage(app, iconSize * 0.4f, Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp))
+            if (badge != null) {
+                Box(Modifier.align(Alignment.TopStart).offset(x = (-6).dp, y = (-6).dp)) { badge() }
+            }
+        }
+        if (showLabel) {
+            Spacer(Modifier.height(IconLabelGap))
+            LauncherLabel(item.label, maxWidth = iconSize + 22.dp)
+        }
+    }
+}
 
 /** iOS-style red count bubble; "99+" beyond two digits. */
 @Composable

@@ -41,6 +41,26 @@ sealed interface HomeItem {
         override fun moveTo(x: Int, y: Int): HomeItem = copy(x = x, y = y)
     }
 
+    /**
+     * One thing inside an app, such as a web page or a chat, that the app offered for the home screen.
+     * Android keeps its icon and what it opens for as long as it is pinned; see AppShortcuts.
+     */
+    @Immutable
+    @Serializable
+    @SerialName("shortcut")
+    data class Shortcut(
+        override val id: String,
+        val packageName: String,
+        val shortcutId: String,
+        val label: String,
+        override val x: Int = 0,
+        override val y: Int = 0,
+    ) : HomeItem {
+        override val spanX: Int get() = 1
+        override val spanY: Int get() = 1
+        override fun moveTo(x: Int, y: Int): HomeItem = copy(x = x, y = y)
+    }
+
     @Immutable
     @Serializable
     @SerialName("folder")

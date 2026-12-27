@@ -13,6 +13,7 @@ import com.liquidglass.launcher.data.apps.AppShortcuts
 import com.liquidglass.launcher.data.apps.IconCache
 import com.liquidglass.launcher.data.apps.IconPackManager
 import com.liquidglass.launcher.data.apps.PackageChangeReceiver
+import com.liquidglass.launcher.data.apps.PinnedItem
 import com.liquidglass.launcher.data.notifications.NotificationHub
 import com.liquidglass.launcher.lock.LockScreenController
 import com.liquidglass.launcher.data.settings.LauncherPreferencesDataStore
@@ -22,6 +23,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.liquidglass.tini.TiniServer
 import java.io.File
@@ -82,9 +84,11 @@ class AppContainer(val application: Application) {
 
     val preferences = LauncherPreferencesDataStore(application, json)
     val iconPackManager = IconPackManager(application)
-    val iconCache = IconCache(application, iconPackManager)
-    val appRepository = AppRepository(application, appScope)
     val appShortcuts = AppShortcuts(application)
+    val iconCache = IconCache(application, iconPackManager, appShortcuts)
+    val appRepository = AppRepository(application, appScope)
+    /** Agreed to in PinItemActivity; the home screen places them and takes them off this list. */
+    val pinned = MutableStateFlow<List<PinnedItem>>(emptyList())
     val wallpaperRepository = WallpaperRepository(application, appScope)
     val widgetHostManager = LauncherWidgetHostManager(application)
     val notificationHub = NotificationHub(application.packageName)

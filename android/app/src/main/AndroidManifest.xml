@@ -128,6 +128,19 @@
             android:windowSoftInputMode="stateAlwaysHidden"
             tools:targetApi="27" />
 
+        <activity
+            android:name=".PinItemActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.LiquidGlass.Over">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+                <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".lock.LockScreenService"
             android:exported="false"

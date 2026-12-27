@@ -39,6 +39,7 @@ import com.liquidglass.launcher.data.search.PhoneSetting
 import com.liquidglass.launcher.data.search.SearchAnswer
 import com.liquidglass.launcher.data.search.SearchAnswers
 import com.liquidglass.launcher.data.apps.AppShortcut
+import com.liquidglass.launcher.data.apps.PinnedItem
 import com.liquidglass.launcher.data.apps.AppsSnapshot
 import com.liquidglass.launcher.data.apps.IconPackInfo
 import com.liquidglass.launcher.data.apps.LibraryState
@@ -59,6 +60,7 @@ import com.liquidglass.launcher.ui.theme.WallpaperState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -128,6 +130,8 @@ data class HomeUiState(
     val recentApps: List<AppInfo> = emptyList(),
     /** Quick actions of the app whose menu is open; they arrive just after the menu does. */
     val appShortcuts: List<AppShortcut> = emptyList(),
+    /** What was just taken off the home screen, while it can still be put back. */
+    val removed: String? = null,
     val iconPacks: List<IconPackInfo> = emptyList(),
     val widgetProviders: List<WidgetProviderEntry> = emptyList(),
     /** What code mode shows, kept ready so the mode opens at once. */
@@ -140,6 +144,7 @@ data class HomeUiState(
 /** One-shot effects; delivered exactly once through a Channel. */
 sealed interface LauncherEvent {
     data class LaunchApp(val app: AppInfo, val sourceBounds: Rect?) : LauncherEvent
+    data class LaunchPinned(val item: HomeItem.Shortcut, val sourceBounds: Rect?) : LauncherEvent
     data class LaunchShortcut(val shortcut: AppShortcut) : LauncherEvent
     data class Uninstall(val app: AppInfo) : LauncherEvent
     data class OpenAppDetails(val packageName: String) : LauncherEvent
@@ -297,6 +302,57 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 .collect { tools -> _uiState.update { it.copy(codeTools = tools) } }
         }
         refreshIconPacks()
+        viewModelScope.launch {
+            _uiState.first { it.isReady }
+            container.pinned.collect { asked ->
+                if (asked.isEmpty()) return@collect
+                container.pinned.update { it - asked.toSet() }
+                asked.forEach(::place)
+            }
+        }
+    }
+
+    /** Puts what the user agreed to in another app on the page last in view. */
+    private fun place(pinned: PinnedItem) {
+        when (pinned) {
+            is PinnedItem.Widget -> send(LauncherEvent.StartWidgetBinding(pinned.provider, homePage()))
+            is PinnedItem.Shortcut -> pinToHome(pinned.packageName, pinned.id, pinned.label, announce = false)
+        }
+    }
+
+    private fun pinToHome(packageName: String, id: String, label: String, announce: Boolean = true) {
+        val there = LayoutEngine.shortcuts(_uiState.value.layout).firstOrNull { it.packageName == packageName && it.shortcutId == id }
+        val item = there ?: HomeItem.Shortcut(LayoutEngine.newId("shortcut"), packageName, id, label)
+        if (there == null) mutateLayout { LayoutEngine.placeAnywhere(it, item, _uiState.value.grid, homePage()) }
+        scrollToItem(item.id)
+        if (announce) send(LauncherEvent.Message(if (there == null) "“$label” ana ekrana eklendi" else "“$label” zaten ana ekranda"))
+    }
+
+    /** One of the entries at the top of an app's menu, kept on the home screen. */
+    fun pinShortcut(shortcut: AppShortcut) {
+        closeAppMenu()
+        closeFolder()
+        val info = shortcut.info
+        viewModelScope.launch {
+            val onHome = LayoutEngine.shortcuts(_uiState.value.layout).filter { it.packageName == info.`package` }.map { it.shortcutId }
+            if (container.appShortcuts.setPinned(info.`package`, (onHome + info.id).distinct())) {
+                pinToHome(info.`package`, info.id, info.shortLabel?.toString()?.trim().orEmpty().ifEmpty { shortcut.label })
+            } else {
+                send(LauncherEvent.Message("Kısayol eklenemedi"))
+            }
+        }
+    }
+
+    /** Android lets go of the shortcuts that left the home screen. */
+    private fun releaseShortcuts(old: LauncherLayout, new: LauncherLayout) {
+        val before = LayoutEngine.shortcuts(old)
+        if (before.isEmpty()) return
+        val now = LayoutEngine.shortcuts(new)
+        val kept = now.mapTo(HashSet()) { it.packageName to it.shortcutId }
+        val changed = before.filter { (it.packageName to it.shortcutId) !in kept }.mapTo(HashSet()) { it.packageName }
+        for (pkg in changed) {
+            viewModelScope.launch { container.appShortcuts.setPinned(pkg, now.filter { it.packageName == pkg }.map { it.shortcutId }) }
+        }
     }
 
     private fun search(query: String, apps: List<AppInfo>): SearchResults {
@@ -361,8 +417,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     // ------------------------------------------------------------------ layout plumbing
 
-    private fun commitLayout(layout: LauncherLayout) {
+    private fun commitLayout(layout: LauncherLayout, release: Boolean = true) {
         if (layout == _uiState.value.layout) return
+        if (release) releaseShortcuts(_uiState.value.layout, layout)
         _uiState.update { it.copy(layout = layout) }
         layoutWrites.tryEmit(layout)
         // The page in view is gone: the pager would be left standing on the App Library.
@@ -410,6 +467,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             is HomeItem.Folder -> {
                 _uiState.update { it.copy(openFolderId = item.id) }
             }
+            is HomeItem.Shortcut -> if (!state.isJiggleMode) send(LauncherEvent.LaunchPinned(item, bounds))
             is HomeItem.BuiltInWidget -> if (!state.isJiggleMode) onWidgetTap(item.type)
             else -> Unit
         }
@@ -490,12 +548,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val outcome = LayoutEngine.applyDrop(state.layout, payload, target, state.grid, ::folderNameFor)
         var layout = outcome.layout
         layout = if (state.isJiggleMode) LayoutEngine.ensureTrailingEmptyPage(layout) else LayoutEngine.removeEmptyPages(layout)
-        commitLayout(layout)
-        when (val effect = outcome.effect) {
-            is DropEffect.Uninstall -> state.apps[effect.appKey]?.let(::requestUninstall)
-            is DropEffect.DeleteWidget -> viewModelScope.launch(Dispatchers.IO) { widgetHost.deleteId(effect.appWidgetId) }
-            null -> Unit
-        }
+        val removed = target == DropTarget.RemoveFromHome && outcome.accepted
+        commitLayout(layout, release = !removed)
+        if (removed) offerUndo(payload.item, state.layout)
+        (outcome.effect as? DropEffect.Uninstall)?.let { state.apps[it.appKey] }?.let(::requestUninstall)
     }
 
     fun onCurrentPageChanged(page: Int, libraryVisible: Boolean) {
@@ -520,12 +576,54 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun removeFromHome(itemId: String) {
-        val item = LayoutEngine.findItem(_uiState.value.layout, itemId)
-        mutateLayout { LayoutEngine.removeItem(it, itemId) }
-        if (item is HomeItem.AndroidWidget) {
-            viewModelScope.launch(Dispatchers.IO) { widgetHost.deleteId(item.appWidgetId) }
-        }
+        val before = _uiState.value.layout
+        val item = LayoutEngine.findItem(before, itemId)
+        commitLayout(LayoutEngine.removeItem(before, itemId), release = false)
+        if (item != null) offerUndo(item, before)
         dismissOverlay()
+    }
+
+    private class Removal(val item: HomeItem, val before: LauncherLayout, val after: LauncherLayout)
+    private var removal: Removal? = null
+    private var removalJob: Job? = null
+
+    /** Android gets a removed widget or shortcut back only once it can't be put back any more. */
+    private fun offerUndo(item: HomeItem, before: LauncherLayout) {
+        endUndo()
+        removal = Removal(item, before, _uiState.value.layout)
+        val name = when (item) {
+            is HomeItem.App -> _uiState.value.apps[item.appKey]?.label ?: "Uygulama"
+            is HomeItem.Folder -> item.folder.name
+            is HomeItem.Shortcut -> item.label
+            is HomeItem.BuiltInWidget -> item.type.displayName
+            is HomeItem.AndroidWidget -> "Widget"
+        }
+        _uiState.update { it.copy(removed = name) }
+        removalJob = viewModelScope.launch {
+            delay(UNDO_MS)
+            endUndo()
+        }
+    }
+
+    private fun endUndo() {
+        removalJob?.cancel()
+        val done = removal ?: return
+        removal = null
+        _uiState.update { it.copy(removed = null) }
+        val now = _uiState.value.layout
+        releaseShortcuts(done.before, now)
+        val widget = (done.item as? HomeItem.AndroidWidget)?.appWidgetId
+        if (widget != null && widget !in LayoutEngine.widgetIds(now)) viewModelScope.launch(Dispatchers.IO) { widgetHost.deleteId(widget) }
+    }
+
+    fun undoRemoval() {
+        val undone = removal ?: return
+        val now = _uiState.value.layout
+        val inDock = undone.before.dock.any { it.id == undone.item.id }
+        val page = if (inDock) null else LayoutEngine.pageIndexOf(undone.before, undone.item.id).let { if (it < 0) homePage() else it }
+        commitLayout(if (now == undone.after) undone.before else LayoutEngine.putBack(now, undone.item, page, _uiState.value.grid))
+        if (page != null) send(LauncherEvent.ScrollToPage(page.coerceAtMost(_uiState.value.layout.pages.lastIndex), animate = true))
+        endUndo()
     }
 
     // ------------------------------------------------------------------ app menu
@@ -885,6 +983,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun resetLayout() {
+        endUndo()
         val state = _uiState.value
         viewModelScope.launch {
             val snapshot = appRepository.state.value
@@ -939,7 +1038,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 val confirm = withContext(Dispatchers.IO) {
                     val input = container.application.contentResolver.openInputStream(source) ?: throw IOException("no stream")
                     val backup = BackupFormat.read(input.use(BackupFormat::readText), BackupPlatform.ANDROID)
-                    Overlay.RestoreConfirm(backup, PhoneBackup.plan(backup, state.settings, state.apps, installedIconPacks()).text)
+                    Overlay.RestoreConfirm(backup, PhoneBackup.plan(backup, state.settings, state.apps, installedIconPacks(), LayoutEngine.shortcuts(state.layout)).text)
                 }
                 closeFolder()
                 _uiState.update { it.copy(overlay = confirm) }
@@ -958,10 +1057,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun restoreBackup() {
         val backup = (_uiState.value.overlay as? Overlay.RestoreConfirm)?.backup ?: return
         _uiState.update { it.copy(overlay = Overlay.None) }
+        endUndo()
         exitJiggle()
         viewModelScope.launch {
             val state = _uiState.value
-            val plan = withContext(Dispatchers.Default) { PhoneBackup.plan(backup, state.settings, state.apps, installedIconPacks()) }
+            val plan = withContext(Dispatchers.Default) { PhoneBackup.plan(backup, state.settings, state.apps, installedIconPacks(), LayoutEngine.shortcuts(state.layout)) }
             val bound = plan.layout?.let { withContext(Dispatchers.IO) { bindWidgets(it, state.layout) } }
             // The layout goes first: it is already laid out for the grid the settings switch to.
             if (bound != null) commitLayout(bound.first)
@@ -1125,6 +1225,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     companion object {
         private const val MAX_RECENT = 16
+        /** How long something taken off the home screen can be put back. */
+        private const val UNDO_MS = 6_000L
         private const val SHOWN_RECENT = 8
 
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {

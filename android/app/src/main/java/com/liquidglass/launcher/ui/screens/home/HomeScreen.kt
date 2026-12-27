@@ -1,5 +1,13 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.ui.components.glassTapTarget
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.liquidglass.launcher.model.BuiltInWidgetType
 import com.liquidglass.launcher.model.SwipeDownAction
 import androidx.compose.material3.MaterialTheme
@@ -130,6 +138,7 @@ import com.liquidglass.launcher.model.isWidget
 import com.liquidglass.launcher.ui.widgets.LocalWorldCities
 import androidx.compose.foundation.layout.BoxWithConstraints
 import com.liquidglass.launcher.ui.components.AppIconView
+import com.liquidglass.launcher.ui.components.ShortcutIconView
 import com.liquidglass.launcher.ui.components.BaseIconSize
 import com.liquidglass.launcher.ui.components.DoubleTapDetector
 import com.liquidglass.launcher.ui.components.FolderIconView
@@ -570,6 +579,17 @@ fun HomeScreen(
                     DropZonesBar(state = dragState, hovered = hoverTarget.value, showUninstall = showUninstall)
                 }
 
+                // "X kaldırıldı", with the way back.
+                val removed = held(state.removed, hold = state.removed == null)
+                AnimatedVisibility(
+                    visible = state.removed != null && !modalOpen && !dragState.isDragging,
+                    enter = fadeIn(glide(motion, Timing.FOLDER)),
+                    exit = fadeOut(glide(motion, Timing.FOLDER)),
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 150.dp),
+                ) {
+                    UndoPill(removed.orEmpty(), onUndo = viewModel::undoRemoval)
+                }
+
                 // Folder.
                 val openFolder = state.openFolderId?.let { LayoutEngine.findFolder(state.layout, it) }
                 val shownFolder = remember { mutableStateOf<HomeItem.Folder?>(null) }
@@ -692,6 +712,7 @@ fun HomeScreen(
                                     app?.let { viewModel.onAppTap(it, null) }
                                 }
                                 override fun openShortcut(shortcut: AppShortcut) = viewModel.openShortcut(shortcut)
+                                override fun pinShortcut(shortcut: AppShortcut) = viewModel.pinShortcut(shortcut)
                                 override fun addToHome() { overlay?.let { viewModel.addToHome(it.appKey) } }
                                 override fun addToDock() { overlay?.let { viewModel.addToDock(it) } }
                                 override fun moveOffDock() { overlay?.let { viewModel.moveOffDock(it) } }
@@ -1240,7 +1261,7 @@ private fun HomeItemCell(
                     if (isJiggleState.value) viewModel.onDragStarted(payload)
                 },
                 pass = if (item is HomeItem.AndroidWidget) PointerEventPass.Initial else PointerEventPass.Main,
-                opens = item is HomeItem.App || item is HomeItem.Folder || (item is HomeItem.BuiltInWidget && item.type != BuiltInWidgetType.MEDIA),
+                opens = item is HomeItem.App || item is HomeItem.Shortcut || item is HomeItem.Folder || (item is HomeItem.BuiltInWidget && item.type != BuiltInWidgetType.MEDIA),
                 onMenu = { if (!isJiggleState.value) viewModel.onHeldInPlace(DragPayload(item, source)) },
                 // A long press that starts on a widget's button is still for the widget.
                 overButtons = item is HomeItem.BuiltInWidget,
@@ -1257,6 +1278,7 @@ private fun HomeItemCell(
 private fun itemName(item: HomeItem, state: HomeUiState): String = when (item) {
     is HomeItem.App -> state.apps[item.appKey]?.label ?: "Uygulama"
     is HomeItem.Folder -> item.folder.name
+    is HomeItem.Shortcut -> item.label
     is HomeItem.BuiltInWidget, is HomeItem.AndroidWidget -> "Widget"
 }
 
@@ -1293,6 +1315,13 @@ private fun ItemVisual(
                 )
             }
         }
+        is HomeItem.Shortcut -> ShortcutIconView(
+            item = item,
+            app = remember(item.packageName, state.apps) { state.apps.values.firstOrNull { it.packageName == item.packageName } },
+            iconSize = iconSize,
+            showLabel = showLabel,
+            badge = badge,
+        )
         is HomeItem.Folder -> FolderIconView(
             folder = item.folder,
             apps = state.apps,
@@ -1373,6 +1402,33 @@ private fun Modifier.spotlightPullGesture(
             if (claimed && onPull == null) onDragEnd(tracker.calculateVelocity().y)
             if (up && total.y < 0f && (total.y < -120.dp.toPx() || tracker.calculateVelocity().y < -900f)) onSwipeUp()
         }
+    }
+}
+
+@Composable
+private fun UndoPill(name: String, onUndo: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xF01C1C22))
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "“$name” kaldırıldı",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).padding(start = 18.dp),
+        )
+        Text(
+            "Geri al",
+            style = MaterialTheme.typography.labelLarge,
+            color = Color(0xFF64B5FF),
+            modifier = Modifier.glassTapTarget(onUndo).padding(horizontal = 18.dp, vertical = 14.dp),
+        )
     }
 }
 

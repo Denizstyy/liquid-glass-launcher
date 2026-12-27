@@ -117,4 +117,36 @@ class ArrangingFlowsTest : LauncherFlows() {
             picture("dock-${style.name.lowercase()}")
         }
     }
+
+    @Test fun whatWasTakenOffCanBePutBack() = launcher {
+        vm.addToHome(appOf("Notlar").key)
+        settle()
+        val before = state.layout
+        val item = before.pages[0].items.first { (it as? HomeItem.App)?.appKey == appOf("Notlar").key }
+        vm.removeFromHome(item.id)
+        settle()
+        picture("undo")
+        rule.onNodeWithText("“Notlar” kaldırıldı").assertExists()
+        rule.onNodeWithText("Geri al").performTouchInput { down(center); up() }
+        settle()
+        assertEquals(before, state.layout)
+        assertEquals(null, state.removed)
+
+        // Its place is taken meanwhile: it lands beside it.
+        vm.onDrop(DragPayload(item, DragSource.Page(0)), DropTarget.RemoveFromHome)
+        vm.addToHome(appOf("Oyun 1").key)
+        assertEquals(item.x to item.y, state.layout.pages[0].items.first { (it as? HomeItem.App)?.appKey == appOf("Oyun 1").key }.let { it.x to it.y })
+        vm.undoRemoval()
+        assertEquals(1, state.layout.pages[0].items.count { it.id == item.id })
+        assertEquals(state.layout.pages[0].items.size, state.layout.pages[0].items.map { it.x to it.y }.toSet().size)
+
+        // After a while the offer is gone.
+        vm.removeFromHome(item.id)
+        settle()
+        rule.mainClock.advanceTimeBy(7_000)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(7))
+        waitFor("the offer to end") { state.removed == null }
+        vm.undoRemoval()
+        assertEquals(null, LayoutEngine.findItem(state.layout, item.id))
+    }
 }
