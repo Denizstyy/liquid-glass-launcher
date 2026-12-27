@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.settings
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -45,6 +47,7 @@ fun IconShapePicker(current: IconShape, onSelect: (IconShape) -> Unit, modifier:
                         style = MaterialTheme.typography.bodySmall,
                         color = if (chosen) style.content else style.secondaryContent,
                         maxLines = 1,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.bodySmall.fontSize),
                     )
                 }
             }

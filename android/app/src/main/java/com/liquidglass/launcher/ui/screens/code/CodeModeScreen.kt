@@ -150,7 +150,7 @@ private fun Header(summary: String, onExit: (Offset) -> Unit) {
                 modifier = Modifier.semantics { heading() },
             )
             Spacer(Modifier.height(3.dp))
-            Text(summary, style = MaterialTheme.typography.bodySmall, color = style.secondaryContent, maxLines = 2)
+            Text(summary, style = MaterialTheme.typography.bodySmall, color = style.secondaryContent, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         GlassPillButton(
             onClick = { onExit(exitCenter) },

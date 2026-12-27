@@ -6,6 +6,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
@@ -25,7 +27,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -235,6 +236,9 @@ fun GlassSegmentedControl(
                         color = if (index == selectedIndex) style.content else style.secondaryContent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        // With a large font the longer names shrink a little instead of being cut.
+                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
+                        modifier = Modifier.padding(horizontal = 6.dp),
                     )
                 }
             }

@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.widgets
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalDensity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -43,7 +45,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.liquidglass.launcher.data.registerSystemReceiver
 import com.liquidglass.launcher.data.unregisterSystemReceiver
 import com.liquidglass.launcher.model.BuiltInWidgetType
@@ -124,26 +125,29 @@ private fun ClockDateWidget(modifier: Modifier) {
     GlassSurface(modifier = modifier, shape = WidgetShape, pressScaleFactor = 1f) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
             val compact = maxWidth < 220.dp
-            val timeSize = if (compact) (maxHeight.value * 0.36f).coerceIn(26f, 48f) else (maxHeight.value * 0.5f).coerceIn(34f, 72f)
+            // The widget has a fixed place on the grid, so its clock follows that and not the font size.
+            val roomForTime = if (compact) maxWidth.value - (if (amPm != null) 26f else 0f) else maxWidth.value * 0.58f
+            val fitting = roomForTime / 2.6f
+            val byHeight = if (compact) (maxHeight.value * 0.36f).coerceIn(26f, 48f) else (maxHeight.value * 0.5f).coerceIn(34f, 72f)
+            val timeSize = with(LocalDensity.current) { minOf(byHeight, fitting).dp.toSp() }
             if (compact) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                     Text(dayName, color = style.accent, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(time, color = style.content, fontSize = timeSize.sp, fontWeight = FontWeight.Light, maxLines = 1)
-                        if (amPm != null) Text(" $amPm", color = style.secondaryContent, style = MaterialTheme.typography.labelMedium)
+                    Row {
+                        Text(time, color = style.content, fontSize = timeSize, lineHeight = timeSize * 1.2f, fontWeight = FontWeight.Light, maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline())
+                        if (amPm != null) Text(" $amPm", color = style.secondaryContent, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline())
                     }
                     Text(dateText, color = style.secondaryContent, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else {
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(time, color = style.content, fontSize = timeSize.sp, fontWeight = FontWeight.Light, maxLines = 1)
-                        if (amPm != null) Text(" $amPm", color = style.secondaryContent, style = MaterialTheme.typography.titleSmall)
+                    Row {
+                        Text(time, color = style.content, fontSize = timeSize, lineHeight = timeSize * 1.2f, fontWeight = FontWeight.Light, maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline())
+                        if (amPm != null) Text(" $amPm", color = style.secondaryContent, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline())
                     }
-                    Spacer(Modifier.weight(1f))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(dayName, color = style.accent, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                        Text(dateText, color = style.secondaryContent, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    Column(Modifier.weight(1f).padding(start = 8.dp), horizontalAlignment = Alignment.End) {
+                        Text(dayName, color = style.accent, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(dateText, color = style.secondaryContent, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, maxLines = 2)
                     }
                 }
             }
@@ -244,7 +248,8 @@ private fun BatterySearchWidget(onOpenSearch: () -> Unit, modifier: Modifier) {
                             },
                             color = style.content,
                             style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         searchPill(Modifier.fillMaxWidth().height(42.dp))
                     }

@@ -45,6 +45,14 @@ class HomeFlowsTest : LauncherFlows() {
         page(1, of = 2).assertExists()
     }
 
+    @Test fun aWidgetThatNeedsANewPageIsShownThere() = launcher {
+        // Fills the first page; the last one goes to a second page.
+        repeat(3) { vm.addBuiltInWidget(BuiltInWidgetType.BATTERY_SEARCH, 4, 2) }
+        assertEquals(2, vm.uiState.value.layout.pages.size)
+        settle()
+        page(2, of = 3).assertExists()
+    }
+
     @Test fun backClosesTheTopLayerBeforeTheCategory() = launcher {
         swipeToNextPage()
         page(2, of = 2).assertExists()
