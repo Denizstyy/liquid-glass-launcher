@@ -415,8 +415,9 @@ private fun CornerButtons(state: LauncherUiState, actions: LauncherActions, hasA
     Row(Modifier.padding(top = 36.dp, end = 28.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (hasAssistant && state.settings.assistantEnabled) {
             val interaction = remember { MutableInteractionSource() }
+            val hovered by interaction.collectIsHoveredAsState()
             Box(
-                Modifier.size(44.dp).pressScale(interaction, 0.86f).floating(2.dp).clip(CircleShape)
+                Modifier.size(44.dp).pressScale(interaction, 0.86f).floating(hovered, 2.dp).clip(CircleShape)
                     .background(Brush.linearGradient(AURORA))
                     .clickable(interactionSource = interaction, indication = null, onClickLabel = "Asistan") { actions.askAssistant(null) },
                 contentAlignment = Alignment.Center,

@@ -23,6 +23,7 @@ data class SearchResults(
 object AppSearchEngine {
 
     private const val MAX_RESULTS = 24
+    private val ACCENTS = Regex("\\p{Mn}+")
     private val turkish = Locale.forLanguageTag("tr-TR")
 
     fun search(query: String, apps: List<AppInfo>): SearchResults {
@@ -59,8 +60,10 @@ object AppSearchEngine {
             .replace('ç', 'c')
             .replace('ö', 'o')
             .replace('ü', 'u')
+        // Most names are plain letters by now. This runs for every app on every key press.
+        if (lower.all { it.code < 0x80 }) return lower.trim()
         return Normalizer.normalize(lower, Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
+            .replace(ACCENTS, "")
             .trim()
     }
 

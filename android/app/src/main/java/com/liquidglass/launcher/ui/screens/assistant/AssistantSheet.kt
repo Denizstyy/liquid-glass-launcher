@@ -166,7 +166,7 @@ private fun Header(state: AssistantUiState, actions: AssistantActions) {
         Box(
             Modifier
                 .size(38.dp)
-                .floating(2.dp)
+                .floating(state.busy, 2.dp)
                 .clip(CircleShape)
                 .background(Brush.linearGradient(AURORA)),
             contentAlignment = Alignment.Center,

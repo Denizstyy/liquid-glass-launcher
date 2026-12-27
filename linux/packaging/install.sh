@@ -10,6 +10,8 @@ bin="$HOME/.local/bin"
 mkdir -p "$dest" "$apps" "$icons" "$bin"
 rm -rf "$dest/app"
 cp -a "$here/liquid-glass-launcher" "$dest/app"
+echo "Hızlı açılış hazırlanıyor (birkaç saniye)..."
+sh "$dest/app/lib/app/make-class-archive.sh"
 cp "$here/liquid-glass-launcher.png" "$icons/liquid-glass-launcher.png"
 ln -sf "$dest/app/bin/liquid-glass-launcher" "$bin/liquid-glass-launcher"
 sed "s|/opt/liquid-glass-launcher/bin/liquid-glass-launcher|$dest/app/bin/liquid-glass-launcher|g" \
