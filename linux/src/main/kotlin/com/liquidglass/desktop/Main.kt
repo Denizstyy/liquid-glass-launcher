@@ -64,6 +64,7 @@ import java.awt.event.WindowEvent
 import java.io.File
 import kotlin.system.exitProcess
 import com.liquidglass.desktop.state.ShellViewModel
+import com.liquidglass.desktop.wayland.ExtWorkspaces
 import com.liquidglass.desktop.wayland.ForeignToplevels
 import com.liquidglass.desktop.wayland.WaylandConnection
 import com.liquidglass.desktop.wm.WaylandWindowSource
@@ -183,7 +184,7 @@ private fun windowSource(x11: X11Bridge, onChange: () -> Unit): WindowSource {
     val toplevels = ForeignToplevels.connect(onChange)
     if (toplevels != null) {
         val name = System.getenv("XDG_CURRENT_DESKTOP")?.split(':')?.lastOrNull { it.isNotBlank() } ?: "Wayland"
-        return WaylandWindowSource(toplevels, name)
+        return WaylandWindowSource(toplevels, name, ExtWorkspaces.connect(onChange))
     }
     if (WaylandConnection.socketPath() != null) {
         System.err.println("Uyarı: bileşimci pencere listesi protokolünü sunmuyor; görev çubuğu yalnızca XWayland pencerelerini gösterir.")
@@ -247,6 +248,12 @@ private fun ApplicationScope.LauncherApp(vm: LauncherViewModel, resolver: IconRe
             BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap())
         }
     }
+
+    // labwc puts a window on the desktop where it was created, not where it is first shown, and
+    // would go back there when the launcher opens; so under Wayland create it on first use.
+    var needed by remember { mutableStateOf(!shellMode || WaylandConnection.socketPath() == null) }
+    if (state.visible) needed = true
+    if (!needed) return
 
     Window(
         onCloseRequest = { vm.hide() },
