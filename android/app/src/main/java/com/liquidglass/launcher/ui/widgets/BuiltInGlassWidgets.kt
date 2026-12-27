@@ -70,6 +70,8 @@ fun BuiltInGlassWidget(item: HomeItem.BuiltInWidget, onOpenSearch: () -> Unit, m
         BuiltInWidgetType.CLOCK_DATE -> ClockDateWidget(modifier)
         BuiltInWidgetType.BATTERY_SEARCH -> BatterySearchWidget(onOpenSearch, modifier)
         BuiltInWidgetType.MEDIA -> MediaHomeWidget(modifier)
+        BuiltInWidgetType.CALENDAR -> CalendarWidget(modifier)
+        BuiltInWidgetType.WORLD_CLOCK -> WorldClockWidget(modifier)
     }
 }
 

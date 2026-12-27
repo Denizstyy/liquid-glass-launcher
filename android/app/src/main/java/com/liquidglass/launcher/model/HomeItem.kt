@@ -9,6 +9,8 @@ enum class BuiltInWidgetType(val displayName: String, val description: String) {
     CLOCK_DATE("Saat & Tarih", "Büyük saat, tarih ve gün"),
     BATTERY_SEARCH("Pil & Hızlı Arama", "Pil durumu ve Spotlight kısayolu"),
     MEDIA("Şimdi Çalıyor", "Çalan müzik ve oynatma kontrolleri"),
+    CALENDAR("Takvim", "İçinde bulunduğun ay; dokununca takvim açılır"),
+    WORLD_CLOCK("Dünya Saati", "Dört şehirde saat; dokununca şehirleri seçersin"),
 }
 
 /**

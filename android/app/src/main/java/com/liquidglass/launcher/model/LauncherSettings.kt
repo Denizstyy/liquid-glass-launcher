@@ -24,6 +24,8 @@ data class LauncherSettings(
     val dockStyle: DockStyle = DockStyle.FLOATING,
     /** Like [iconScale], for the icons in the dock. */
     val dockIconScale: Float = 1f,
+    /** Names of the [WorldCity]s on world clock widgets. */
+    val worldCities: List<String> = WorldCity.DEFAULT,
     /** Swiping up on a home page opens the App Library. */
     val swipeUpLibrary: Boolean = true,
     val themeMode: GlassThemeMode = GlassThemeMode.AUTO_WALLPAPER,
@@ -82,6 +84,7 @@ data class LauncherSettings(
         rimIntensity = rimIntensity.finiteOr(0.7f).coerceIn(0f, 1f),
         iconScale = iconScale.finiteOr(1f).coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE),
         dockIconScale = dockIconScale.finiteOr(1f).coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE),
+        worldCities = WorldCity.of(worldCities).map { it.name },
         iconPackPackage = iconPackPackage?.takeIf { it.isNotBlank() },
         lockClockColor = normalizeHexColor(lockClockColor) ?: DEFAULT_LOCK_CLOCK_COLOR,
         lockTint = normalizeHexColor(lockTint),

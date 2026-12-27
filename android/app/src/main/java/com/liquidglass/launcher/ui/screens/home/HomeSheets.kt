@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -41,6 +42,8 @@ import com.liquidglass.launcher.model.HomeItem
 import com.liquidglass.launcher.ui.components.AppIconImage
 import android.os.Build
 import com.liquidglass.launcher.ui.components.GlassPillButton
+import com.liquidglass.launcher.ui.components.GlassSwitchRow
+import com.liquidglass.launcher.model.WorldCity
 import com.liquidglass.launcher.ui.components.Glyph
 import com.liquidglass.launcher.ui.glass.GlassSurface
 import com.liquidglass.launcher.ui.theme.LocalGlassStyle
@@ -135,6 +138,29 @@ fun ConfirmSheet(
         Spacer(Modifier.height(6.dp))
         GlassPillButton(onClick = onConfirm, text = confirmLabel, accent = !destructive, destructive = destructive, modifier = Modifier.fillMaxWidth())
         GlassPillButton(onClick = onDismiss, text = "Vazgeç", modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+fun WorldCitiesSheet(shown: List<String>, onToggle: (WorldCity) -> Unit, onDismiss: () -> Unit) {
+    val style = LocalGlassStyle.current
+    // The chosen ones first; they stay put while the sheet is open.
+    val cities = remember { WorldCity.entries.sortedByDescending { it.name in shown } }
+    val full = shown.size >= WorldCity.MAX_SHOWN
+    GlassAlert(onDismiss) {
+        Text("Dünya saati", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        Text(
+            if (full) "Dört şehir seçili. Başkasını eklemek için önce birini çıkar." else "En çok dört şehir seçebilirsin.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = style.secondaryContent,
+            textAlign = TextAlign.Center,
+        )
+        Column(Modifier.fillMaxWidth()) {
+            cities.forEach { city ->
+                GlassSwitchRow(city.displayName, checked = city.name in shown, onCheckedChange = { onToggle(city) })
+            }
+        }
+        GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
     }
 }
 
