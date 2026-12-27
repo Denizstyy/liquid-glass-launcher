@@ -33,6 +33,7 @@ import com.liquidglass.launcher.model.GlassThemeMode
 import com.liquidglass.launcher.model.GridPreset
 import com.liquidglass.launcher.model.IconShape
 import com.liquidglass.launcher.model.LauncherSettings
+import com.liquidglass.launcher.model.LockNotificationPrivacy
 import com.liquidglass.launcher.model.MotionLevel
 import com.liquidglass.launcher.ui.components.GlassActionRow
 import com.liquidglass.launcher.ui.components.GlassPillButton
@@ -304,6 +305,24 @@ fun LauncherSettingsScreen(
                             checked = settings.lockShowNotifications,
                             onCheckedChange = { v -> onUpdate { it.copy(lockShowNotifications = v) } },
                         )
+                        if (settings.lockShowNotifications) {
+                            val levels = LockNotificationPrivacy.entries
+                            GlassSegmentedControl(
+                                options = levels.map { it.displayName },
+                                selectedIndex = levels.indexOf(settings.lockNotificationPrivacy),
+                                onSelect = { i -> onUpdate { it.copy(lockNotificationPrivacy = levels[i]) } },
+                            )
+                            Text(
+                                text = when (settings.lockNotificationPrivacy) {
+                                    LockNotificationPrivacy.FULL -> "Başlık ve metin kilit ekranında okunur."
+                                    LockNotificationPrivacy.HIDDEN -> "Yalnızca uygulamanın adı ve saati görünür."
+                                    LockNotificationPrivacy.COUNT -> "Kaç bildirim olduğu yazar; hangi uygulamalardan geldiği görünmez."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = style.secondaryContent,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                            )
+                        }
                         GlassSwitchRow(
                             label = "Medya kontrollerini göster",
                             checked = settings.lockShowMedia,

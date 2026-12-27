@@ -39,7 +39,7 @@ object PhoneBackup {
         "blurIntensity", "refractionStrength", "glassAlpha", "rimIntensity", "gridPreset", "iconScale", "iconShape",
         "showLabels", "iconPackPackage", "themeMode", "backdropSource", "enableNoise", "notificationBadges", "doubleTapLock",
         "lockScreenEnabled",
-        "lockShowNotifications", "lockShowMedia", "lockClockStyle", "lockClockFont", "lockClockSize", "lockClockLayout",
+        "lockShowNotifications", "lockNotificationPrivacy", "lockShowMedia", "lockClockStyle", "lockClockFont", "lockClockSize", "lockClockLayout",
         "lockClockColor", "lockTint", "lockDim", "lockShowDate", "lockShowInfoChips", "lockShowShortcuts", "lockMessage",
         "motionLevel", "assistantEnabled", "tiniKeepLoaded", "autoUpdate",
         "dockStyle", "dockIconScale", "swipeUpLibrary", "worldCities", "searchAnswers", "searchPhoneSettings", "searchRecents", "searchWeb",

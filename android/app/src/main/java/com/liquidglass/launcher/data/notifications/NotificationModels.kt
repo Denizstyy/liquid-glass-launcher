@@ -39,7 +39,10 @@ data class LockNotification(
     val text: String,
     val postTime: Long,
     val redacted: Boolean,
-)
+) {
+    /** Tells that something came and from which app, and nothing of what it says. */
+    fun withoutContent(): LockNotification = copy(title = "", text = "İçerik gizli", redacted = true)
+}
 
 @Immutable
 data class NotificationsState(

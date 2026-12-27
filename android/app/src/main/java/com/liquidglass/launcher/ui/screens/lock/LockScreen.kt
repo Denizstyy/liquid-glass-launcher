@@ -86,6 +86,7 @@ import com.liquidglass.launcher.data.registerSystemReceiver
 import com.liquidglass.launcher.data.unregisterSystemReceiver
 import com.liquidglass.launcher.model.AppInfo
 import com.liquidglass.launcher.model.LauncherSettings
+import com.liquidglass.launcher.model.LockNotificationPrivacy
 import com.liquidglass.launcher.model.LockClockFont
 import com.liquidglass.launcher.model.LockClockLayout
 import com.liquidglass.launcher.model.LockClockStyle
@@ -268,10 +269,14 @@ fun LockScreen(
                 if (showList) {
                     if (!model.notifications.connected) {
                         item(key = "access") { AccessHint() }
+                    } else if (model.settings.lockNotificationPrivacy == LockNotificationPrivacy.COUNT) {
+                        val count = model.notifications.lockItems.size
+                        if (count > 0) item(key = "count") { NotificationCount(count) }
                     } else {
+                        val hidden = model.settings.lockNotificationPrivacy == LockNotificationPrivacy.HIDDEN
                         items(model.notifications.lockItems, key = { it.key }) { n ->
                             NotificationCard(
-                                notification = n,
+                                notification = if (hidden) n.withoutContent() else n,
                                 app = model.appsByPackage[n.packageName],
                                 onOpen = { onOpenNotification(n.key) },
                                 onDismiss = { onDismissNotification(n.key) },
@@ -432,6 +437,18 @@ private fun AccessHint() {
                 color = style.content,
                 style = MaterialTheme.typography.bodySmall,
             )
+        }
+    }
+}
+
+@Composable
+private fun NotificationCount(count: Int) {
+    val style = LocalGlassStyle.current
+    GlassSurface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), pressScaleFactor = 1f) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlassGlyph(Glyph.Bell, style.content, size = 18.dp)
+            Spacer(Modifier.width(12.dp))
+            Text("$count bildirim", color = style.content, style = MaterialTheme.typography.titleSmall)
         }
     }
 }
