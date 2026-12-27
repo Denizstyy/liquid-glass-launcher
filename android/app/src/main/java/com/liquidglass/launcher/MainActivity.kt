@@ -9,6 +9,8 @@ import android.app.SearchManager
 import android.app.WallpaperManager
 import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -184,6 +186,7 @@ class MainActivity : ComponentActivity() {
             is LauncherEvent.SaveBackupAs -> chooseFile { saveBackupLauncher.launch(event.fileName) }
             // Storage apps disagree on the type of a .json file, so every file is offered; the reader checks.
             LauncherEvent.PickBackup -> chooseFile { pickBackupLauncher.launch(arrayOf("*/*")) }
+            is LauncherEvent.CopyText -> copyText(event.text)
             is LauncherEvent.Message -> toast(event.text)
             is LauncherEvent.StartIntent -> safeStart(event.intent, event.failure)
             LauncherEvent.OpenDefaultLauncherSettings -> openDefaultLauncherSettings()
@@ -222,6 +225,13 @@ class MainActivity : ComponentActivity() {
         } catch (e: SecurityException) {
             toast("${app.label} başlatma izni yok")
         }
+    }
+
+    private fun copyText(text: String) {
+        val clipboard = getSystemService(ClipboardManager::class.java) ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText("Liquid Glass", text))
+        // Newer versions show what was copied themselves.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast("Kopyalandı: $text")
     }
 
     private fun webSearch(query: String) {

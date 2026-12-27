@@ -58,6 +58,14 @@ data class LauncherSettings(
     val tiniKeepLoaded: Boolean = true,
     /** Checks GitHub for new releases and downloads them on Wi-Fi; installing always asks. */
     val autoUpdate: Boolean = true,
+    /** Sums and unit conversions worked out in search. */
+    val searchAnswers: Boolean = true,
+    /** Pages of the phone's settings among the search results. */
+    val searchPhoneSettings: Boolean = true,
+    /** The apps opened last, shown before anything is typed in search. Off forgets them. */
+    val searchRecents: Boolean = true,
+    /** "Search the web" and "search the store" under the results. */
+    val searchWeb: Boolean = true,
     /** Code mode covers the home screen; the layout and every other setting stay as they are under it. */
     val codeMode: Boolean = false,
 ) {
