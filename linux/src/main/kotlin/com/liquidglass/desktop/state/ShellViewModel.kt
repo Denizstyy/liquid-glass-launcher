@@ -6,7 +6,21 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.liquidglass.code.CodeSuggestion
 import com.liquidglass.desktop.desktop.AppScanner
 import com.liquidglass.desktop.desktop.DesktopEntryParser
+import com.liquidglass.desktop.desktop.LaunchRequest
+import com.liquidglass.desktop.dock.DockBadge
+import com.liquidglass.desktop.dock.DockDrop
+import com.liquidglass.desktop.dock.DockRules
+import com.liquidglass.desktop.dock.Drive
+import com.liquidglass.desktop.dock.Drives
+import com.liquidglass.desktop.dock.LauncherBadges
+import com.liquidglass.desktop.dock.TrashCan
+import com.liquidglass.desktop.model.DesktopAction
 import com.liquidglass.desktop.model.DesktopApp
+import com.liquidglass.desktop.model.DockAction
+import com.liquidglass.desktop.model.DockScroll
+import com.liquidglass.desktop.model.LauncherSettings
+import com.liquidglass.desktop.system.LineWatcher
+import com.liquidglass.desktop.system.Shell
 import com.liquidglass.desktop.system.BrightnessControl
 import com.liquidglass.desktop.system.DirWatcher
 import com.liquidglass.desktop.system.FileOpener
@@ -53,6 +67,10 @@ data class PanelEntry(
     val windows: List<TaskWindow>,
     val pinned: Boolean,
     val windowIcon: ImageBitmap?,
+    val badge: DockBadge? = null,
+    /** Started from the dock and no window yet. */
+    val launching: Boolean = false,
+    val urgent: Boolean = false,
 ) {
     val running: Boolean get() = windows.isNotEmpty()
     val active: Boolean get() = windows.any { it.active && !it.minimized }
@@ -67,6 +85,9 @@ sealed interface ShellPopup {
     data class Power(val confirm: PowerAction? = null) : ShellPopup
     data class TaskMenu(val key: String) : ShellPopup
     data object DesktopMenu : ShellPopup
+    data class DriveMenu(val uri: String) : ShellPopup
+    data class TrashMenu(val confirm: Boolean = false) : ShellPopup
+    data object AppsMenu : ShellPopup
 
     /** The menu of a tray icon; [path] holds the ids of the submenus opened so far. */
     data class TrayMenu(val key: String, val path: List<Int> = emptyList()) : ShellPopup
@@ -97,6 +118,15 @@ data class ShellUiState(
     /** The whole menu behind [ShellPopup.TrayMenu]. */
     val trayMenu: TrayMenuEntry? = null,
     val windowManager: String? = null,
+    val drives: List<Drive> = emptyList(),
+    val trashFull: Boolean = false,
+    /** Super+Q: the numbers of Super+1..9 are shown. */
+    val numbers: Boolean = false,
+    /** Windows want the dock out of the way, see [DockRules.covered]. */
+    val dockCovered: Boolean = false,
+    val maximized: Boolean = false,
+    /** Something opens appstream: links, so an app's store page can be shown. */
+    val storePages: Boolean = false,
 )
 
 sealed interface ShellEvent {
@@ -120,6 +150,9 @@ class ShellViewModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val desktopDir: File = desktopDirectory(),
     private val tray: TrayService? = null,
+    private val drives: Drives = Drives(),
+    private val trash: TrashCan = TrashCan(),
+    private val launcherBadges: LauncherBadges? = null,
 ) {
     private val _state = MutableStateFlow(ShellUiState())
     val state: StateFlow<ShellUiState> = _state.asStateFlow()
@@ -140,6 +173,7 @@ class ShellViewModel(
 
     fun start() {
         startTray()
+        startDock()
         scope.launch {
             val wm = withContext(io) { windowSource.managerName() }
             _state.update { it.copy(windowManager = wm, brightnessSettable = brightnessControl.canSet(), wifiToggle = networkMonitor.canToggleWifi()) }
@@ -235,11 +269,13 @@ class ShellViewModel(
 
     private fun rebuildEntries() {
         val ls = launcher.state.value
+        val dock = ls.settings.dock
         val current = _state.value.currentDesktop
-        val visible = windows.filter { it.desktop == -1 || it.desktop == current }
+        val here = windows.filter { it.desktop == -1 || it.desktop == current }
+        val visible = if (!dock.showRunning) emptyList() else here
         val index = AppMatcher(ls.apps)
         val entries = LinkedHashMap<String, PanelEntry>()
-        for (app in ls.favorites) {
+        if (dock.showPinned) for (app in ls.favorites) {
             entries[app.id] = PanelEntry(app.id, app, app.name, emptyList(), pinned = true, windowIcon = null)
         }
         for (w in visible) {
@@ -253,7 +289,18 @@ class ShellViewModel(
                 existing.copy(windows = existing.windows + tw, windowIcon = existing.windowIcon ?: iconCache[w.id])
             }
         }
-        _state.update { it.copy(entries = entries.values.toList()) }
+        launching.keys.retainAll { entries[it]?.running != true }
+        val badges = launcherBadges?.badges?.value.orEmpty()
+        _state.update { s ->
+            s.copy(
+                entries = entries.values.map { e ->
+                    val badge = e.app?.let { badges[it.id] }
+                    e.copy(badge = badge, launching = e.key in launching, urgent = badge?.urgent == true)
+                },
+                dockCovered = DockRules.covered(dock.hide, here),
+                maximized = here.any { (it.maximized || it.fullscreen) && !it.minimized },
+            )
+        }
     }
 
     private fun prettyClass(w: ClientWindow): String =
@@ -261,28 +308,46 @@ class ShellViewModel(
 
     // --------------------------------------------------------------- taskbar
 
-    /** Click: launch when not running; minimise the active window; otherwise raise or cycle. */
-    fun onEntryClick(key: String) {
+    private fun entry(key: String) = _state.value.entries.firstOrNull { it.key == key }
+
+    /** A click on an icon; an app that is not running always starts. */
+    fun onEntryClick(key: String, middle: Boolean = false, shift: Boolean = false) {
+        val entry = entry(key) ?: return
+        val dock = launcher.state.value.settings.dock
+        val action = when {
+            middle && shift -> dock.shiftMiddleClick
+            middle -> dock.middleClick
+            shift -> dock.shiftClick
+            else -> dock.click
+        }
         closePopup()
-        val entry = _state.value.entries.firstOrNull { it.key == key } ?: return
-        when {
-            entry.windows.isEmpty() -> entry.app?.let(launcher::launch)
-            entry.windows.size == 1 -> {
-                val w = entry.windows[0]
-                if (w.active && !w.minimized) io { windowSource.minimize(w.id) } else io { windowSource.activate(w.id) }
-            }
-            else -> {
-                val ordered = entry.windows.sortedBy { w -> lastFocusOrder.indexOf(w.id).let { if (it < 0) Int.MAX_VALUE else it } }
-                val activeIndex = ordered.indexOfFirst { it.active && !it.minimized }
-                val target = if (activeIndex < 0) ordered.first() else ordered[(activeIndex + 1) % ordered.size]
-                io { windowSource.activate(target.id) }
-            }
+        if (entry.windows.isEmpty() && action != DockAction.NOTHING && action != DockAction.CLOSE_ALL) {
+            entry.app?.let { start(key, it) }
+        } else {
+            perform(action, entry)
         }
     }
 
-    fun onEntryMiddleClick(key: String) {
-        val entry = _state.value.entries.firstOrNull { it.key == key } ?: return
-        entry.app?.let(launcher::launch)
+    private fun perform(action: DockAction, entry: PanelEntry) {
+        when (action) {
+            DockAction.CYCLE_OR_MINIMIZE -> {
+                val only = entry.windows.singleOrNull()
+                if (only != null && only.active && !only.minimized) io { windowSource.minimize(only.id) } else cycleByFocus(entry)
+            }
+            DockAction.CYCLE -> cycleByFocus(entry)
+            DockAction.WINDOW_LIST -> openPopup(ShellPopup.TaskMenu(entry.key))
+            DockAction.NEW_WINDOW -> launchNew(entry.key)
+            DockAction.MINIMIZE_ALL ->
+                if (entry.windows.all { it.minimized }) cycleByFocus(entry) else io { entry.windows.forEach { windowSource.minimize(it.id) } }
+            DockAction.CLOSE_ALL -> closeAllWindows(entry.key)
+            DockAction.NOTHING -> Unit
+        }
+    }
+
+    /** Raises the window used last, or the next one when one of them is in front already. */
+    private fun cycleByFocus(entry: PanelEntry) {
+        val ordered = entry.windows.sortedBy { w -> lastFocusOrder.indexOf(w.id).let { if (it < 0) Int.MAX_VALUE else it } }
+        DockRules.next(ordered, ordered.indexOfFirst { it.active && !it.minimized }, 1)?.let { w -> io { windowSource.activate(w.id) } }
     }
 
     fun activateWindow(id: Long) {
@@ -314,12 +379,197 @@ class ShellViewModel(
             message("Bu pencere bir uygulama kaydıyla eşleşmediği için sabitlenemiyor")
             return
         }
-        launcher.toggleFavorite(app)
+        launcher.toggleFavorite(app, ::message)
     }
 
+    /** Uses the application's own command for it where there is one; starting some again only raises them. */
     fun launchNew(key: String) {
         closePopup()
-        _state.value.entries.firstOrNull { it.key == key }?.app?.let(launcher::launch)
+        val app = entry(key)?.app ?: return
+        start(key, app, LaunchRequest(action = app.actions.firstOrNull { it.id in NEW_WINDOW_ACTIONS }))
+    }
+
+    // ------------------------------------------------------------------ dock
+
+    /** Apps started from the dock, with the time they stop counting as starting. */
+    private val launching = HashMap<String, Long>()
+
+    private fun startDock() {
+        if (launcherBadges != null) {
+            scope.launch { launcherBadges.start() }
+            scope.launch { launcherBadges.badges.collect { rebuildEntries() } }
+        }
+        scope.launch {
+            val opener = withContext(io) { Shell.System.run(listOf("xdg-mime", "query", "default", "x-scheme-handler/appstream")) }
+            _state.update { it.copy(storePages = !opener.isNullOrBlank()) }
+        }
+        scope.launch {
+            withContext(io) { trash.prepare() }
+            val dirty = Channel<Unit>(Channel.CONFLATED)
+            val watcher = DirWatcher(listOf(trash.dir))
+            val watching = withContext(io) { watcher.start { dirty.trySend(Unit) } }
+            while (isActive) {
+                val full = withContext(io) { trash.isFull() }
+                _state.update { it.copy(trashFull = full) }
+                withTimeoutOrNull(if (watching) 60_000L else 5_000L) { dirty.receive() }
+                delay(150)
+            }
+        }
+        scope.launch {
+            if (!withContext(io) { drives.available }) return@launch
+            val watcher = LineWatcher(drives.monitorCommand)
+            val watching = withContext(io) { watcher.start { drivesDirty.trySend(Unit) } }
+            while (isActive) {
+                val found = withContext(io) { drives.read() }
+                _state.update { it.copy(drives = found) }
+                withTimeoutOrNull(if (watching && watcher.isAlive) 120_000L else 10_000L) { drivesDirty.receive() }
+                delay(400) // one stick prints several lines
+                while (drivesDirty.tryReceive().isSuccess) { /* drain */ }
+            }
+        }
+    }
+
+    private val drivesDirty = Channel<Unit>(Channel.CONFLATED)
+
+    private fun start(key: String, app: DesktopApp, request: LaunchRequest = LaunchRequest()) {
+        val until = System.currentTimeMillis() + LAUNCH_SHOWN_MS
+        if (entry(key)?.running != true) {
+            launching[key] = until
+            rebuildEntries()
+            scope.launch {
+                delay(LAUNCH_SHOWN_MS)
+                if (launching.remove(key, until)) rebuildEntries()
+            }
+        }
+        launcher.launch(app, request) { error ->
+            if (launching.remove(key, until)) rebuildEntries()
+            message(error)
+        }
+    }
+
+    fun launchAction(key: String, action: DesktopAction) = startFromMenu(key, LaunchRequest(action = action))
+
+    fun launchOnDiscreteGpu(key: String) = startFromMenu(key, LaunchRequest(discreteGpu = true))
+
+    private fun startFromMenu(key: String, request: LaunchRequest) {
+        closePopup()
+        entry(key)?.app?.let { start(key, it, request) }
+    }
+
+    fun openFolder(folder: File) {
+        closePopup()
+        scope.launch { if (!withContext(io) { FileOpener.open(folder) }) message("${folder.name} açılamadı") }
+    }
+
+    fun openStorePage(key: String) {
+        closePopup()
+        val id = entry(key)?.app?.id?.removeSuffix(".desktop") ?: return
+        scope.launch { if (!withContext(io) { FileOpener.openUrl("appstream://$id") }) message("Mağaza açılamadı") }
+    }
+
+    /** Files or addresses were dropped on an icon. */
+    fun dropOn(key: String, items: List<String>) {
+        val app = entry(key)?.app ?: return
+        if (items.isEmpty()) return
+        if (!TAKES_FILES.containsMatchIn(app.exec)) message("${app.name} dosya açmayı desteklemiyor") else start(key, app, LaunchRequest(files = items))
+    }
+
+    /** Something is held over an icon: its window comes up, to be dropped into. */
+    fun raiseForDrop(key: String) {
+        entry(key)?.takeIf { it.running && !it.active }?.let(::cycleByFocus)
+    }
+
+    private var lastScroll = 0L
+
+    /** The wheel over an icon; [direction] is 1 or -1. */
+    fun onEntryScroll(key: String, direction: Int) {
+        val now = System.currentTimeMillis()
+        if (now - lastScroll < SCROLL_PAUSE_MS) return // a touchpad sends many small steps
+        lastScroll = now
+        when (launcher.state.value.settings.dock.scroll) {
+            DockScroll.WINDOWS -> {
+                val windows = entry(key)?.windows?.sortedBy { it.id } ?: return
+                DockRules.next(windows, windows.indexOfFirst { it.active }, direction)?.let { w -> if (!w.active || w.minimized) io { windowSource.activate(w.id) } }
+            }
+            DockScroll.DESKTOPS -> {
+                val s = _state.value
+                val next = s.currentDesktop + direction
+                if (next in 0 until s.desktopCount) switchDesktop(next)
+            }
+            DockScroll.NOTHING -> Unit
+        }
+    }
+
+    private var numbersJob: Job? = null
+
+    fun showNumbers() {
+        if (!launcher.state.value.settings.dock.numberKeys) return
+        numbersJob?.cancel()
+        numbersJob = scope.launch {
+            _state.update { it.copy(numbers = true) }
+            delay(NUMBERS_SHOWN_MS)
+            _state.update { it.copy(numbers = false) }
+        }
+    }
+
+    /** Super+[number], with [shift] for a new window. */
+    fun onNumberKey(number: Int, shift: Boolean) {
+        if (!launcher.state.value.settings.dock.numberKeys) return
+        val entry = _state.value.entries.getOrNull(number - 1) ?: return
+        if (launcher.state.value.visible) launcher.hide()
+        closePopup()
+        when {
+            entry.windows.isEmpty() -> entry.app?.let { start(entry.key, it) }
+            shift -> launchNew(entry.key)
+            else -> perform(DockAction.CYCLE_OR_MINIMIZE, entry)
+        }
+    }
+
+    /** An icon was dragged to a new place, or out of the dock. */
+    fun onDockDrop(drop: DockDrop) {
+        val entry = entry(drop.key) ?: return
+        if (drop.unpin) {
+            if (entry.pinned) togglePin(drop.key)
+            return
+        }
+        val index = drop.index ?: return
+        val app = entry.app ?: return message("Bu pencere bir uygulama kaydıyla eşleşmediği için sabitlenemiyor")
+        val shown = _state.value.entries.filter { it.pinned }.map { it.key }
+        launcher.updateSettings { s ->
+            if (app.id !in s.favorites && s.favorites.size >= LauncherSettings.MAX_FAVORITES) {
+                message(LauncherViewModel.DOCK_FULL)
+                s
+            } else {
+                s.copy(favorites = DockRules.place(s.favorites, shown, app.id, index))
+            }
+        }
+    }
+
+    fun openDrive(uri: String) = withDrive(uri) { if (!drives.open(it)) message("${it.name} açılamadı") }
+
+    fun removeDrive(uri: String) = withDrive(uri) {
+        message(if (drives.remove(it)) "${it.name} güvenle çıkarılabilir" else "${it.name} çıkarılamadı: hâlâ kullanılıyor olabilir")
+        drivesDirty.trySend(Unit)
+    }
+
+    private fun withDrive(uri: String, block: (Drive) -> Unit) {
+        closePopup()
+        val drive = _state.value.drives.firstOrNull { it.uri == uri } ?: return
+        scope.launch(io) { block(drive) }
+    }
+
+    fun openTrash() {
+        closePopup()
+        scope.launch(io) { if (!trash.open()) message("Çöp kutusu açılamadı") }
+    }
+
+    fun emptyTrash() {
+        closePopup()
+        scope.launch(io) { if (!trash.empty()) message("Çöp kutusu boşaltılamadı") }
+    }
+
+    fun throwAway(files: List<String>) {
+        scope.launch(io) { if (files.isNotEmpty() && !trash.put(files)) message("Çöpe taşınamadı") }
     }
 
     private var launcherFocusJob: kotlinx.coroutines.Job? = null
@@ -559,7 +809,7 @@ class ShellViewModel(
     fun openDesktopItem(item: DesktopItem) {
         val app = item.app
         if (app != null) {
-            launcher.launch(app)
+            launcher.launch(app, onFailed = ::message)
         } else {
             scope.launch {
                 val ok = withContext(io) { FileOpener.open(item.file) }
@@ -637,6 +887,14 @@ class ShellViewModel(
         requestRefresh()
     }
 }
+
+private val NEW_WINDOW_ACTIONS = setOf("new-window", "NewWindow", "new-empty-window")
+
+/** Exec takes files or addresses. */
+private val TAKES_FILES = Regex("%[fFuU]")
+private const val LAUNCH_SHOWN_MS = 8_000L
+private const val NUMBERS_SHOWN_MS = 3_000L
+private const val SCROLL_PAUSE_MS = 160L
 
 /** Matches open windows to installed apps through WM_CLASS, the desktop id and the Exec name. */
 class AppMatcher(apps: List<DesktopApp>) {

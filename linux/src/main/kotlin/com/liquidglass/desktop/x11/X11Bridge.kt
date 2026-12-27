@@ -1,5 +1,6 @@
 package com.liquidglass.desktop.x11
 
+import com.liquidglass.desktop.model.DockPosition
 import com.sun.jna.Memory
 import com.sun.jna.Native
 import com.sun.jna.NativeLong
@@ -23,6 +24,8 @@ data class ClientWindow(
     val minimized: Boolean,
     val skipTaskbar: Boolean,
     val pid: Int,
+    val maximized: Boolean = false,
+    val fullscreen: Boolean = false,
 )
 
 /**
@@ -97,6 +100,8 @@ class X11Bridge private constructor(private val x: X11, private val dpy: X11.Dis
             minimized = atom("_NET_WM_STATE_HIDDEN").toLong() in states,
             skipTaskbar = atom("_NET_WM_STATE_SKIP_TASKBAR").toLong() in states,
             pid = longs(id, "_NET_WM_PID")?.firstOrNull()?.toInt() ?: 0,
+            maximized = atom("_NET_WM_STATE_MAXIMIZED_VERT").toLong() in states && atom("_NET_WM_STATE_MAXIMIZED_HORZ").toLong() in states,
+            fullscreen = atom("_NET_WM_STATE_FULLSCREEN").toLong() in states,
         )
     }
 
@@ -157,18 +162,38 @@ class X11Bridge private constructor(private val x: X11, private val dpy: X11.Dis
         clientMessage(root.toLong(), "_NET_SHOWING_DESKTOP", if (show) 1 else 0)
     }
 
+    /** Puts our own [id] over its siblings without giving it focus. */
+    @Synchronized
+    fun raise(id: Long) {
+        x.XRaiseWindow(dpy, X11.Window(id))
+        x.XFlush(dpy)
+    }
+
     /**
-     * Marks our own [id] as a dock that reserves [strutBottom] physical pixels at the bottom of a
-     * screen [screenWidth] wide, on every desktop, above other windows and out of the taskbar.
+     * Marks our own [id] as a dock that reserves the part of [area] nearest to the [edge] of
+     * [screen] (physical pixels), on every desktop, above other windows and out of the taskbar.
+     * Without [area] it reserves nothing.
      * Call before the window is mapped; window managers read the type at map time.
      */
     @Synchronized
-    fun makeDock(id: Long, strutBottom: Int, screenWidth: Int) {
+    fun makeDock(id: Long, edge: DockPosition, area: java.awt.Rectangle?, screen: java.awt.Rectangle) {
         setAtoms(id, "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DOCK")
         setAtoms(id, "_NET_WM_STATE", "_NET_WM_STATE_STICKY", "_NET_WM_STATE_ABOVE", "_NET_WM_STATE_SKIP_TASKBAR", "_NET_WM_STATE_SKIP_PAGER")
         setCardinals(id, "_NET_WM_DESKTOP", 0xFFFFFFFFL)
-        setCardinals(id, "_NET_WM_STRUT", 0, 0, 0, strutBottom.toLong())
-        setCardinals(id, "_NET_WM_STRUT_PARTIAL", 0, 0, 0, strutBottom.toLong(), 0, 0, 0, 0, 0, 0, 0, (screenWidth - 1).toLong())
+        // left, right, top, bottom, then where along the edge each one starts and ends.
+        val strut = LongArray(12)
+        if (area != null) {
+            val side = when (edge) {
+                DockPosition.LEFT -> 0
+                DockPosition.RIGHT -> 1
+                DockPosition.BOTTOM -> 3
+            }
+            strut[side] = (if (edge.vertical) area.width else area.height).toLong()
+            strut[4 + 2 * side] = (if (edge.vertical) screen.y else screen.x).toLong()
+            strut[5 + 2 * side] = (if (edge.vertical) screen.y + screen.height - 1 else screen.x + screen.width - 1).toLong()
+        }
+        setCardinals(id, "_NET_WM_STRUT", *strut.copyOf(4))
+        setCardinals(id, "_NET_WM_STRUT_PARTIAL", *strut)
         x.XFlush(dpy)
     }
 

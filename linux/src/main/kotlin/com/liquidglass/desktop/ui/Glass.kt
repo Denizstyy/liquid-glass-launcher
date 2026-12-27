@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.liquidglass.desktop.model.normalizeHexColor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -106,3 +107,6 @@ fun fallbackGradient(dark: Boolean): Brush = if (dark) {
 } else {
     Brush.linearGradient(listOf(Color(0xFFBFD7FF), Color(0xFFF3D1E8), Color(0xFFC9F1E8)))
 }
+
+/** "#RRGGBB" as a color; black for anything else. */
+fun String.toColor(): Color = Color(0xFF000000 or (normalizeHexColor(this)?.substring(1)?.toLong(16) ?: 0L))

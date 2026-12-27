@@ -160,6 +160,8 @@ class WaylandWindowSource(
                 minimized = minimized,
                 skipTaskbar = false,
                 pid = 0,
+                maximized = maximized,
+                fullscreen = fullscreen,
             )
         }
     }

@@ -29,12 +29,16 @@ class SingleInstance(private val socketFile: File = defaultSocketFile()) {
     private var server: ServerSocketChannel? = null
 
     /** Tries to hand [command] to a running instance. True when one received it. */
-    fun sendToRunning(command: Command): Boolean {
+    fun sendToRunning(command: Command): Boolean = send(command.name)
+
+    fun sendToRunning(key: DockKey): Boolean = send(key.wire)
+
+    private fun send(text: String): Boolean {
         if (!socketFile.exists()) return false
         return try {
             SocketChannel.open(StandardProtocolFamily.UNIX).use { ch ->
                 ch.connect(UnixDomainSocketAddress.of(socketFile.toPath()))
-                ch.write(ByteBuffer.wrap((command.name + "\n").toByteArray(StandardCharsets.UTF_8)))
+                ch.write(ByteBuffer.wrap((text + "\n").toByteArray(StandardCharsets.UTF_8)))
             }
             true
         } catch (e: IOException) {
@@ -53,8 +57,8 @@ class SingleInstance(private val socketFile: File = defaultSocketFile()) {
         }
     }
 
-    /** Becomes the primary instance; [onCommand] runs on a daemon thread. False if binding failed. */
-    fun listen(onCommand: (Command) -> Unit): Boolean {
+    /** Becomes the primary instance; [onDockKey] and [onCommand] run on a daemon thread. False if binding failed. */
+    fun listen(onDockKey: (DockKey) -> Unit = {}, onCommand: (Command) -> Unit): Boolean {
         return try {
             socketFile.parentFile?.mkdirs()
             // A stale socket from a crashed run would make bind fail; a live one belongs to
@@ -70,7 +74,7 @@ class SingleInstance(private val socketFile: File = defaultSocketFile()) {
             socketFile.setWritable(false, false)
             socketFile.setWritable(true, true)
             server = channel
-            Thread({ acceptLoop(channel, onCommand) }, "lgl-ipc").apply { isDaemon = true }.start()
+            Thread({ acceptLoop(channel, onDockKey, onCommand) }, "lgl-ipc").apply { isDaemon = true }.start()
             AppExit.onExit(::close)
             true
         } catch (e: IOException) {
@@ -80,14 +84,16 @@ class SingleInstance(private val socketFile: File = defaultSocketFile()) {
         }
     }
 
-    private fun acceptLoop(channel: ServerSocketChannel, onCommand: (Command) -> Unit) {
+    private fun acceptLoop(channel: ServerSocketChannel, onDockKey: (DockKey) -> Unit, onCommand: (Command) -> Unit) {
         while (channel.isOpen) {
             try {
                 channel.accept().use { client ->
                     val buffer = ByteBuffer.allocate(64)
                     client.read(buffer)
                     buffer.flip()
-                    Command.fromWire(StandardCharsets.UTF_8.decode(buffer).toString())?.let(onCommand)
+                    val text = StandardCharsets.UTF_8.decode(buffer).toString()
+                    val command = Command.fromWire(text)
+                    if (command != null) onCommand(command) else DockKey.fromWire(text)?.let(onDockKey)
                 }
             } catch (e: IOException) {
                 if (!channel.isOpen) return

@@ -22,7 +22,16 @@ data class DesktopApp(
     val filePath: String,
     /** StartupWMClass, used to match open windows to this app. */
     val startupWmClass: String? = null,
+    /** "Yeni gizli pencere" and the like, from the file's Desktop Action groups. */
+    val actions: List<DesktopAction> = emptyList(),
+    /** The application only ever has one main window. */
+    val singleWindow: Boolean = false,
+    val prefersDiscreteGpu: Boolean = false,
 )
+
+/** One extra command of an application. */
+@Immutable
+data class DesktopAction(val id: String, val name: String, val exec: String)
 
 @Serializable
 enum class ThemeMode(val displayName: String) { DARK("Koyu"), LIGHT("Açık") }
@@ -79,6 +88,8 @@ data class LauncherSettings(
      * leaving the mode only clears this flag.
      */
     val codeMode: Boolean = false,
+    /** The panel of the desktop session. */
+    val dock: DockSettings = DockSettings(),
 ) {
     fun sanitized(): LauncherSettings = copy(
         iconSize = iconSize.coerceIn(MIN_ICON, MAX_ICON),
@@ -90,6 +101,7 @@ data class LauncherSettings(
         homeApps = homeApps?.distinct()?.take(MAX_HOME_APPS),
         lockColor = normalizeHexColor(lockColor) ?: DEFAULT_LOCK_COLOR,
         lockAccent = normalizeHexColor(lockAccent) ?: DEFAULT_LOCK_ACCENT,
+        dock = dock.sanitized(),
     )
 
     /** Every screen locker option back at its default. */

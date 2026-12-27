@@ -12,6 +12,7 @@ import com.liquidglass.desktop.ai.DesktopTiniParts
 import com.liquidglass.desktop.data.JsonFileStore
 import com.liquidglass.desktop.data.UsageData
 import com.liquidglass.desktop.desktop.AppLauncher
+import com.liquidglass.desktop.desktop.LaunchRequest
 import com.liquidglass.desktop.desktop.AppScanner
 import com.liquidglass.desktop.model.AppCategory
 import com.liquidglass.desktop.model.BatteryStatus
@@ -66,6 +67,8 @@ data class LauncherUiState(
     val viewMode: ViewMode = ViewMode.HOME,
     val page: Int = 0,
     val settings: LauncherSettings = LauncherSettings(),
+    /** False while [settings] are still the defaults because the saved ones are being read. */
+    val settingsRead: Boolean = false,
     val settingsOpen: Boolean = false,
     val openCategory: AppCategory? = null,
     val favorites: List<DesktopApp> = emptyList(),
@@ -202,7 +205,7 @@ class LauncherViewModel(
         scope.launch {
             val (settings, savedUsage, auto) = withContext(io) { Triple(store.loadSettings(), store.loadUsage(), autostart.isEnabled()) }
             usage = savedUsage
-            _state.update { it.copy(settings = settings, viewMode = settings.defaultView, autostart = auto, assistantAvailable = assistant != null && settings.assistantEnabled) }
+            _state.update { it.copy(settings = settings, settingsRead = true, viewMode = settings.defaultView, autostart = auto, assistantAvailable = assistant != null && settings.assistantEnabled) }
             // After the settings: they say whether the model is loaded at start.
             assistant?.start()
             reloadApps()
@@ -286,12 +289,16 @@ class LauncherViewModel(
         )
     }
 
-    fun launch(app: DesktopApp) {
+    /** [onFailed] gets the reason instead of the launcher window, for starts from elsewhere. */
+    fun launch(app: DesktopApp, request: LaunchRequest = LaunchRequest(), onFailed: ((String) -> Unit)? = null) {
         scope.launch {
-            val outcome = withContext(io) { launcher.launch(app) }
+            val outcome = withContext(io) { launcher.launch(app, request) }
             when (outcome) {
                 AppLauncher.Outcome.Started -> onLaunched(app)
-                is AppLauncher.Outcome.Failed -> _events.send(LauncherEvent.Message("${app.name} açılamadı: ${outcome.reason}"))
+                is AppLauncher.Outcome.Failed -> {
+                    val text = "${app.name} açılamadı: ${outcome.reason}"
+                    if (onFailed != null) onFailed(text) else _events.send(LauncherEvent.Message(text))
+                }
             }
         }
     }
@@ -411,12 +418,12 @@ class LauncherViewModel(
 
     // ------------------------------------------------------------- favorites
 
-    fun toggleFavorite(app: DesktopApp) {
+    fun toggleFavorite(app: DesktopApp, onFull: ((String) -> Unit)? = null) {
         updateSettings { s ->
             if (app.id in s.favorites) {
                 s.copy(favorites = s.favorites - app.id)
             } else if (s.favorites.size >= LauncherSettings.MAX_FAVORITES) {
-                scope.launch { _events.send(LauncherEvent.Message("Dock en fazla ${LauncherSettings.MAX_FAVORITES} uygulama alır")) }
+                if (onFull != null) onFull(DOCK_FULL) else scope.launch { _events.send(LauncherEvent.Message(DOCK_FULL)) }
                 s
             } else {
                 s.copy(favorites = s.favorites + app.id)
@@ -518,6 +525,10 @@ class LauncherViewModel(
 
     fun cancelRestore() {
         _state.update { it.copy(restore = null) }
+    }
+
+    companion object {
+        const val DOCK_FULL = "Dock en fazla ${LauncherSettings.MAX_FAVORITES} uygulama alır"
     }
 
     fun confirmRestore() {

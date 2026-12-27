@@ -57,11 +57,14 @@ import com.liquidglass.desktop.state.PanelEntry
 import com.liquidglass.desktop.state.PowerAction
 import com.liquidglass.desktop.state.ShellUiState
 import com.liquidglass.desktop.system.NetworkStatus
+import com.liquidglass.desktop.dock.Drive
+import com.liquidglass.desktop.model.DesktopAction
 import com.liquidglass.desktop.tray.TrayItem
 import com.liquidglass.desktop.tray.TrayMenuEntry
 import com.liquidglass.desktop.ui.Glyph
 import com.liquidglass.desktop.ui.GlyphIcon
 import com.liquidglass.desktop.ui.LocalPalette
+import java.io.File
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -406,10 +409,17 @@ interface TaskMenuActions {
     fun launchNew(key: String)
     fun togglePin(key: String)
     fun closeAll(key: String)
+    fun runAction(key: String, action: DesktopAction)
+    fun launchOnDiscreteGpu(key: String)
+    fun openFolder(folder: File)
+    fun openStorePage(key: String)
 }
 
+/** What a task menu offers besides the windows; decides its height too. */
+data class TaskMenuExtras(val folders: List<Pair<String, File>> = emptyList(), val discreteGpu: Boolean = false, val storePage: Boolean = false)
+
 @Composable
-fun TaskMenuContent(entry: PanelEntry, actions: TaskMenuActions) {
+fun TaskMenuContent(entry: PanelEntry, actions: TaskMenuActions, extras: TaskMenuExtras = TaskMenuExtras()) {
     val palette = LocalPalette.current
     PopupCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -417,6 +427,8 @@ fun TaskMenuContent(entry: PanelEntry, actions: TaskMenuActions) {
             Text(entry.app?.name ?: entry.title, color = palette.content, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(8.dp))
+        // More windows than the screen is high scroll.
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         for (w in entry.windows) {
             MenuRow(w.title, null, { actions.activate(w.id) }) {
                 Box(Modifier.size(24.dp).clip(CircleShape).mouseClicks(onPrimary = { actions.minimize(w.id) }), contentAlignment = Alignment.Center) {
@@ -428,22 +440,44 @@ fun TaskMenuContent(entry: PanelEntry, actions: TaskMenuActions) {
             }
         }
         if (entry.windows.isNotEmpty()) Divider()
-        if (entry.app != null) {
-            MenuRow("Yeni pencere", Glyph.Plus, { actions.launchNew(entry.key) })
-            MenuRow(if (entry.pinned) "Görev çubuğundan kaldır" else "Görev çubuğuna sabitle", Glyph.Pin, { actions.togglePin(entry.key) })
+        val app = entry.app
+        if (app != null) {
+            for (action in app.actions) MenuRow(action.name, null, { actions.runAction(entry.key, action) })
+            for ((name, folder) in extras.folders) MenuRow(name, Glyph.Folder, { actions.openFolder(folder) })
+            if (app.actions.isNotEmpty() || extras.folders.isNotEmpty()) Divider()
+            if (offersNewWindow(entry)) MenuRow(if (entry.running) "Yeni pencere" else "Aç", Glyph.Plus, { actions.launchNew(entry.key) })
+            if (extras.discreteGpu) MenuRow("Harici ekran kartıyla başlat", Glyph.Bolt, { actions.launchOnDiscreteGpu(entry.key) })
+            MenuRow(if (entry.pinned) "Dock'tan kaldır" else "Dock'a sabitle", Glyph.Pin, { actions.togglePin(entry.key) })
+            if (extras.storePage) MenuRow("Uygulama ayrıntıları", Glyph.Search, { actions.openStorePage(entry.key) })
         }
         if (entry.windows.isNotEmpty()) {
             MenuRow(if (entry.windows.size > 1) "Tüm pencereleri kapat" else "Kapat", Glyph.Close, { actions.closeAll(entry.key) }, danger = true)
         }
+        }
     }
 }
 
+/** Not where the application has its own command for it, or only ever one window. */
+private fun offersNewWindow(entry: PanelEntry): Boolean {
+    val app = entry.app ?: return false
+    return app.actions.none { it.id.lowercase() in setOf("new-window", "newwindow") } && !(app.singleWindow && entry.running)
+}
+
 /** Height a task menu needs for [entry], in dp. */
-fun taskMenuHeight(entry: PanelEntry): Int {
+fun taskMenuHeight(entry: PanelEntry, extras: TaskMenuExtras = TaskMenuExtras()): Int {
     var rows = entry.windows.size
-    if (entry.app != null) rows += 2
-    if (entry.windows.isNotEmpty()) rows += 1
-    return 28 + 46 + rows * 38 + (if (entry.windows.isNotEmpty()) 13 else 0) + 6
+    var dividers = 0
+    val app = entry.app
+    if (app != null) {
+        val special = app.actions.size + extras.folders.size
+        rows += special + 1 + listOf(offersNewWindow(entry), extras.discreteGpu, extras.storePage).count { it }
+        if (special > 0) dividers++
+    }
+    if (entry.windows.isNotEmpty()) {
+        rows += 1
+        dividers++
+    }
+    return 28 + 46 + rows * 38 + dividers * 13 + 6
 }
 
 /** One level of a tray icon's menu; submenus replace it and have a way back. */
@@ -558,3 +592,62 @@ fun ToastContent(text: String) {
     }
 }
 
+
+/** Menu of a mounted disk. */
+@Composable
+fun DriveMenuContent(drive: Drive, onOpen: () -> Unit, onRemove: () -> Unit) {
+    PopupCard {
+        MenuTitle(drive.name) { PlaceIcon(driveIcons(drive), drive.name, 28) }
+        MenuRow("Aç", Glyph.Folder, onOpen)
+        MenuRow(if (drive.canEject) "Çıkar" else "Bağlantıyı kes", Glyph.Stop, onRemove)
+    }
+}
+
+const val PLACE_MENU_HEIGHT = 28 + 46 + 2 * 38 + 20
+
+@Composable
+fun TrashMenuContent(full: Boolean, confirm: Boolean, onOpen: () -> Unit, onEmpty: () -> Unit, onConfirmed: () -> Unit, onCancel: () -> Unit) {
+    val palette = LocalPalette.current
+    PopupCard {
+        if (confirm) {
+            Text("Çöp kutusu boşaltılsın mı?", color = palette.content, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Text("İçindekiler kalıcı olarak silinir, geri alınamaz.", color = palette.secondary, fontSize = 13.sp)
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton("Vazgeç", primary = false, modifier = Modifier.weight(1f), onClick = onCancel)
+                PillButton("Boşalt", primary = true, modifier = Modifier.weight(1f), onClick = onConfirmed)
+            }
+        } else {
+            MenuTitle("Çöp kutusu") { PlaceIcon(if (full) listOf("user-trash-full", "user-trash") else listOf("user-trash"), "Çöp kutusu", 28) }
+            MenuRow("Aç", Glyph.Folder, onOpen)
+            MenuRow("Çöpü boşalt…", Glyph.Close, onEmpty, danger = true, enabled = full)
+        }
+    }
+}
+
+@Composable
+fun AppsMenuContent(onOpen: () -> Unit, onSettings: () -> Unit) {
+    PopupCard {
+        MenuRow("Uygulamaları göster", Glyph.Grid, onOpen)
+        MenuRow("Ayarlar", Glyph.Settings, onSettings)
+    }
+}
+
+@Composable
+private fun MenuTitle(text: String, icon: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        icon()
+        Text(text, color = LocalPalette.current.content, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+/** Name of what the pointer rests on. */
+@Composable
+fun TipContent(text: String) {
+    val palette = LocalPalette.current
+    Box(Modifier.fillMaxSize().background(palette.tint).border(1.dp, palette.rimWeak).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = palette.content, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
+}

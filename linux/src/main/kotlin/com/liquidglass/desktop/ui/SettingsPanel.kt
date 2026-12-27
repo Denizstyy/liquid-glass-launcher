@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import com.liquidglass.desktop.model.normalizeHexColor
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -40,7 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -239,10 +240,11 @@ fun SettingsPanel(
                             SwitchRow("Oturum açılınca başlat", "Arka planda hazır bekler, kısayolla anında açılır", autostart, actions::setAutostart)
                         }
                     }
+                    if (shellMode) DockSection(settings.dock) { change -> actions.update { it.copy(dock = change(it.dock)) } }
                     Section("Klavye Kısayolu") {
                         if (shellMode) {
                             Text(
-                                "Liquid Glass oturumunda Super (Windows) tuşuna bir kez basmak veya Alt+F1 başlatıcıyı açar.",
+                                "Liquid Glass oturumunda Super (Windows) tuşuna bir kez basmak veya Alt+F1 başlatıcıyı açar. Super+1…9 dock'taki uygulamaya geçer, Shift ile yeni pencere açar; Super+Q numaraları gösterir.",
                                 color = palette.secondary,
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(8.dp),
@@ -325,7 +327,7 @@ fun SettingsPanel(
 }
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     val palette = LocalPalette.current
     Text(title.uppercase(java.util.Locale.forLanguageTag("tr")), color = palette.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp, top = 14.dp, bottom = 6.dp))
     Column(
@@ -335,7 +337,7 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 }
 
 @Composable
-private fun SwitchRow(label: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(label: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     val palette = LocalPalette.current
     Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -351,7 +353,7 @@ private fun SwitchRow(label: String, subtitle: String?, checked: Boolean, onChan
 }
 
 @Composable
-private fun SliderRow(label: String, value: Float, range: ClosedFloatingPointRange<Float>, format: (Float) -> String, onChange: (Float) -> Unit) {
+internal fun SliderRow(label: String, value: Float, range: ClosedFloatingPointRange<Float>, format: (Float) -> String, onChange: (Float) -> Unit) {
     val palette = LocalPalette.current
     var local by remember(value) { mutableFloatStateOf(value) }
     Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -389,7 +391,7 @@ private val LockAccents = listOf(
 
 /** Color dots; a custom [selected] color (e.g. one Tini picked) is shown as an extra dot. */
 @Composable
-private fun ColorRow(label: String, swatches: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+internal fun ColorRow(label: String, swatches: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
     val palette = LocalPalette.current
     val all = if (swatches.any { it.second.equals(selected, ignoreCase = true) }) swatches else swatches + ("Özel" to selected)
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -397,9 +399,9 @@ private fun ColorRow(label: String, swatches: List<Pair<String, String>>, select
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             all.forEach { (name, hex) ->
                 val isSelected = hex.equals(selected, ignoreCase = true)
-                val rgb = normalizeHexColor(hex)?.substring(1)?.toLong(16) ?: 0L
                 Box(
-                    Modifier.size(26.dp).clip(CircleShape).background(Color(0xFF000000 or rgb))
+                    Modifier.size(26.dp).clip(CircleShape)
+                        .background(if (hex.isEmpty()) Brush.linearGradient(listOf(palette.tint, palette.accent)) else SolidColor(hex.toColor()))
                         .border(if (isSelected) 3.dp else 1.dp, if (isSelected) palette.accent else palette.content.copy(alpha = 0.3f), CircleShape)
                         .clickable { onSelect(hex) }
                         .semantics { contentDescription = name },
@@ -421,7 +423,7 @@ private fun Stepper(label: String, value: Int, range: IntRange, onChange: (Int) 
 }
 
 @Composable
-private fun Segmented(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+internal fun Segmented(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val palette = LocalPalette.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = palette.content, fontSize = 15.sp, modifier = Modifier.weight(1f))

@@ -1,5 +1,6 @@
 package com.liquidglass.desktop.desktop
 
+import com.liquidglass.desktop.model.DesktopAction
 import com.liquidglass.desktop.model.DesktopApp
 
 /**
@@ -52,22 +53,34 @@ object DesktopEntryParser {
             workingDirectory = values["Path"]?.let(::unescape)?.trim()?.ifEmpty { null },
             filePath = filePath,
             startupWmClass = values["StartupWMClass"]?.let(::unescape)?.trim()?.ifEmpty { null },
+            actions = values["Actions"]?.let(::splitList).orEmpty().distinct().mapNotNull { action(text, it, locales) },
+            singleWindow = values["SingleMainWindow"].isTrue() || values["X-GNOME-SingleWindow"].isTrue(),
+            prefersDiscreteGpu = values["PrefersNonDefaultGPU"].isTrue() || values["X-KDE-RunOnDiscreteGpu"].isTrue(),
         )
     }
 
+    private fun action(text: String, id: String, locales: List<String>): DesktopAction? {
+        val values = readGroup(text, "[Desktop Action $id]")
+        val name = localized(values, "Name", locales)?.trim().orEmpty()
+        val exec = values["Exec"]?.let(::unescape)?.trim().orEmpty()
+        return if (name.isEmpty() || exec.isEmpty()) null else DesktopAction(id, name, exec)
+    }
+
     /** Raw (still escaped) key → value map of the main group; later duplicates are ignored. */
-    fun readMainGroup(text: String): Map<String, String> {
+    fun readMainGroup(text: String): Map<String, String> = readGroup(text, "[Desktop Entry]")
+
+    private fun readGroup(text: String, header: String): Map<String, String> {
         val result = LinkedHashMap<String, String>()
-        var inMain = false
+        var inGroup = false
         for (rawLine in text.lineSequence()) {
             val line = rawLine.trimEnd('\r').trimStart()
             if (line.isEmpty() || line.startsWith("#")) continue
             if (line.startsWith("[")) {
-                if (inMain) break // the main group ended; actions etc. follow
-                inMain = line.trimEnd() == "[Desktop Entry]"
+                if (inGroup) break // the group ended
+                inGroup = line.trimEnd() == header
                 continue
             }
-            if (!inMain) continue
+            if (!inGroup) continue
             val eq = line.indexOf('=')
             if (eq <= 0) continue
             val key = line.substring(0, eq).trim()
@@ -155,13 +168,22 @@ object DesktopEntryParser {
     /**
      * Splits an (already unescaped) Exec value into arguments and expands field codes.
      * Returns an empty list when the value is malformed (e.g. an unterminated quote).
+     * [files] are the paths or addresses to open.
      */
-    fun execArguments(exec: String, app: DesktopApp): List<String> {
+    fun execArguments(exec: String, app: DesktopApp, files: List<String> = emptyList()): List<String> {
         val tokens = tokenize(exec) ?: return emptyList()
         val out = ArrayList<String>(tokens.size)
         for (token in tokens) {
             when (token.text) {
-                "%f", "%F", "%u", "%U", "%d", "%D", "%n", "%N", "%v", "%m" -> if (!token.quoted) continue
+                "%f", "%u" -> if (!token.quoted) {
+                    files.firstOrNull()?.let(out::add)
+                    continue
+                }
+                "%F", "%U" -> if (!token.quoted) {
+                    out += files
+                    continue
+                }
+                "%d", "%D", "%n", "%N", "%v", "%m" -> if (!token.quoted) continue
                 "%i" -> if (!token.quoted) {
                     app.icon?.let { out += "--icon"; out += it }
                     continue

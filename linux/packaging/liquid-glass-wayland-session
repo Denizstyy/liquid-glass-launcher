@@ -6,8 +6,18 @@
 #
 #   liquid-glass-wayland-session            start the compositor (from the display manager)
 #   liquid-glass-wayland-session --inside   run the shell; labwc starts this from autostart
+#   liquid-glass-wayland-session --dock N   the app at N in the dock (Super+N); see --help of the app
 
-if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -z "${LG_SESSION_DBUS:-}" ] && command -v dbus-run-session >/dev/null 2>&1; then
+# Shortcuts of the dock go straight to the shell's socket: starting the app only to pass a key
+# on would take a noticeable moment.
+if [ "${1:-}" = "--dock" ]; then
+    key="DOCK${2:+ $2}${3:+ NEW}"
+    perl -MIO::Socket::UNIX -e '
+        my $s = IO::Socket::UNIX->new(Peer => "$ENV{XDG_RUNTIME_DIR}/liquid-glass-launcher.sock") or exit 1;
+        print $s "$ARGV[0]\n"; close $s' "$key" 2>/dev/null && exit 0
+fi
+
+if [ "${1:-}" != "--dock" ] && [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -z "${LG_SESSION_DBUS:-}" ] && command -v dbus-run-session >/dev/null 2>&1; then
     LG_SESSION_DBUS=1 exec dbus-run-session -- "$0" "$@"
 fi
 
@@ -22,6 +32,8 @@ if [ -z "$app" ]; then
     echo "liquid-glass-wayland-session: liquid-glass-launcher bulunamadı" >&2
     exit 1
 fi
+
+if [ "${1:-}" = "--dock" ]; then exec "$app" "$@"; fi
 
 # Copies of the launcher in this login. They are looked for by process name, because a copy
 # that stopped responding still holds the socket but no longer obeys --quit.
@@ -125,6 +137,11 @@ XML
         if [ "$super_tap" = yes ]; then
             echo "    <keybind key=\"Super_L\" onRelease=\"yes\"><action name=\"Execute\" command=\"'$app' --toggle\" /></keybind>"
         fi
+        for n in 1 2 3 4 5 6 7 8 9; do
+            echo "    <keybind key=\"W-$n\"><action name=\"Execute\" command=\"'$self' --dock $n\" /></keybind>"
+            echo "    <keybind key=\"W-S-$n\"><action name=\"Execute\" command=\"'$self' --dock $n new\" /></keybind>"
+        done
+        echo "    <keybind key=\"W-q\"><action name=\"Execute\" command=\"'$self' --dock\" /></keybind>"
         cat <<XML
   </keyboard>
   <windowRules>

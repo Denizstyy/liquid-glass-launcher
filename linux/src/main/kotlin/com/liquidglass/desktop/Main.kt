@@ -39,7 +39,9 @@ import com.liquidglass.desktop.ai.DesktopTiniParts
 import com.liquidglass.desktop.data.JsonFileStore
 import com.liquidglass.desktop.data.configDir
 import com.liquidglass.desktop.desktop.IconResolver
+import com.liquidglass.desktop.dock.LauncherBadges
 import com.liquidglass.desktop.ipc.Command
+import com.liquidglass.desktop.ipc.DockKey
 import com.liquidglass.desktop.ipc.SingleInstance
 import com.liquidglass.desktop.model.AppCategory
 import com.liquidglass.desktop.model.DesktopApp
@@ -98,11 +100,18 @@ fun main(args: Array<String>) {
               --hidden      Arka planda gizli başlar (oturum açılışı için)
               --shell       Masaüstü kabuğu olarak çalışır: panel, görev çubuğu, masaüstü
                             (X11 oturumu gerekir; "Liquid Glass" oturumu bunu kullanır)
+              --dock N      Dock'taki N. uygulamaya geçer (1-9); "--dock N new" yeni pencere
+                            açar, yalnız "--dock" numaraları gösterir
               --quit        Çalışan başlatıcıyı kapatır
               --version     Sürümü yazar
             """.trimIndent(),
         )
         return
+    }
+    if ("--dock" in args) {
+        // Only the running desktop session has a dock.
+        val key = DockKey.fromArgs(args)
+        exitProcess(if (key != null && SingleInstance().sendToRunning(key)) 0 else 1)
     }
     val shellMode = "--shell" in args
     val startHidden = "--hidden" in args || shellMode
@@ -134,7 +143,8 @@ fun main(args: Array<String>) {
 
 private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: Boolean, x11: X11Bridge?, openAssistant: Boolean = false) {
     val commands = MutableSharedFlow<Command>(extraBufferCapacity = 16)
-    if (!instance.listen { commands.tryEmit(it) }) {
+    val dockKeys = MutableSharedFlow<DockKey>(extraBufferCapacity = 16)
+    if (!instance.listen(onDockKey = { dockKeys.tryEmit(it) }) { commands.tryEmit(it) }) {
         if (instance.isAlive()) {
             // Another copy started at the same moment and owns the socket.
             System.err.println("Liquid Glass zaten çalışıyor.")
@@ -160,11 +170,12 @@ private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: 
             val shellVm = remember {
                 var onWindows: () -> Unit = {}
                 val source = windowSource(x11) { onWindows() }
-                ShellViewModel(scope = scope, windowSource = source, launcher = vm, tray = StatusNotifierHost(TrayIcons(resolver))).also {
+                ShellViewModel(scope = scope, windowSource = source, launcher = vm, tray = StatusNotifierHost(TrayIcons(resolver)), launcherBadges = LauncherBadges()).also {
                     onWindows = it::requestRefresh
                     it.start()
                 }
             }
+            LaunchedEffect(Unit) { dockKeys.collect { key -> if (key.number == null) shellVm.showNumbers() else shellVm.onNumberKey(key.number, key.newWindow) } }
             DisposableEffect(Unit) {
                 val events = X11Events(
                     onLauncherKey = { vm.toggle() },

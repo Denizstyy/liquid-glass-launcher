@@ -3,12 +3,12 @@ package com.liquidglass.desktop.ui.shell
 import com.liquidglass.desktop.ui.LocalMotion
 import com.liquidglass.desktop.ui.bouncy
 import com.liquidglass.desktop.ui.floating
-import com.liquidglass.desktop.ui.staggeredEntrance
 import com.liquidglass.desktop.ui.AURORA
+import com.liquidglass.desktop.model.DockAppsButton
+import com.liquidglass.desktop.model.DockPosition
+import com.liquidglass.desktop.model.DockSettings
 import com.liquidglass.desktop.model.MotionLevel
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -19,27 +19,27 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -53,6 +53,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -63,7 +64,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.liquidglass.desktop.model.BatteryStatus
@@ -84,19 +85,18 @@ import com.liquidglass.desktop.ui.MonogramIcon
 import com.liquidglass.desktop.ui.drawCover
 import com.liquidglass.desktop.ui.fallbackGradient
 import com.liquidglass.desktop.ui.rememberIcon
+import com.liquidglass.desktop.ui.toColor
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-interface PanelActions {
+interface PanelActions : DockActions {
     fun toggleLauncher()
     fun openAssistant()
-    fun onEntryClick(key: String)
-    fun onEntryMiddleClick(key: String)
-    /** [anchorX] is the button centre in window pixels, used to place the menu. */
-    fun onEntryMenu(key: String, anchorX: Float)
-    fun openPopup(popup: ShellPopup, anchorRightX: Float)
+    fun onLauncherMenu(area: Rect)
+    /** [end] is where the button ends along the dock in window pixels, used to place the popup. */
+    fun openPopup(popup: ShellPopup, end: Float)
     fun switchDesktop(index: Int)
     fun toggleShowDesktop()
 
@@ -109,8 +109,8 @@ interface PanelActions {
 val TR: Locale = Locale.forLanguageTag("tr")
 
 /**
- * Plasma-style bottom panel: launcher button, task manager, pager, tray icons, status, clock and the
- * "show desktop" corner. The window is opaque; it paints the wallpaper strip behind itself and
+ * The dock at an edge of the screen: launcher button, apps, disks and trash, pager, tray icons, status,
+ * clock and the "show desktop" corner. The window is opaque; it paints the wallpaper strip behind itself and
  * a floating glass bar over it, so it looks translucent without a compositor.
  */
 @Composable
@@ -120,7 +120,8 @@ fun ShellPanel(
     battery: BatteryStatus?,
     actions: PanelActions,
     assistantEnabled: Boolean = false,
-) {
+    dock: DockSettings = DockSettings(),
+) = CompositionLocalProvider(LocalDock provides dock) {
     val palette = LocalPalette.current
     val motion = LocalMotion.current
     // The panel rises into place when the session starts.
@@ -129,42 +130,55 @@ fun ShellPanel(
     val wallpaper = LocalWallpaper.current
     val root = LocalRootSize.current
     val origin = LocalWindowOrigin.current
+    val vertical = dock.position.vertical
+    val solid by animateFloatAsState(if (dock.dynamicOpacity && state.maximized) 0.9f else dock.opacity, tween(250), label = "dockOpacity")
     Box(
         Modifier
-            // Fixed height: some compositors (labwc) enforce a taller minimum window size.
-            .fillMaxWidth()
-            .height(com.liquidglass.desktop.PANEL_HEIGHT.dp)
+            // Fixed depth: some compositors (labwc) enforce a taller minimum window size.
+            .then(if (vertical) Modifier.fillMaxHeight().width(dock.thickness.dp) else Modifier.fillMaxWidth().height(dock.thickness.dp))
             .drawBehind {
                 if (wallpaper != null && root.width > 0) drawCover(wallpaper.sharp, root, origin) else drawRect(fallbackGradient(palette.dark))
             }
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .then(
+                if (vertical) {
+                    Modifier.padding(horizontal = dock.margin.dp, vertical = (dock.margin + 3).dp)
+                } else {
+                    Modifier.padding(horizontal = (dock.margin + 3).dp, vertical = dock.margin.dp)
+                },
+            ),
+        contentAlignment = Alignment.Center,
     ) {
         GlassSurface(
-            Modifier.fillMaxSize().graphicsLayer {
-                translationY = (1f - rise.value) * size.height * 1.2f
+            Modifier.then(if (dock.floating) (if (vertical) Modifier.fillMaxWidth() else Modifier.fillMaxHeight()) else Modifier.fillMaxSize()).graphicsLayer {
+                val gone = 1f - rise.value
+                when (dock.position) {
+                    DockPosition.BOTTOM -> translationY = gone * size.height * 1.2f
+                    DockPosition.LEFT -> translationX = -gone * size.width * 1.2f
+                    DockPosition.RIGHT -> translationX = gone * size.width * 1.2f
+                }
                 alpha = rise.value.coerceIn(0f, 1f)
             },
-            shape = RoundedCornerShape(16.dp),
-            tintBoost = 0.08f,
+            shape = RoundedCornerShape(dock.corner.dp),
+            tintBoost = solid,
         ) {
-            Row(
-                Modifier.fillMaxSize().padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                LauncherButton(active = launcherVisible, onClick = actions::toggleLauncher)
+            val color = dock.color?.toColor()
+            if (color != null) Box(Modifier.matchParentSize().background(color.copy(alpha = (0.35f + solid * 0.6f).coerceAtMost(0.95f))))
+            val inset = if (dock.floating) Modifier else Modifier.fillMaxSize()
+            DockLine(inset.padding(horizontal = if (vertical) 0.dp else 6.dp, vertical = if (vertical) 6.dp else 0.dp), vertical, spacing = 4) { weight ->
+                if (dock.appsButton == DockAppsButton.START) LauncherButton(launcherVisible, actions)
                 if (assistantEnabled) AssistantButton(actions::openAssistant)
-                Separator()
-                LazyRow(
-                    Modifier.weight(1f).fillMaxHeight(),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    items(state.entries, key = { it.key }) { entry -> TaskButton(entry, actions, Modifier.animateItem()) }
+                if (dock.appsButton == DockAppsButton.START || assistantEnabled) DockSeparator()
+                DockApps(state, actions, weight)
+                val places = dock.showTrash || state.drives.isNotEmpty() && (dock.showDrives || dock.showNetworkDrives)
+                if (places) {
+                    DockSeparator()
+                    DockPlaces(state, actions)
                 }
+                if (dock.appsButton == DockAppsButton.END) LauncherButton(launcherVisible, actions)
+                DockSeparator()
                 if (state.desktopCount > 1) {
                     Pager(state.currentDesktop, state.desktopCount, actions::switchDesktop)
-                    Separator()
+                    DockSeparator()
                 }
                 if (state.trayItems.isNotEmpty()) TrayIconRow(state, actions)
                 Tray(state, battery, actions)
@@ -175,14 +189,27 @@ fun ShellPanel(
     }
 }
 
+/** A row that becomes a column in a dock at the side. */
 @Composable
-private fun Separator() {
-    val palette = LocalPalette.current
-    Box(Modifier.width(1.dp).height(24.dp).background(palette.secondary.copy(alpha = 0.25f)))
+private fun Line(modifier: Modifier = Modifier, spacing: Dp, content: @Composable () -> Unit) {
+    if (LocalDock.current.position.vertical) {
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(spacing)) { content() }
+    } else {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing)) { content() }
+    }
+}
+
+/** Where a popup of the element belongs: its end along the dock, in window pixels. */
+@Composable
+private fun Modifier.onEnd(set: (Float) -> Unit): Modifier {
+    val vertical = LocalDock.current.position.vertical
+    return onGloballyPositioned { it.boundsInWindow().run { set(if (vertical) bottom else right) } }
 }
 
 @Composable
-private fun LauncherButton(active: Boolean, onClick: () -> Unit) {
+private fun LauncherButton(active: Boolean, actions: PanelActions) {
+    var area by remember { mutableStateOf(Rect.Zero) }
+    val size = LocalDock.current.crossSize.coerceAtMost(48)
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val motion = LocalMotion.current
@@ -190,17 +217,18 @@ private fun LauncherButton(active: Boolean, onClick: () -> Unit) {
     val grow by animateFloatAsState(if (hovered && motion != MotionLevel.REDUCED) 1.1f else 1f, bouncy(motion), label = "launcherGrow")
     Box(
         Modifier
-            .size(40.dp)
+            .size(size.dp)
+            .onGloballyPositioned { area = it.boundsInWindow() }
             .graphicsLayer { scaleX = grow; scaleY = grow }
             .clip(RoundedCornerShape(12.dp))
             .background(if (active || hovered) Color.White.copy(alpha = 0.16f) else Color.Transparent)
             .hoverable(interaction)
-            .mouseClicks(onPrimary = onClick),
+            .mouseClicks(onPrimary = actions::toggleLauncher, onSecondary = { actions.onLauncherMenu(area) }),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
-                .size(30.dp)
+                .size((size * 3 / 4).dp)
                 .clip(RoundedCornerShape(9.dp))
                 .background(Brush.linearGradient(listOf(Color(0xFFE0559B), Color(0xFF6B3FD6), Color(0xFF3FC8E6)))),
             contentAlignment = Alignment.Center,
@@ -212,13 +240,14 @@ private fun LauncherButton(active: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun AssistantButton(onClick: () -> Unit) {
+    val size = LocalDock.current.crossSize.coerceAtMost(48)
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val motion = LocalMotion.current
     val grow by animateFloatAsState(if (hovered && motion != MotionLevel.REDUCED) 1.12f else 1f, bouncy(motion), label = "aiGrow")
     Box(
         Modifier
-            .size(40.dp)
+            .size(size.dp)
             .graphicsLayer { scaleX = grow; scaleY = grow }
             .clip(RoundedCornerShape(12.dp))
             .background(if (hovered) Color.White.copy(alpha = 0.16f) else Color.Transparent)
@@ -227,87 +256,9 @@ private fun AssistantButton(onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(30.dp).floating(1.5.dp).clip(RoundedCornerShape(9.dp)).background(Brush.linearGradient(AURORA)),
+            Modifier.size((size * 3 / 4).dp).floating(1.5.dp).clip(RoundedCornerShape(9.dp)).background(Brush.linearGradient(AURORA)),
             contentAlignment = Alignment.Center,
         ) { GlyphIcon(Glyph.Sparkle, Color.White, size = 16.dp) }
-    }
-}
-
-@Composable
-private fun TaskButton(entry: PanelEntry, actions: PanelActions, modifier: Modifier = Modifier) {
-    val palette = LocalPalette.current
-    val motion = LocalMotion.current
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    var centerX by remember { mutableStateOf(0f) }
-    val showTitle = entry.running
-    val background by animateColorAsState(
-        when {
-            entry.active -> Color.White.copy(alpha = if (palette.dark) 0.2f else 0.5f)
-            hovered -> Color.White.copy(alpha = if (palette.dark) 0.12f else 0.32f)
-            else -> Color.Transparent
-        },
-        tween(180),
-        label = "taskBg",
-    )
-    val iconLift by animateFloatAsState(if (hovered && motion != MotionLevel.REDUCED) 1f else 0f, bouncy(motion), label = "taskIcon")
-    val indicator by animateDpAsState(if (entry.active) 22.dp else 8.dp, bouncy(motion), label = "taskInd")
-    Box(
-        modifier
-            .staggeredEntrance(0, key = entry.key)
-            .height(40.dp)
-            .then(if (showTitle) Modifier.widthIn(min = 44.dp, max = 210.dp) else Modifier.width(44.dp))
-            .onGloballyPositioned { centerX = it.boundsInWindow().center.x }
-            .clip(RoundedCornerShape(10.dp))
-            .background(background)
-            .hoverable(interaction)
-            .mouseClicks(
-                onPrimary = { actions.onEntryClick(entry.key) },
-                onSecondary = { actions.onEntryMenu(entry.key, centerX) },
-                onTertiary = { actions.onEntryMiddleClick(entry.key) },
-            ),
-    ) {
-        Row(
-            Modifier.fillMaxHeight().padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(Modifier.graphicsLayer {
-                val sc = 1f + 0.14f * iconLift
-                scaleX = sc
-                scaleY = sc
-                translationY = -iconLift * 2.dp.toPx()
-            }) { EntryIcon(entry, 26) }
-            if (showTitle) {
-                val title = entry.windows.firstOrNull { it.active }?.title ?: entry.windows.first().title
-                Text(
-                    text = title,
-                    color = palette.content,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (entry.windows.size > 1) {
-                    Box(
-                        Modifier.clip(CircleShape).background(palette.content.copy(alpha = 0.18f)).padding(horizontal = 6.dp, vertical = 1.dp),
-                    ) {
-                        Text("${entry.windows.size}", color = palette.content, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        }
-        if (entry.running) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 2.dp)
-                    .width(indicator)
-                    .height(3.dp)
-                    .clip(CircleShape)
-                    .background(if (entry.active) palette.accent else palette.secondary),
-            )
-        }
     }
 }
 
@@ -325,7 +276,7 @@ fun EntryIcon(entry: PanelEntry, sizeDp: Int) {
 @Composable
 private fun Pager(current: Int, count: Int, onSelect: (Int) -> Unit) {
     val palette = LocalPalette.current
-    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    Line(spacing = 3.dp) {
         for (i in 0 until count.coerceAtMost(9)) {
             Box(
                 Modifier
@@ -344,10 +295,10 @@ private fun Pager(current: Int, count: Int, onSelect: (Int) -> Unit) {
 /** Icons of running applications; many of them scroll instead of pushing the task bar away. */
 @Composable
 private fun TrayIconRow(state: ShellUiState, actions: PanelActions) {
-    Row(
-        Modifier.widthIn(max = 304.dp).horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    val scroll = rememberScrollState()
+    Line(
+        if (LocalDock.current.position.vertical) Modifier.heightIn(max = 200.dp).verticalScroll(scroll) else Modifier.widthIn(max = 304.dp).horizontalScroll(scroll),
+        spacing = 2.dp,
     ) {
         for (item in state.trayItems) key(item.key) {
             TrayButton(item, open = (state.popup as? ShellPopup.TrayMenu)?.key == item.key, actions)
@@ -399,19 +350,19 @@ private fun Tray(state: ShellUiState, battery: BatteryStatus?, actions: PanelAct
     val palette = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    var rightX by remember { mutableStateOf(0f) }
+    var end by remember { mutableStateOf(0f) }
     val open = state.popup == ShellPopup.QuickSettings
-    Row(
+    val vertical = LocalDock.current.position.vertical
+    Line(
         Modifier
-            .height(36.dp)
-            .onGloballyPositioned { rightX = it.boundsInWindow().right }
+            .then(if (vertical) Modifier.width(LocalDock.current.crossSize.dp) else Modifier.height(LocalDock.current.crossSize.coerceAtMost(36).dp))
+            .onEnd { end = it }
             .clip(RoundedCornerShape(10.dp))
             .background(if (open || hovered) Color.White.copy(alpha = 0.14f) else Color.Transparent)
             .hoverable(interaction)
-            .mouseClicks(onPrimary = { actions.openPopup(ShellPopup.QuickSettings, rightX) })
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .mouseClicks(onPrimary = { actions.openPopup(ShellPopup.QuickSettings, end) })
+            .padding(horizontal = if (vertical) 0.dp else 10.dp, vertical = if (vertical) 8.dp else 0.dp),
+        spacing = if (vertical) 8.dp else 10.dp,
     ) {
         GlyphIcon(networkGlyph(state.network), palette.content, size = 17.dp)
         val vol = state.volume
@@ -429,7 +380,7 @@ fun networkGlyph(network: NetworkStatus?): Glyph = when (network?.kind) {
 @Composable
 fun BatteryIndicator(battery: BatteryStatus) {
     val palette = LocalPalette.current
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Line(spacing = 4.dp) {
         Box(
             Modifier
                 .size(width = 22.dp, height = 11.dp)
@@ -460,21 +411,23 @@ private fun Clock(actions: PanelActions) {
     }
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    var rightX by remember { mutableStateOf(0f) }
+    var end by remember { mutableStateOf(0f) }
+    val dock = LocalDock.current
+    val vertical = dock.position.vertical
     Column(
         Modifier
-            .height(40.dp)
-            .onGloballyPositioned { rightX = it.boundsInWindow().right }
+            .then(if (vertical) Modifier.width(dock.crossSize.dp).height(44.dp) else Modifier.height(dock.crossSize.dp))
+            .onEnd { end = it }
             .clip(RoundedCornerShape(10.dp))
             .background(if (hovered) Color.White.copy(alpha = 0.14f) else Color.Transparent)
             .hoverable(interaction)
-            .mouseClicks(onPrimary = { actions.openPopup(ShellPopup.Calendar, rightX) })
-            .padding(horizontal = 10.dp),
+            .mouseClicks(onPrimary = { actions.openPopup(ShellPopup.Calendar, end) })
+            .padding(horizontal = if (vertical) 0.dp else 10.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(now.format(DateTimeFormatter.ofPattern("HH:mm", TR)), color = palette.content, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
-        Text(now.format(DateTimeFormatter.ofPattern("d MMM yyyy", TR)), color = palette.secondary, fontSize = 11.sp, lineHeight = 14.sp)
+        Text(now.format(DateTimeFormatter.ofPattern("HH:mm", TR)), color = palette.content, fontSize = if (vertical) 12.sp else 14.sp, maxLines = 1, softWrap = false, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(now.format(DateTimeFormatter.ofPattern(if (vertical) "d MMM" else "d MMM yyyy", TR)), color = palette.secondary, fontSize = if (vertical) 10.sp else 11.sp, maxLines = 1, softWrap = false, lineHeight = 14.sp)
     }
 }
 
@@ -483,16 +436,16 @@ private fun ShowDesktopButton(showing: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val palette = LocalPalette.current
+    val dock = LocalDock.current
+    val long = (dock.crossSize - 4).coerceAtMost(36).dp
     Box(
         Modifier
-            .width(12.dp)
-            .height(36.dp)
+            .then(if (dock.position.vertical) Modifier.size(long, 12.dp) else Modifier.size(12.dp, long))
             .clip(RoundedCornerShape(6.dp))
             .background(if (hovered || showing) palette.content.copy(alpha = 0.22f) else palette.content.copy(alpha = 0.06f))
             .hoverable(interaction)
             .mouseClicks(onPrimary = onClick),
     )
-    Spacer(Modifier.width(2.dp))
 }
 
 /** Click handling by mouse button, on release inside the element. */

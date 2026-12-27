@@ -13,18 +13,31 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.window.Window
 import com.liquidglass.code.CodeSuggestion
 import com.liquidglass.desktop.system.AppExit
+import com.liquidglass.desktop.desktop.DiscreteGpu
 import com.liquidglass.desktop.desktop.IconResolver
+import com.liquidglass.desktop.dock.DockDrop
+import com.liquidglass.desktop.dock.DockGeometry
+import com.liquidglass.desktop.dock.LabwcMargin
+import com.liquidglass.desktop.dock.UserFolders
+import com.liquidglass.desktop.model.DesktopAction
 import com.liquidglass.desktop.model.DesktopApp
 import com.liquidglass.desktop.state.DesktopItem
 import com.liquidglass.desktop.state.LauncherViewModel
+import com.liquidglass.desktop.state.PanelEntry
 import com.liquidglass.desktop.state.PowerAction
 import com.liquidglass.desktop.state.ShellEvent
 import com.liquidglass.desktop.state.ShellPopup
@@ -36,7 +49,15 @@ import com.liquidglass.desktop.ui.LocalPalette
 import com.liquidglass.desktop.ui.LocalRootSize
 import com.liquidglass.desktop.ui.LocalWallpaper
 import com.liquidglass.desktop.ui.LocalWindowOrigin
+import com.liquidglass.desktop.ui.shell.AppsMenuContent
 import com.liquidglass.desktop.ui.shell.CalendarContent
+import com.liquidglass.desktop.ui.shell.DOCK_PEEK
+import com.liquidglass.desktop.ui.shell.DockSlide
+import com.liquidglass.desktop.ui.shell.DriveMenuContent
+import com.liquidglass.desktop.ui.shell.PLACE_MENU_HEIGHT
+import com.liquidglass.desktop.ui.shell.TaskMenuExtras
+import com.liquidglass.desktop.ui.shell.TipContent
+import com.liquidglass.desktop.ui.shell.TrashMenuContent
 import com.liquidglass.desktop.ui.shell.LocalPopupRounded
 import androidx.compose.ui.graphics.toArgb
 import com.liquidglass.desktop.ui.shell.DesktopMenuActions
@@ -59,11 +80,17 @@ import com.liquidglass.desktop.x11.X11Bridge
 import com.sun.jna.Native
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.awt.Dimension
 import java.awt.GraphicsEnvironment
 import java.awt.Rectangle
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 
+/** Depth of the dock with the default settings. */
 const val PANEL_HEIGHT = 54
 
 /** Screen geometry in AWT user-space units, plus the HiDPI scale to reach device pixels. */
@@ -71,7 +98,15 @@ data class ScreenGeometry(val bounds: Rectangle, val scale: Double) {
     val widthPx: Int get() = (bounds.width * scale).toInt()
     val heightPx: Int get() = (bounds.height * scale).toInt()
 
+    /** [area] in device pixels. */
+    fun toPx(area: Rectangle) = Rectangle((area.x * scale).toInt(), (area.y * scale).toInt(), (area.width * scale).toInt(), (area.height * scale).toInt())
+
     companion object {
+        fun others(): List<Rectangle> {
+            val ge = GraphicsEnvironment.getLocalGraphicsEnvironment()
+            return ge.screenDevices.filter { it != ge.defaultScreenDevice }.map { it.defaultConfiguration.bounds }
+        }
+
         fun current(): ScreenGeometry {
             val gc = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
             return ScreenGeometry(gc.bounds, gc.defaultTransform.scaleX)
@@ -87,18 +122,29 @@ data class ScreenGeometry(val bounds: Rectangle, val scale: Double) {
 fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewModel, x11: X11Bridge, resolver: IconResolver) {
     val launcher by launcherVm.state.collectAsState()
     val shell by shellVm.state.collectAsState()
+    // The dock's place is a setting, and labwc can miss a move while it is still showing a window.
+    if (!launcher.settingsRead) return
     var screen by remember { mutableStateOf(ScreenGeometry.current()) }
+    var otherScreens by remember { mutableStateOf(ScreenGeometry.others()) }
     LaunchedEffect(Unit) {
         // Resolution changes and monitor hot-plugs: follow the primary screen.
         while (true) {
             delay(2_000)
             val now = ScreenGeometry.current()
             if (now != screen) screen = now
+            val rest = ScreenGeometry.others()
+            if (rest != otherScreens) otherScreens = rest
         }
     }
     val palette = GlassPalette.of(launcher.settings)
     var toast by remember { mutableStateOf<String?>(null) }
-    var popupAnchorRight by remember { mutableStateOf(0f) }
+    /** Where the open popup belongs along the dock, from its start. */
+    var popupAnchor by remember { mutableStateOf(0) }
+    val dock = launcher.settings.dock
+    val geometry = DockGeometry(screen.bounds, dock.position, dock.thickness)
+    // Past an edge shared with another monitor the dock would show up there, so it stays.
+    val hides = dock.hides && !geometry.edgeShared(otherScreens)
+    var tip by remember { mutableStateOf<Tip?>(null) }
     var desktopMenuAt by remember { mutableStateOf(Offset.Zero) }
 
     LaunchedEffect(Unit) {
@@ -144,10 +190,15 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
         }
     }
 
+    val currentScreen by rememberUpdatedState(screen)
+    val currentGeometry by rememberUpdatedState(geometry)
+
     // ---------------------------------------------------------------- desktop
-    // The desktop stops above the panel. Under XWayland a full-screen desktop window would sit
-    // under the panel in X's own stacking order, and once raised it could take panel clicks.
-    val desktopBounds = Rectangle(screen.bounds.x, screen.bounds.y, screen.bounds.width, screen.bounds.height - PANEL_HEIGHT)
+    // The desktop stops at the dock. Under XWayland a full-screen desktop window would sit
+    // under the dock in X's own stacking order, and once raised it could take its clicks. A dock
+    // that hides leaves only the strip that calls it back, and is raised when it returns.
+    val desktopBounds = geometry.rest(if (hides) DOCK_PEEK else dock.thickness)
+    val currentDesktop by rememberUpdatedState(desktopBounds)
     Window(
         create = {
             ComposeWindow().apply {
@@ -171,7 +222,7 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
                 x11.remap(id)
             }
         }
-        Themed(Offset.Zero) {
+        Themed(Offset((desktopBounds.x - screen.bounds.x) * screen.scale.toFloat(), 0f)) {
             ShellDesktop(
                 launcher = launcher,
                 items = shell.desktopItems,
@@ -180,7 +231,7 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
                         override fun open(item: DesktopItem) = shellVm.openDesktopItem(item)
                         override fun launch(app: DesktopApp) = launcherVm.launch(app)
                         override fun openMenu(at: Offset) {
-                            desktopMenuAt = Offset(at.x / screen.scale.toFloat(), at.y / screen.scale.toFloat())
+                            desktopMenuAt = Offset(at.x / currentScreen.scale.toFloat() + currentDesktop.x - currentScreen.bounds.x, at.y / currentScreen.scale.toFloat())
                             shellVm.openPopup(ShellPopup.DesktopMenu)
                         }
                         override fun onBackgroundClick() = shellVm.closePopup()
@@ -197,7 +248,11 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
     }
 
     // ------------------------------------------------------------------ panel
-    val panelBounds = Rectangle(screen.bounds.x, screen.bounds.y + screen.bounds.height - PANEL_HEIGHT, screen.bounds.width, PANEL_HEIGHT)
+    val currentDock by rememberUpdatedState(dock)
+    fun ComposeWindow.markDock() {
+        val reserved = geometry.shown.takeIf { !hides && dock.reserveSpace }
+        x11.makeDock(Native.getWindowID(this), dock.position, reserved?.let(screen::toPx), screen.toPx(screen.bounds))
+    }
     val panelActions = remember(shellVm, launcherVm) {
         object : PanelActions {
             override fun openAssistant() {
@@ -210,19 +265,38 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
                 shellVm.closePopup()
                 launcherVm.toggle()
             }
-            override fun onEntryClick(key: String) {
+            override fun onEntryClick(key: String, middle: Boolean, shift: Boolean) {
                 if (launcherVm.state.value.visible) launcherVm.hide()
-                shellVm.onEntryClick(key)
+                tip = null
+                shellVm.onEntryClick(key, middle, shift)
             }
-            override fun onEntryMiddleClick(key: String) = shellVm.onEntryMiddleClick(key)
-            override fun onEntryMenu(key: String, anchorX: Float) {
-                popupAnchorRight = anchorX / screen.scale.toFloat()
-                shellVm.openPopup(ShellPopup.TaskMenu(key))
-            }
-            override fun openPopup(popup: ShellPopup, anchorRightX: Float) {
-                popupAnchorRight = anchorRightX / screen.scale.toFloat()
+            override fun onEntryMenu(key: String, area: Rect) = menu(ShellPopup.TaskMenu(key), area)
+            override fun onTrashMenu(area: Rect) = menu(ShellPopup.TrashMenu(), area)
+            override fun onDriveMenu(uri: String, area: Rect) = menu(ShellPopup.DriveMenu(uri), area)
+            override fun onLauncherMenu(area: Rect) = menu(ShellPopup.AppsMenu, area)
+            override fun openPopup(popup: ShellPopup, end: Float) {
+                popupAnchor = (end / currentScreen.scale).toInt()
                 shellVm.openPopup(popup)
             }
+            override fun onEntryScroll(key: String, direction: Int) = shellVm.onEntryScroll(key, direction)
+            override fun onDrop(drop: DockDrop) = shellVm.onDockDrop(drop)
+            override fun onItemsDropped(key: String, items: List<String>) = shellVm.dropOn(key, items)
+            override fun onHoldOver(key: String) = shellVm.raiseForDrop(key)
+            override fun onTip(text: String?, area: Rect) {
+                tip = text?.takeIf { shellVm.state.value.popup == null }?.let { Tip(it, middle(area)) }
+            }
+            override fun openTrash() = shellVm.openTrash()
+            override fun throwAway(files: List<String>) = shellVm.throwAway(files)
+            override fun openDrive(uri: String) = shellVm.openDrive(uri)
+
+            private fun menu(popup: ShellPopup, area: Rect) {
+                tip = null
+                popupAnchor = middle(area)
+                shellVm.openPopup(popup)
+            }
+
+            private fun middle(area: Rect): Int =
+                ((if (currentDock.position.vertical) area.center.y else area.center.x) / currentScreen.scale).toInt()
             override fun switchDesktop(index: Int) {
                 shellVm.switchDesktop(index)
             }
@@ -233,9 +307,9 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
 
             /** Applications expect screen pixels; the panel knows its own. */
             private fun tray(x: Float, y: Float, action: (Int, Int) -> Unit) {
-                popupAnchorRight = x / screen.scale.toFloat()
-                val top = (screen.bounds.y + screen.bounds.height - PANEL_HEIGHT) * screen.scale
-                action((screen.bounds.x * screen.scale + x).toInt(), (top + y).toInt())
+                popupAnchor = ((if (currentDock.position.vertical) y else x) / currentScreen.scale).toInt()
+                val at = currentScreen.toPx(currentGeometry.shown)
+                action(at.x + x.toInt(), at.y + y.toInt())
             }
         }
     }
@@ -247,31 +321,47 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
                 isAlwaysOnTop = true
                 focusableWindowState = false
                 isAutoRequestFocus = false
-                bounds = panelBounds
+                // labwc makes windows that name no smallest size at least 100 pixels wide.
+                minimumSize = Dimension(1, 1)
+                bounds = geometry.shown
                 addNotify()
-                x11.makeDock(Native.getWindowID(this), (PANEL_HEIGHT * screen.scale).toInt(), screen.widthPx)
+                markDock()
             }
         },
         dispose = ComposeWindow::dispose,
     ) {
-        LaunchedEffect(panelBounds) {
-            if (window.bounds != panelBounds) {
-                window.bounds = panelBounds
-                x11.makeDock(Native.getWindowID(window), (PANEL_HEIGHT * screen.scale).toInt(), screen.widthPx)
-            }
+        var hovered by remember { mutableStateOf(false) }
+        DisposableEffect(window) {
+            // From AWT: Compose does not report a pointer that arrives while only the edge is on screen.
+            val listener = Hovering { hovered = it }
+            window.addMouseListener(listener)
+            onDispose { window.removeMouseListener(listener) }
         }
+        val margin = remember { LabwcMargin() }
+        LaunchedEffect(geometry, screen, hides, dock.reserveSpace) {
+            window.markDock()
+            withContext(Dispatchers.IO) { margin.set(dock.position, if (hides || !dock.reserveSpace) 0 else dock.thickness) }
+        }
+        DockSlide(
+            geometry, dock,
+            away = hides && shell.dockCovered,
+            held = hovered || shell.numbers || shell.popup.let { it != null && it != ShellPopup.DesktopMenu },
+            move = { if (window.bounds != it) window.bounds = it },
+            onShown = { x11.raise(Native.getWindowID(window)) },
+        )
         LaunchedEffect(Unit) {
             // Some toolkits rewrite the window type when mapping; check and map again if so.
             delay(600)
             val id = Native.getWindowID(window)
             val dock = x11.atom("_NET_WM_WINDOW_TYPE_DOCK").toLong()
             if (dock !in x11.atomNames(id, "_NET_WM_WINDOW_TYPE")) {
-                x11.makeDock(id, (PANEL_HEIGHT * screen.scale).toInt(), screen.widthPx)
+                window.markDock()
                 x11.remap(id)
             }
         }
-        Themed(Offset(0f, (screen.heightPx - PANEL_HEIGHT * screen.scale).toFloat())) {
-            ShellPanel(shell, launcher.visible, launcher.battery, panelActions, assistantEnabled = launcher.assistantAvailable)
+        val origin = screen.toPx(geometry.shown)
+        Themed(Offset((origin.x - screen.bounds.x * screen.scale).toFloat(), (origin.y - screen.bounds.y * screen.scale).toFloat())) {
+            ShellPanel(shell, launcher.visible, launcher.battery, panelActions, assistantEnabled = launcher.assistantAvailable, dock = dock)
         }
     }
 
@@ -283,27 +373,23 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
                 (if (shell.brightness != null) 70 else 0) + (if (launcher.media != null) 70 else 0) + 16 + 36
             ShellPopup.Calendar -> 330 to 362
             is ShellPopup.Power -> 300 to (if (popup.confirm != null) 170 else 272)
-            is ShellPopup.TaskMenu -> 300 to (shell.entries.firstOrNull { it.key == popup.key }?.let(::taskMenuHeight) ?: 120)
+            is ShellPopup.TaskMenu -> 300 to (shell.entries.firstOrNull { it.key == popup.key }?.let { taskMenuHeight(it, taskMenuExtras(it, shell.storePages)) } ?: 120)
+            is ShellPopup.DriveMenu -> 270 to PLACE_MENU_HEIGHT
+            is ShellPopup.TrashMenu -> 270 to PLACE_MENU_HEIGHT
+            ShellPopup.AppsMenu -> 230 to 28 + 2 * 38
             ShellPopup.DesktopMenu -> 250 to 186
             is ShellPopup.TrayMenu -> 300 to trayMenuHeight(shell.trayMenu?.at(popup.path)?.children.orEmpty())
-                .coerceAtMost(screen.bounds.height - PANEL_HEIGHT - 16)
         }
         val margin = 8
-        val bottom = screen.bounds.y + screen.bounds.height - PANEL_HEIGHT - margin
-        val bounds = when (popup) {
-            ShellPopup.DesktopMenu -> Rectangle(
-                (screen.bounds.x + desktopMenuAt.x.toInt()).coerceAtMost(screen.bounds.x + screen.bounds.width - w - margin),
-                (screen.bounds.y + desktopMenuAt.y.toInt()).coerceAtMost(bottom - h),
+        val bounds = if (popup == ShellPopup.DesktopMenu) {
+            val free = geometry.rest(if (hides) 0 else dock.thickness)
+            Rectangle(
+                (screen.bounds.x + desktopMenuAt.x.toInt()).coerceIn(free.x, free.x + free.width - w - margin),
+                (screen.bounds.y + desktopMenuAt.y.toInt()).coerceIn(free.y, free.y + free.height - h - margin),
                 w, h,
             )
-            is ShellPopup.TaskMenu, is ShellPopup.TrayMenu -> Rectangle(
-                (popupAnchorRight.toInt() - w / 2).coerceIn(screen.bounds.x + margin, screen.bounds.x + screen.bounds.width - w - margin),
-                bottom - h, w, h,
-            )
-            else -> Rectangle(
-                (popupAnchorRight.toInt() - w).coerceIn(screen.bounds.x + margin, screen.bounds.x + screen.bounds.width - w - margin),
-                bottom - h, w, h,
-            )
+        } else {
+            geometry.popup(popupAnchor, w, h, centred = popup !is ShellPopup.Power && popup != ShellPopup.QuickSettings && popup != ShellPopup.Calendar, margin)
         }
         key(popup::class, popup) {
             PopupWindow(bounds, translucentPopups, palette.tint, onDismiss = { shellVm.dismissPopup(popup) }) {
@@ -346,10 +432,33 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
                                         override fun launchNew(key: String) = shellVm.launchNew(key)
                                         override fun togglePin(key: String) = shellVm.togglePin(key)
                                         override fun closeAll(key: String) = shellVm.closeAllWindows(key)
+                                        override fun runAction(key: String, action: DesktopAction) = shellVm.launchAction(key, action)
+                                        override fun launchOnDiscreteGpu(key: String) = shellVm.launchOnDiscreteGpu(key)
+                                        override fun openFolder(folder: java.io.File) = shellVm.openFolder(folder)
+                                        override fun openStorePage(key: String) = shellVm.openStorePage(key)
                                     },
+                                    taskMenuExtras(entry, shell.storePages),
                                 )
                             }
                         }
+                        is ShellPopup.DriveMenu -> shell.drives.firstOrNull { it.uri == popup.uri }?.let { drive ->
+                            DriveMenuContent(drive, onOpen = { shellVm.openDrive(drive.uri) }, onRemove = { shellVm.removeDrive(drive.uri) })
+                        }
+                        is ShellPopup.TrashMenu -> TrashMenuContent(
+                            shell.trashFull, popup.confirm,
+                            onOpen = shellVm::openTrash,
+                            onEmpty = { shellVm.openPopup(ShellPopup.TrashMenu(confirm = true)) },
+                            onConfirmed = shellVm::emptyTrash,
+                            onCancel = shellVm::closePopup,
+                        )
+                        ShellPopup.AppsMenu -> AppsMenuContent(
+                            onOpen = panelActions::toggleLauncher,
+                            onSettings = {
+                                shellVm.closePopup()
+                                launcherVm.show()
+                                launcherVm.openSettings(true)
+                            },
+                        )
                         is ShellPopup.TrayMenu -> {
                             val item = shell.trayItems.firstOrNull { it.key == popup.key }
                             val menu = shell.trayMenu?.at(popup.path)
@@ -378,18 +487,55 @@ fun ApplicationScope.ShellApp(launcherVm: LauncherViewModel, shellVm: ShellViewM
         }
     }
 
+    // ------------------------------------------------------------------- tip
+    // Always opaque: transparent windows are suspected of freezing NVIDIA cards under Wayland.
+    val shownTip = tip
+    if (shownTip != null && popup == null) {
+        val area = geometry.popup(shownTip.anchor, tipWidth(shownTip.text), if (shownTip.text.length > TIP_LINE) 48 else 30, centred = true)
+        key(shownTip) {
+            PopupWindow(area, false, palette.tint, focusable = false, onDismiss = {}) {
+                Themed(Offset.Zero) { TipContent(shownTip.text) }
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ toast
     val text = toast
     if (text != null) {
         val w = 460
         val h = 56
-        val b = Rectangle(screen.bounds.x + (screen.bounds.width - w) / 2, screen.bounds.y + screen.bounds.height - PANEL_HEIGHT - h - 16, w, h)
+        val b = Rectangle(screen.bounds.x + (screen.bounds.width - w) / 2, screen.bounds.y + screen.bounds.height - (if (dock.position.vertical) 0 else dock.thickness) - h - 16, w, h)
         key(text) {
             PopupWindow(b, translucentPopups, palette.tint, focusable = false, onDismiss = {}) {
                 Themed(Offset.Zero) { ToastContent(text) }
             }
         }
     }
+}
+
+/** The name shown beside a dock icon, and where along the dock. */
+private data class Tip(val text: String, val anchor: Int)
+
+private const val TIP_LINE = 40
+
+/** Roughly what the text needs at 13 sp; longer names get two lines. */
+private fun tipWidth(text: String): Int = 36 + (text.length.coerceAtMost(TIP_LINE) * 8.2f).toInt()
+
+private fun taskMenuExtras(entry: PanelEntry, storePages: Boolean) = TaskMenuExtras(
+    folders = if (entry.app != null && "FileManager" in entry.app.categories) UserFolders.quick() else emptyList(),
+    discreteGpu = entry.app != null && DiscreteGpu.available,
+    storePage = storePages && entry.app != null,
+)
+
+/** Tells whether the pointer is over the window; an icon dragged out of it still counts. */
+private class Hovering(private val set: (Boolean) -> Unit) : MouseAdapter() {
+    override fun mouseEntered(e: MouseEvent) = set(true)
+
+    override fun mouseExited(e: MouseEvent) {
+        if (e.modifiersEx and MouseEvent.BUTTON1_DOWN_MASK == 0) set(false)
+    }
+
+    override fun mouseReleased(e: MouseEvent) = set(e.component.contains(e.point))
 }
 
 /** How long a window must stay unfocused before it counts as left (focus can bounce). */
@@ -416,6 +562,9 @@ private fun PopupWindow(
             }
         },
         dispose = ComposeWindow::dispose,
+        onPreviewKeyEvent = { e ->
+            (e.key == Key.Escape && e.type == KeyEventType.KeyDown).also { if (it) onDismiss() }
+        },
     ) {
         // An open tray menu can grow or shrink.
         LaunchedEffect(bounds) {
