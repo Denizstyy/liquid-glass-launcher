@@ -68,14 +68,14 @@ data class MediaState(
 /** Pure rules shared by the listener and tests. */
 object NotificationRules {
 
-    /** Badge count per package: no ongoing/foreground items, no group summaries, no muted channels. */
+    /**
+     * Badge count per package: no ongoing/foreground items, no muted channels. A group summary only
+     * counts when it is all the app has posted (some apps post nothing else).
+     */
     fun badges(items: List<RawNotification>, ownPackage: String): Map<String, Int> {
-        val counts = HashMap<String, Int>()
-        for (n in items) {
-            if (n.packageName == ownPackage || n.isOngoing || n.isGroupSummary || n.isMedia || !n.canShowBadge) continue
-            counts[n.packageName] = (counts[n.packageName] ?: 0) + 1
-        }
-        return counts
+        val counted = items.filter { it.packageName != ownPackage && !it.isOngoing && !it.isMedia && it.canShowBadge }
+        val counts = counted.filter { !it.isGroupSummary }.groupingBy { it.packageName }.eachCount()
+        return counted.associate { it.packageName to 1 } + counts
     }
 
     /**

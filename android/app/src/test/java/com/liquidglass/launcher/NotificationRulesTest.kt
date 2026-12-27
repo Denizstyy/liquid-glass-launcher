@@ -40,6 +40,16 @@ class NotificationRulesTest {
         assertEquals(mapOf("com.chat" to 2, "com.mail" to 1), NotificationRules.badges(items, own))
     }
 
+    @Test fun anAppThatPostsOnlySummariesStillGetsABadge() {
+        val items = listOf(
+            raw("1", pkg = "com.mail", summary = true, group = "a"),
+            raw("2", pkg = "com.mail", summary = true, group = "b"),
+            raw("3", pkg = "com.quiet", summary = true, badge = false),
+            raw("4", summary = true, group = "g"), raw("5", group = "g"), raw("6", group = "g"),
+        )
+        assertEquals(mapOf("com.mail" to 1, "com.chat" to 2), NotificationRules.badges(items, own))
+    }
+
     @Test fun lockItemsSortedNewestFirstAndLimited() {
         val items = (1..40).map { raw("k$it", time = it.toLong()) }
         val result = NotificationRules.lockItems(items, own, limit = 5)

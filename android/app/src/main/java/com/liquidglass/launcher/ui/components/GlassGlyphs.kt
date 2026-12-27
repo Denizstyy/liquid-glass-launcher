@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 enum class Glyph {
     Search, Plus, Minus, Close, Gear, Check, Trash, Grid, Bolt, List, Wallpaper, Home, Widget,
     Play, Pause, Next, Previous, Flashlight, Camera, LockClosed, LockOpen, Alarm, Music, Bell,
-    Sparkle, Send, Stop, Key, Pencil, Hidden,
+    Sparkle, Send, Stop, Key, Pencil, Hidden, Up, Down,
 }
 
 @Composable
@@ -40,6 +40,11 @@ fun GlassGlyph(glyph: Glyph, color: Color, modifier: Modifier = Modifier, size: 
             Glyph.Plus -> {
                 drawLine(color, Offset(w / 2, h * 0.15f), Offset(w / 2, h * 0.85f), sw, StrokeCap.Round)
                 drawLine(color, Offset(w * 0.15f, h / 2), Offset(w * 0.85f, h / 2), sw, StrokeCap.Round)
+            }
+            Glyph.Up, Glyph.Down -> {
+                val tip = h * if (glyph == Glyph.Up) 0.32f else 0.68f
+                val end = h - tip
+                drawPath(Path().apply { moveTo(w * 0.18f, end); lineTo(w / 2, tip); lineTo(w * 0.82f, end) }, color, style = stroke)
             }
             Glyph.Minus -> drawLine(color, Offset(w * 0.2f, h / 2), Offset(w * 0.8f, h / 2), sw, StrokeCap.Round)
             Glyph.Close -> {

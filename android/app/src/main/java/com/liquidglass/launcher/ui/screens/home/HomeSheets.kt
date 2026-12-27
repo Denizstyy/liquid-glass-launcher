@@ -1,5 +1,16 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import java.util.Locale
+import java.time.format.DateTimeFormatter
+import java.time.ZoneId
+import com.liquidglass.launcher.model.isWidget
+import com.liquidglass.launcher.model.HomePage
+import com.liquidglass.launcher.data.backup.LocalBackup
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.runtime.key
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.text.input.maxLengthTrim
 import com.liquidglass.launcher.model.LauncherSettings
 import androidx.compose.ui.semantics.contentDescription
@@ -243,6 +254,77 @@ fun HiddenAppsSheet(apps: List<AppInfo>, onShow: (AppInfo) -> Unit, onDismiss: (
             }
         }
         GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+private val BACKUP_TIME = DateTimeFormatter.ofPattern("d MMMM EEEE HH:mm", Locale.forLanguageTag("tr"))
+
+@Composable
+fun LocalBackupsSheet(list: List<LocalBackup>, onPick: (LocalBackup) -> Unit, onDismiss: () -> Unit) {
+    val style = LocalGlassStyle.current
+    GlassAlert(onDismiss) {
+        Text("Önceki ana ekranlar", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        Text(
+            if (list.isEmpty()) {
+                "Henüz kayıt yok. Ana ekranın değiştikçe günde bir kez, sıfırlamadan önce de her zaman saklanır."
+            } else {
+                "Geri dönmek istediğin ana ekranı seç. Değiştirmeden önce sorulur."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = style.secondaryContent,
+            textAlign = TextAlign.Center,
+        )
+        list.forEach { backup ->
+            Column(Modifier.fillMaxWidth().glassTapTarget { onPick(backup) }.padding(horizontal = 6.dp, vertical = 8.dp)) {
+                Text(backup.at.atZone(ZoneId.systemDefault()).format(BACKUP_TIME), style = MaterialTheme.typography.bodyLarge, color = style.content)
+                Text("${backup.pages} sayfa, ${backup.items} öğe", style = MaterialTheme.typography.bodySmall, color = style.secondaryContent)
+            }
+        }
+        GlassPillButton(onClick = onDismiss, text = "Kapat", modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** The home pages in small, to put them in another order. */
+@Composable
+fun PagesSheet(layout: LauncherLayout, grid: GridConfig, onMove: (from: Int, to: Int) -> Unit, onDismiss: () -> Unit) {
+    val style = LocalGlassStyle.current
+    // The empty page at the end is only there to drop things on.
+    val last = layout.pages.indexOfLast { it.items.isNotEmpty() }
+    GlassAlert(onDismiss) {
+        Text("Sayfaların sırası", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        for (index in 0..last) {
+            val page = layout.pages[index]
+            key(page.id) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PageMiniature(page, grid)
+                    Column(Modifier.weight(1f)) {
+                        Text("${index + 1}. sayfa", style = MaterialTheme.typography.bodyLarge, color = style.content)
+                        Text("${page.items.size} öğe", style = MaterialTheme.typography.bodySmall, color = style.secondaryContent)
+                    }
+                    if (index > 0) GlassPillButton(onClick = { onMove(index, index - 1) }, glyph = Glyph.Up, contentDescription = "${index + 1}. sayfayı öne al")
+                    if (index < last) GlassPillButton(onClick = { onMove(index, index + 1) }, glyph = Glyph.Down, contentDescription = "${index + 1}. sayfayı geri al")
+                }
+            }
+        }
+        GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun PageMiniature(page: HomePage, grid: GridConfig) {
+    val style = LocalGlassStyle.current
+    Canvas(Modifier.size(width = 48.dp, height = 72.dp).clip(RoundedCornerShape(9.dp)).background(style.content.copy(alpha = 0.10f)).padding(4.dp)) {
+        val w = size.width / grid.columns
+        val h = size.height / grid.rows
+        val gap = 1.dp.toPx()
+        for (item in page.items) {
+            drawRoundRect(
+                color = style.content.copy(alpha = if (item.isWidget) 0.35f else 0.7f),
+                topLeft = Offset(item.x * w + gap, item.y * h + gap),
+                size = Size(item.spanX * w - gap * 2, item.spanY * h - gap * 2),
+                cornerRadius = CornerRadius(2.dp.toPx()),
+            )
+        }
     }
 }
 

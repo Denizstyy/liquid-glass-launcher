@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tini's model is far above the 25 MB a cloud backup may have; with it in, nothing at all is backed up. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="external" path="." />
+    </cloud-backup>
+</data-extraction-rules>

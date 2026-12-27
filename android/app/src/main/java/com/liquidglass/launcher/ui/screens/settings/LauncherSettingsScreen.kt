@@ -86,6 +86,7 @@ fun LauncherSettingsScreen(
     onDeleteAssistantModel: () -> Unit = {},
     onSaveBackup: () -> Unit = {},
     onPickBackup: () -> Unit = {},
+    onLocalBackups: () -> Unit = {},
     update: com.liquidglass.launcher.update.UpdateState = com.liquidglass.launcher.update.UpdateState.Idle,
     updateActions: UpdateActions? = null,
 ) {
@@ -467,9 +468,11 @@ fun LauncherSettingsScreen(
                 GlassSection(title = "Yedekleme") {
                     GlassActionRow("Yedek al", onSaveBackup, glyph = Glyph.Check)
                     GlassActionRow("Yedekten geri yükle", onPickBackup, glyph = Glyph.List)
+                    GlassActionRow("Önceki ana ekranlar", onLocalBackups, glyph = Glyph.Home)
                     Text(
                         text = "Ana ekran düzenin, klasörlerin, kilit ekranın ve görünüm ayarların tek bir dosyaya kaydedilir. " +
-                            "Duvar kağıdı, bildirimler ve Tini sohbeti dosyaya girmez.",
+                            "Duvar kağıdı, bildirimler ve Tini sohbeti dosyaya girmez. " +
+                            "Ana ekranın son hâlleri ayrıca telefonda kendiliğinden saklanır; uygulama silinince onlar da gider.",
                         style = MaterialTheme.typography.bodySmall,
                         color = style.secondaryContent,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
