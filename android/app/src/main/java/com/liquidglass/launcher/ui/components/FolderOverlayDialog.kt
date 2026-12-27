@@ -122,7 +122,7 @@ fun FolderIconView(
             }
         }
         if (showLabel) {
-            Spacer(Modifier.height(5.dp))
+            Spacer(Modifier.height(IconLabelGap))
             LauncherLabel(folder.name, maxWidth = iconSize + 22.dp)
         }
     }

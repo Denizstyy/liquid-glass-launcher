@@ -43,6 +43,26 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
     private val _state = MutableStateFlow(AppsSnapshot())
     val state: StateFlow<AppsSnapshot> = _state.asStateFlow()
 
+    /** The apps under their own names. */
+    private var found: List<AppInfo> = emptyList()
+    private var names: Map<String, String> = emptyMap()
+
+    /** Shows apps under the [names] the user gave them, by key. */
+    fun setNames(names: Map<String, String>) {
+        scope.launch {
+            mutex.withLock {
+                if (names == this@AppRepository.names) return@withLock
+                this@AppRepository.names = names
+                if (_state.value.loaded) _state.value = withContext(Dispatchers.Default) { _state.value.with(found) }
+            }
+        }
+    }
+
+    private fun AppsSnapshot.with(found: List<AppInfo>): AppsSnapshot {
+        val apps = sort(found.map { app -> names[app.key]?.let { app.copy(label = it) } ?: app })
+        return copy(loaded = true, apps = apps, byKey = apps.associateBy { it.key })
+    }
+
     private class RawApp(
         val packageName: String,
         val className: String,
@@ -56,13 +76,10 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
         mutex.withLock {
             val raw = queryAll() ?: return
             val dock = withContext(Dispatchers.IO) { resolveDefaultDockPackages() }
-            val apps = withContext(Dispatchers.Default) { sort(raw.map(::classify)) }
-            _state.value = AppsSnapshot(
-                loaded = true,
-                apps = apps,
-                byKey = apps.associateBy { it.key },
-                defaultDockPackages = dock,
-            )
+            _state.value = withContext(Dispatchers.Default) {
+                found = raw.map(::classify)
+                AppsSnapshot(defaultDockPackages = dock).with(found)
+            }
         }
     }
 
@@ -92,11 +109,10 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
                     // No answer: what was known about the app stays.
                     else -> withContext(Dispatchers.IO) { queryLaunchables(pkg) } ?: return@launch
                 }
-                val current = _state.value
-                val merged = withContext(Dispatchers.Default) {
-                    sort(current.apps.filterNot { it.packageName == pkg } + fresh.map(::classify))
+                _state.value = withContext(Dispatchers.Default) {
+                    found = found.filterNot { it.packageName == pkg } + fresh.map(::classify)
+                    _state.value.with(found)
                 }
-                _state.value = current.copy(apps = merged, byKey = merged.associateBy { it.key })
             }
         }
     }

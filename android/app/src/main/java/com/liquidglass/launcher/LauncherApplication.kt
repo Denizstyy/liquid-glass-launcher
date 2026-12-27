@@ -125,6 +125,9 @@ class AppContainer(val application: Application) {
         started = true
         PackageChangeReceiver.register(appContext, packageReceiver)
         tiniModel.start()
+        appScope.launch {
+            preferences.settings.map { it.appNames }.distinctUntilChanged().collect(appRepository::setNames)
+        }
         appScope.launch { appRepository.refreshAll() }
         wallpaperRepository.start()
         appScope.launch {

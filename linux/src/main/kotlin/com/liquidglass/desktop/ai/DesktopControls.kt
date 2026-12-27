@@ -166,7 +166,9 @@ class DesktopControls(
         if (!media.isAvailable()) return ControlResult("Müziği yönetmek için playerctl gerekiyor: sudo apt install playerctl")
         val playing = media.read() ?: return ControlResult("Şu an çalan bir müzik bulamadım.")
         return when (key) {
-            MediaKey.PLAY_PAUSE -> {
+            MediaKey.PLAY, MediaKey.PAUSE -> {
+                // Already as asked: the toggle would undo it.
+                if (playing.playing == (key == MediaKey.PLAY)) return ControlResult(if (playing.playing) "${playing.title} zaten çalıyor." else "${playing.title} zaten duruyor.")
                 media.playPause()
                 ControlResult(if (playing.playing) "${playing.title} duraklatıldı." else "${playing.title} devam ediyor.")
             }

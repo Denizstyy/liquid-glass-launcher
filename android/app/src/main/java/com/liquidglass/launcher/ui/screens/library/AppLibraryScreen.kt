@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.library
 
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import com.liquidglass.launcher.ui.components.glide
@@ -174,7 +175,7 @@ fun AppLibraryScreen(
             AnimatedContent(mode, Modifier.fillMaxSize(), transitionSpec = { sideways(motion, forward = targetState > initialState) }, label = "libraryMode") { shown ->
                 if (shown == 0) {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
+                        columns = CategoryColumns,
                         contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -208,6 +209,14 @@ fun AppLibraryScreen(
                 ExpandedCategory(group, iconSize, onAppTap, onAppLongPress, onClose = { expandedCategory = null })
             }
         }
+    }
+}
+
+/** Two categories side by side on a phone, more where there is room. */
+private val CategoryColumns = object : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        val fitting = (availableSize + spacing) / (200.dp.roundToPx() + spacing)
+        return with(GridCells.Fixed(fitting.coerceAtLeast(2))) { calculateCrossAxisCellSizes(availableSize, spacing) }
     }
 }
 

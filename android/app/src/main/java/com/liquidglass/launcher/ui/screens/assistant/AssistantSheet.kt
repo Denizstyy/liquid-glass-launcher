@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.assistant
 
+import com.liquidglass.launcher.ui.components.sheetWidth
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
@@ -125,6 +127,8 @@ fun AssistantSheet(state: AssistantUiState, actions: AssistantActions) {
         GlassSurface(
             modifier = Modifier
                 .fillMaxSize()
+                .wrapContentWidth()
+                .sheetWidth()
                 .auroraRim(state.busy, width = 2.5.dp, corner = 32.dp)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
             shape = RoundedCornerShape(32.dp),

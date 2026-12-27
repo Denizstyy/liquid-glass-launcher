@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.search
 
+import com.liquidglass.launcher.ui.components.sheetWidth
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
@@ -143,7 +145,7 @@ fun SpotlightSearchOverlay(
             .statusBarsPadding()
             .imePadding(),
     ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxSize().wrapContentWidth().sheetWidth().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 GlassSurface(

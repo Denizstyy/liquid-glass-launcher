@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 enum class Glyph {
     Search, Plus, Minus, Close, Gear, Check, Trash, Grid, Bolt, List, Wallpaper, Home, Widget,
     Play, Pause, Next, Previous, Flashlight, Camera, LockClosed, LockOpen, Alarm, Music, Bell,
-    Sparkle, Send, Stop, Key,
+    Sparkle, Send, Stop, Key, Pencil, Hidden,
 }
 
 @Composable
@@ -242,6 +242,20 @@ fun GlassGlyph(glyph: Glyph, color: Color, modifier: Modifier = Modifier, size: 
                 drawLine(color, Offset(w * 0.78f, h * 0.44f), Offset(w * 0.5f, h * 0.16f), w * 0.12f, StrokeCap.Round)
             }
             Glyph.Stop -> drawRoundRect(color, Offset(w * 0.24f, h * 0.24f), Size(w * 0.52f, h * 0.52f), CornerRadius(w * 0.1f))
+            Glyph.Pencil -> {
+                drawLine(color, Offset(w * 0.2f, h * 0.8f), Offset(w * 0.68f, h * 0.32f), w * 0.2f, StrokeCap.Butt)
+                drawLine(color, Offset(w * 0.75f, h * 0.25f), Offset(w * 0.84f, h * 0.16f), w * 0.2f, StrokeCap.Butt)
+            }
+            Glyph.Hidden -> {
+                val eye = Path().apply {
+                    moveTo(w * 0.08f, h * 0.5f)
+                    quadraticTo(w * 0.5f, h * 0.04f, w * 0.92f, h * 0.5f)
+                    quadraticTo(w * 0.5f, h * 0.96f, w * 0.08f, h * 0.5f)
+                }
+                drawPath(eye, color, style = stroke)
+                drawCircle(color, w * 0.11f, Offset(w / 2, h / 2))
+                drawLine(color, Offset(w * 0.18f, h * 0.88f), Offset(w * 0.82f, h * 0.12f), sw, StrokeCap.Round)
+            }
             Glyph.Key -> {
                 drawCircle(color, w * 0.2f, Offset(w * 0.32f, h * 0.5f), style = stroke)
                 drawLine(color, Offset(w * 0.52f, h * 0.5f), Offset(w * 0.9f, h * 0.5f), w * 0.1f, StrokeCap.Round)

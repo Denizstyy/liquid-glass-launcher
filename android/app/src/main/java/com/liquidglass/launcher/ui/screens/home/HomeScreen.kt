@@ -1,5 +1,9 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import androidx.compose.material3.MaterialTheme
+import com.liquidglass.launcher.ui.components.fitCell
+import com.liquidglass.launcher.ui.components.CellFit
+import androidx.compose.ui.text.rememberTextMeasurer
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import android.os.Build
@@ -254,6 +258,7 @@ fun HomeScreen(
         )
         val folderBounds = remember { HashMap<String, Rect>() }
         val iconSize: Dp = BaseIconSize * state.settings.iconScale
+        val gridFit = remember { mutableStateOf<CellFit?>(null) }
 
         // --- code mode ---------------------------------------------------------------------
         val hold = remember { CodeHoldState() }
@@ -407,6 +412,14 @@ fun HomeScreen(
                 // The home layer shrinks a little under a sheet; past its edges code mode shows its own
                 // page, not the phone's wallpaper.
                 if (codeMode && !homeShown) Spacer(Modifier.fillMaxSize().background(codePage))
+                // The same for a backdrop of the launcher's own: the phone's wallpaper would frame it.
+                if (homeShown && backdrop.hasImage) {
+                    Spacer(
+                        Modifier.fillMaxSize().drawBehind {
+                            if (max(searchReveal.value, max(folderAnim.value, modalAnim.value)) > 0.002f) drawBackdrop(backdrop, Offset.Zero, useBlurred = true)
+                        },
+                    )
+                }
                 // Home layer: wallpaper + pages + dock. Blurs and recedes under overlays.
                 Box(
                     modifier = Modifier
@@ -463,6 +476,7 @@ fun HomeScreen(
                                     onPagesShown = { shownPages.intValue = it },
                                     onGridCellSize = onGridCellSize,
                                     entranceTick = entranceTick,
+                                    onIconFit = { gridFit.value = it },
                                     update = update,
                                     dismissedUpdate = dismissedUpdate,
                                     updateActions = updateActions,
@@ -586,8 +600,12 @@ fun HomeScreen(
                             onAppTap = { app, bounds -> viewModel.onAppTap(app, bounds) },
                             onAppDragStart = { app, info ->
                                 val payload = DragPayload(HomeItem.App(LayoutEngine.newId("app"), app.key), DragSource.Folder(folder.id))
-                                dragState.start(payload, info, arranging = state.isJiggleMode)
-                                if (state.isJiggleMode) viewModel.onDragStarted(payload)
+                                if (state.settings.lockLayout) {
+                                    viewModel.onHeldInPlace(payload)
+                                } else {
+                                    dragState.start(payload, info, arranging = state.isJiggleMode)
+                                    if (state.isJiggleMode) viewModel.onDragStarted(payload)
+                                }
                             },
                             onRemoveFromFolder = { key -> viewModel.moveOutOfFolder(folder.id, key) },
                         )
@@ -657,7 +675,7 @@ fun HomeScreen(
                     val asked = state.overlay as? Overlay.AppActions
                     val overlay = held(asked, hold = asked == null)
                     val app = held(asked?.let { state.apps[it.appKey] }, hold = asked == null)
-                    val place = held(asked?.let { appPlace(state.layout, it, state.grid) }, hold = asked == null)
+                    val place = held(asked?.let { appPlace(state.layout, it, state.grid, state.settings.lockLayout) }, hold = asked == null)
                     AppActionsSheet(
                         app = app,
                         place = place ?: AppPlace(),
@@ -675,6 +693,8 @@ fun HomeScreen(
                                 override fun takeOutOfFolder() { overlay?.let { viewModel.takeOutOfFolder(it) } }
                                 override fun removeFromHome() { overlay?.itemId?.let(viewModel::removeFromHome) }
                                 override fun editHome() = viewModel.editHome()
+                                override fun rename() { app?.let(viewModel::askNewName) }
+                                override fun hide() { app?.let(viewModel::hideApp) }
                                 override fun appDetails() { app?.let(viewModel::openAppDetails) }
                                 override fun uninstall() { app?.let(viewModel::requestUninstall) }
                                 override fun dismiss() = viewModel.dismissOverlay()
@@ -761,6 +781,22 @@ fun HomeScreen(
                     WorldCitiesSheet(state.settings.worldCities, viewModel::toggleWorldCity, viewModel::dismissOverlay)
                 }
                 AnimatedVisibility(
+                    visible = state.overlay is Overlay.RenameApp,
+                    enter = sheetEnter(motion),
+                    exit = sheetExit(motion),
+                ) {
+                    val asked = (state.overlay as? Overlay.RenameApp)?.let { state.apps[it.appKey] }
+                    val app = held(asked, hold = asked == null)
+                    if (app != null) RenameAppSheet(app, { viewModel.renameApp(app, it) }, viewModel::dismissOverlay)
+                }
+                AnimatedVisibility(
+                    visible = state.overlay == Overlay.HiddenApps,
+                    enter = sheetEnter(motion),
+                    exit = sheetExit(motion),
+                ) {
+                    HiddenAppsSheet(state.settings.hiddenApps.mapNotNull(state.apps::get), viewModel::unhideApp, viewModel::dismissOverlay)
+                }
+                AnimatedVisibility(
                     visible = state.overlay == Overlay.WidgetPicker,
                     enter = riseEnter(motion),
                     exit = riseExit(motion),
@@ -787,6 +823,7 @@ fun HomeScreen(
                         onChangeWallpaper = viewModel::openWallpaperPicker,
                         onRequestWallpaperAccess = viewModel::requestWallpaperAccess,
                         onAddWidget = viewModel::openWidgetPicker,
+                        onHiddenApps = viewModel::openHiddenApps,
                         onResetLayout = viewModel::requestReset,
                         onSaveBackup = viewModel::saveBackup,
                         onPickBackup = viewModel::pickBackup,
@@ -814,7 +851,14 @@ fun HomeScreen(
 
                 // Floating drag preview on top of everything.
                 DragPreview(dragState) { item ->
-                    ItemVisual(item = item, state = state, iconSize = iconSize, isMergeTarget = false, badge = null)
+                    ItemVisual(
+                        item = item,
+                        state = state,
+                        iconSize = gridFit.value?.iconSize ?: iconSize,
+                        isMergeTarget = false,
+                        badge = null,
+                        showLabel = gridFit.value?.showLabel ?: state.settings.showLabels,
+                    )
                 }
             }
         }
@@ -835,6 +879,7 @@ private fun HomeContent(
     entranceTick: Int,
     onSearchDrag: (Float) -> Unit,
     onSearchDragEnd: (Float) -> Unit,
+    onIconFit: (CellFit) -> Unit,
     update: UpdateState = UpdateState.Idle,
     dismissedUpdate: Int = 0,
     updateActions: UpdateActions? = null,
@@ -851,7 +896,7 @@ private fun HomeContent(
                 // The bar over it holds text, so it grows with the font size.
                 .height(if (state.isJiggleMode) 52.dp + 24.dp * (LocalDensity.current.fontScale - 1f).coerceIn(0f, 1f) else 8.dp),
         )
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
@@ -863,6 +908,15 @@ private fun HomeContent(
                     onSwipeUp = viewModel::onSwipeUp,
                 ),
         ) {
+            val labelHeight = with(LocalDensity.current) { labelLineHeight().toDp() }
+            val fit = fitCell(
+                cellWidth = (maxWidth - GridPaddingX * 2) / grid.columns,
+                cellHeight = (maxHeight - GridPaddingY * 2) / grid.rows,
+                iconSize = iconSize,
+                labelHeight = labelHeight,
+                wantLabel = state.settings.showLabels,
+            )
+            SideEffect { onIconFit(fit) }
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
@@ -897,7 +951,7 @@ private fun HomeContent(
                         pageIndex = index,
                         grid = grid,
                         state = state,
-                        iconSize = iconSize,
+                        fit = fit,
                         dragState = dragState,
                         hoverTarget = hoverTarget,
                         pagerState = pagerState,
@@ -944,6 +998,7 @@ private fun HomeContent(
         val dockIconSize = BaseIconSize * state.settings.dockIconScale
         GlassDockView(
             height = dockIconSize + 28.dp,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
             onSlotsBoundsChanged = { dragState.dockRect = it },
             style = state.settings.dockStyle,
         ) {
@@ -981,13 +1036,24 @@ private fun HomeContent(
     }
 }
 
+private val GridPaddingX = 14.dp
+private val GridPaddingY = 4.dp
+
+/** Height in pixels of one line of an icon's label, at the font size the user chose. */
+@Composable
+private fun labelLineHeight(): Int {
+    val measurer = rememberTextMeasurer(cacheSize = 1)
+    val label = MaterialTheme.typography.labelMedium
+    return remember(measurer, label, LocalDensity.current) { measurer.measure("Ağ", label, maxLines = 1).size.height }
+}
+
 @Composable
 private fun HomePageGrid(
     page: HomePage,
     pageIndex: Int,
     grid: GridConfig,
     state: HomeUiState,
-    iconSize: Dp,
+    fit: CellFit,
     dragState: DragDropState,
     hoverTarget: State<DropTarget>,
     pagerState: PagerState,
@@ -1003,7 +1069,7 @@ private fun HomePageGrid(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 4.dp)
+            .padding(horizontal = GridPaddingX, vertical = GridPaddingY)
             .pointerInput(viewModel) {
                 // Empty-space gestures: long press enters edit mode, tap leaves it, double tap locks.
                 val taps = DoubleTapDetector(viewConfiguration.doubleTapTimeoutMillis, 100.dp.toPx())
@@ -1062,8 +1128,8 @@ private fun HomePageGrid(
                         item = item,
                         source = DragSource.Page(pageIndex),
                         state = state,
-                        iconSize = iconSize,
-                        showLabel = state.settings.showLabels,
+                        iconSize = fit.iconSize,
+                        showLabel = fit.showLabel,
                         dragState = dragState,
                         hoverTarget = hoverTarget,
                         folderBounds = folderBounds,
@@ -1136,6 +1202,7 @@ private fun HomeItemCell(
     entranceKey: Any? = Unit,
 ) {
     val isJiggleState = rememberUpdatedState(state.isJiggleMode)
+    val isLockedState = rememberUpdatedState(state.settings.lockLayout)
     val isMergeTarget by remember(item.id) { derivedStateOf { hoverTarget.value.mergeId == item.id } }
     val badge: (@Composable () -> Unit)? = if (state.isJiggleMode) {
         { RemoveBadge(onClick = { viewModel.requestRemove(item.id) }, name = itemName(item, state)) }
@@ -1159,6 +1226,10 @@ private fun HomeItemCell(
                 onTap = { bounds -> viewModel.onItemTap(item, bounds) },
                 onDragStart = { info ->
                     val payload = DragPayload(item, source)
+                    if (isLockedState.value) {
+                        viewModel.onHeldInPlace(payload)
+                        return@launcherItemGestures
+                    }
                     dragState.start(payload, info, arranging = isJiggleState.value)
                     if (isJiggleState.value) viewModel.onDragStarted(payload)
                 },

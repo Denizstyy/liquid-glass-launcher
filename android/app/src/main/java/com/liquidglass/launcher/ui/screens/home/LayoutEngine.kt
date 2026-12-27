@@ -259,12 +259,15 @@ object LayoutEngine {
      * Reconciles the layout with the installed app set: prunes removed apps and records the
      * installed set. Android always has some apps, so an empty list is a failed answer.
      */
-    fun sync(layout: LauncherLayout, installedOrdered: List<String>, grid: GridConfig): LauncherLayout {
+    fun sync(layout: LauncherLayout, installedOrdered: List<String>, grid: GridConfig, placeNew: Boolean = false): LauncherLayout {
         if (installedOrdered.isEmpty()) return layout
         val installed = installedOrdered.toHashSet()
-        val result = prune(layout, installed)
-        // Newly installed apps are not placed automatically: they appear in the App Library and
-        // can be added to the home screen from there or from search.
+        var result = prune(layout, installed)
+        // Newly installed apps are placed only if the user wants that; they are in the App Library anyway
+        // and can be added to the home screen from there or from search.
+        if (placeNew && layout.knownAppKeys.isNotEmpty()) {
+            installedOrdered.filter { it !in layout.knownAppKeys }.forEach { result = addApp(result, it, grid) }
+        }
         return if (result.knownAppKeys == installed) result else result.copy(knownAppKeys = installed)
     }
 

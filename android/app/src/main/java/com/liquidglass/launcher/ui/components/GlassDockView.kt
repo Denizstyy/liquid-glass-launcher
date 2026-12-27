@@ -46,7 +46,7 @@ fun GlassDockView(
     }
     when (style) {
         DockStyle.FLOATING -> GlassSurface(
-            modifier = modifier.padding(horizontal = 12.dp).fillMaxWidth(),
+            modifier = modifier.padding(horizontal = 12.dp).sheetWidth(),
             shape = RoundedCornerShape(34.dp),
             borderHighlightWidth = 1.2.dp,
         ) { slots() }
@@ -56,6 +56,6 @@ fun GlassDockView(
             shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
             borderHighlightWidth = 1.2.dp,
         ) { Box(Modifier.navigationBarsPadding()) { slots() } }
-        DockStyle.CLEAR -> Box(modifier.padding(horizontal = 12.dp)) { slots() }
+        DockStyle.CLEAR -> Box(modifier.padding(horizontal = 12.dp).sheetWidth()) { slots() }
     }
 }

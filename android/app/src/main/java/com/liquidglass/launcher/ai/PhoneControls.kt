@@ -181,7 +181,8 @@ class PhoneControls(
     private fun media(key: DeviceCommand.MediaKey): ControlResult {
         val manager = audio ?: return ControlResult("Müziğe ulaşamadım.")
         val code = when (key) {
-            DeviceCommand.MediaKey.PLAY_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            DeviceCommand.MediaKey.PLAY -> KeyEvent.KEYCODE_MEDIA_PLAY
+            DeviceCommand.MediaKey.PAUSE -> KeyEvent.KEYCODE_MEDIA_PAUSE
             DeviceCommand.MediaKey.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
             DeviceCommand.MediaKey.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
         }
@@ -190,7 +191,8 @@ class PhoneControls(
         manager.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0))
         return ControlResult(
             when (key) {
-                DeviceCommand.MediaKey.PLAY_PAUSE -> "Müziği durdurdum ya da devam ettirdim."
+                DeviceCommand.MediaKey.PLAY -> "Son kullandığın müzik uygulamasına çalmasını söyledim."
+                DeviceCommand.MediaKey.PAUSE -> "Müziği duraklattım."
                 DeviceCommand.MediaKey.NEXT -> "Sonraki şarkıya geçtim."
                 DeviceCommand.MediaKey.PREVIOUS -> "Önceki şarkıya döndüm."
             },

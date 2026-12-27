@@ -1,5 +1,14 @@
 package com.liquidglass.launcher.ui.widgets
 
+import com.liquidglass.launcher.ui.glass.LocalGlassBackdrop
+import com.liquidglass.launcher.ui.glass.GlassBackdrop
+import androidx.compose.runtime.CompositionLocalProvider
+import com.liquidglass.launcher.ui.components.sheetWidth
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import android.appwidget.AppWidgetHostView
 import android.content.ComponentName
 import android.graphics.drawable.Drawable
@@ -13,11 +22,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -160,7 +167,7 @@ fun WidgetPickerSheet(
     ) {
         GlassSurface(
             modifier = Modifier
-                .fillMaxWidth()
+                .sheetWidth()
                 .statusBarsPadding()
                 .padding(top = 48.dp)
                 .pointerInput(Unit) { consumeTaps() },
@@ -227,6 +234,20 @@ private fun SectionHeader(title: String) {
     )
 }
 
+/** Lays the content out at its [real] size and shows it scaled down to [height], or smaller where the room is narrow. */
+private fun Modifier.miniature(real: DpSize, height: Dp): Modifier = layout { measurable, constraints ->
+    val width = real.width.roundToPx()
+    val placeable = measurable.measure(Constraints.fixed(width, real.height.roundToPx()))
+    val scale = minOf(height / real.height, constraints.maxWidth.toFloat() / width)
+    layout((placeable.width * scale).roundToInt(), (placeable.height * scale).roundToInt()) {
+        placeable.placeWithLayer(0, 0) {
+            transformOrigin = TransformOrigin(0f, 0f)
+            scaleX = scale
+            scaleY = scale
+        }
+    }
+}
+
 @Composable
 private fun BuiltInPickerCard(type: BuiltInWidgetType, onAdd: (BuiltInWidgetType, Int, Int) -> Unit) {
     val style = LocalGlassStyle.current
@@ -235,12 +256,15 @@ private fun BuiltInPickerCard(type: BuiltInWidgetType, onAdd: (BuiltInWidgetType
             Text(type.displayName, color = style.content, style = MaterialTheme.typography.titleMedium)
             Text(type.description, color = style.secondaryContent, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
-                Box(Modifier.width(96.dp).aspectRatio(1f)) {
-                    BuiltInGlassWidget(HomeItem.BuiltInWidget("preview_s_${type.name}", type, spanX = 2, spanY = 2), onOpenSearch = {}, modifier = Modifier.fillMaxSize())
-                }
-                Box(Modifier.weight(1f).heightIn(max = 96.dp).aspectRatio(2f)) {
-                    BuiltInGlassWidget(HomeItem.BuiltInWidget("preview_m_${type.name}", type, spanX = 4, spanY = 2), onOpenSearch = {}, modifier = Modifier.fillMaxSize())
+            // Scaled glass would look up the wallpaper at the wrong place, so the previews go without it.
+            CompositionLocalProvider(LocalGlassBackdrop provides GlassBackdrop.None) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+                    Box(Modifier.miniature(DpSize(150.dp, 150.dp), 96.dp)) {
+                        BuiltInGlassWidget(HomeItem.BuiltInWidget("preview_s_${type.name}", type, spanX = 2, spanY = 2), onOpenSearch = {}, modifier = Modifier.fillMaxSize())
+                    }
+                    Box(Modifier.weight(1f, fill = false).miniature(DpSize(300.dp, 150.dp), 96.dp)) {
+                        BuiltInGlassWidget(HomeItem.BuiltInWidget("preview_m_${type.name}", type, spanX = 4, spanY = 2), onOpenSearch = {}, modifier = Modifier.fillMaxSize())
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
