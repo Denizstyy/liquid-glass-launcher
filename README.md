@@ -123,6 +123,7 @@ sh liquid-glass-launcher-1.9.0/install.sh
 Paket, giriş ekranına KDE Plasma'ya benzer bir kabukla iki oturum ekler: **Liquid Glass (X11)** ve **Liquid Glass (Wayland)**.
 
 - Altta yüzen cam panel: başlatıcı düğmesi, sabitlenmiş uygulamalar ve uygulamaya göre gruplanmış açık pencereler (tıkla: öne getir / küçült / sırayla geç; orta tık: yeni pencere; sağ tık: pencere listesi, sabitle, tümünü kapat)
+- Sistem tepsisi: çalışan uygulamaların simgeleri (sol tık: uygulamayı aç, sağ tık: uygulamanın menüsü, orta tık: uygulamanın ikinci eylemi). StatusNotifierItem ve dbusmenu ile iki oturumda da çalışır; oturumda D-Bus gerekir
 - Sanal masaüstü değiştirici, ağ simgesi, pil, saat ve takvim, masaüstünü göster düğmesi
 - Hızlı ayarlar: ses, parlaklık, Wi-Fi, çalan müzik; güç menüsü: kilitle, uyku, oturumu kapat, yeniden başlat, kapat
 - Masaüstü: duvar kağıdı, cam saat, Masaüstü klasöründeki dosyalar (çift tıkla aç), sağ tık menüsü
@@ -132,7 +133,7 @@ Paket, giriş ekranına KDE Plasma'ya benzer bir kabukla iki oturum ekler: **Liq
 
 **Wayland:** `sudo apt install labwc xwayland swaylock` (.deb paketi labwc ve xwayland'i zaten önerir), oturumu kapatın ve **Liquid Glass (Wayland)**'i seçin. Bu oturum [labwc](https://labwc.github.io) birleştiricisini kendi ayarlarıyla başlatır; görev çubuğu hem yerel Wayland hem XWayland pencerelerini `wlr-foreign-toplevel` protokolüyle gösterir ve yönetir. Super+Boşluk veya Alt+F1 başlatıcıyı açar (yalnız Super tuşu labwc 0.7.2 ve üstünde). Kilitleme `swaylock` ile yapılır. Oturum ayarları `~/.config/liquid-glass/labwc/` altında üretilir; içinde `liquid-glass: generated` satırı olmayan dosyaları kendiniz düzenleyebilirsiniz. Günlük: `~/.cache/liquid-glass/wayland-session.log`.
 
-Sınırlar: Wayland oturumunda sanal masaüstü değiştirici ve pencere simgeleri yoktur (uygulama simgesi gösterilir), kabuğun kendisi XWayland üzerinden çalışır; GNOME ve KDE'nin Wayland oturumları bu protokolü sunmadığı için orada görev çubuğu yalnızca XWayland pencerelerini görebilir; sistem tepsisi simgeleri (XEmbed/StatusNotifier) henüz gösterilmez; yuvarlak köşeli saydam menüler birleştirici (compositor) içeren bir pencere yöneticisi ister.
+Sınırlar: Wayland oturumunda sanal masaüstü değiştirici ve pencere simgeleri yoktur (uygulama simgesi gösterilir), kabuğun kendisi XWayland üzerinden çalışır; GNOME ve KDE'nin Wayland oturumları bu protokolü sunmadığı için orada görev çubuğu yalnızca XWayland pencerelerini görebilir; sistem tepsisi yalnızca StatusNotifierItem (AppIndicator) simgelerini gösterir, eski XEmbed simgeleri görünmez; yuvarlak köşeli saydam menüler birleştirici (compositor) içeren bir pencere yöneticisi ister.
 
 Komut satırı: `--toggle`, `--show`, `--hide`, `--search`, `--assistant`, `--hidden`, `--quit`, `--shell`, `--version`.
 Başlatıcı tek başına her Wayland masaüstünde XWayland üzerinden çalışır.

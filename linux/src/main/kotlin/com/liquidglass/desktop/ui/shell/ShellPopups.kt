@@ -7,7 +7,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +57,8 @@ import com.liquidglass.desktop.state.PanelEntry
 import com.liquidglass.desktop.state.PowerAction
 import com.liquidglass.desktop.state.ShellUiState
 import com.liquidglass.desktop.system.NetworkStatus
+import com.liquidglass.desktop.tray.TrayItem
+import com.liquidglass.desktop.tray.TrayMenuEntry
 import com.liquidglass.desktop.ui.Glyph
 import com.liquidglass.desktop.ui.GlyphIcon
 import com.liquidglass.desktop.ui.LocalPalette
@@ -97,13 +106,20 @@ fun PopupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
 }
 
 @Composable
-fun MenuRow(text: String, glyph: Glyph?, onClick: () -> Unit, danger: Boolean = false, trailing: (@Composable () -> Unit)? = null) {
+fun MenuRow(
+    text: String, glyph: Glyph?, onClick: () -> Unit, danger: Boolean = false, enabled: Boolean = true,
+    leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
+) {
     val palette = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val color = if (danger) Color(0xFFFF6B60) else palette.content
-    val hover by androidx.compose.animation.core.animateFloatAsState(if (hovered) 1f else 0f, androidx.compose.animation.core.tween(140), label = "menuHover")
-    val nudge by androidx.compose.animation.core.animateFloatAsState(if (hovered && LocalMotion.current == MotionLevel.RICH) 1f else 0f, bouncy(LocalMotion.current), label = "menuNudge")
+    val color = when {
+        !enabled -> palette.secondary.copy(alpha = 0.55f)
+        danger -> Color(0xFFFF6B60)
+        else -> palette.content
+    }
+    val hover by androidx.compose.animation.core.animateFloatAsState(if (hovered && enabled) 1f else 0f, androidx.compose.animation.core.tween(140), label = "menuHover")
+    val nudge by androidx.compose.animation.core.animateFloatAsState(if (hovered && enabled && LocalMotion.current == MotionLevel.RICH) 1f else 0f, bouncy(LocalMotion.current), label = "menuNudge")
     Row(
         Modifier
             .fillMaxWidth()
@@ -112,12 +128,12 @@ fun MenuRow(text: String, glyph: Glyph?, onClick: () -> Unit, danger: Boolean = 
             .clip(RoundedCornerShape(10.dp))
             .background(palette.selection.copy(alpha = 0.5f * hover))
             .hoverable(interaction)
-            .mouseClicks(onPrimary = onClick)
+            .mouseClicks(onPrimary = { if (enabled) onClick() })
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (glyph != null) GlyphIcon(glyph, color, size = 16.dp) else Spacer(Modifier.width(16.dp))
+        if (leading != null) leading() else if (glyph != null) GlyphIcon(glyph, color, size = 16.dp) else Spacer(Modifier.width(16.dp))
         Text(text, color = color, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         trailing?.invoke()
     }
@@ -428,6 +444,83 @@ fun taskMenuHeight(entry: PanelEntry): Int {
     if (entry.app != null) rows += 2
     if (entry.windows.isNotEmpty()) rows += 1
     return 28 + 46 + rows * 38 + (if (entry.windows.isNotEmpty()) 13 else 0) + 6
+}
+
+/** One level of a tray icon's menu; submenus replace it and have a way back. */
+@Composable
+fun TrayMenuContent(item: TrayItem, menu: TrayMenuEntry, submenu: Boolean, onEntry: (Int) -> Unit, onBack: () -> Unit) {
+    val palette = LocalPalette.current
+    PopupCard {
+        Row(
+            Modifier.fillMaxWidth().height(28.dp).then(if (submenu) Modifier.mouseClicks(onPrimary = onBack) else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (submenu) Chevron(palette.content, back = true) else TrayIcon(item, 24)
+            Text(
+                if (submenu) menu.label else item.title,
+                color = palette.content, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            for (entry in menu.children) {
+                if (entry.separator) {
+                    Divider()
+                } else {
+                    MenuRow(
+                        entry.label, null, { onEntry(entry.id) }, danger = entry.danger, enabled = entry.enabled,
+                        leading = { EntryMark(entry) },
+                        trailing = if (entry.submenu) ({ Chevron(palette.secondary) }) else null,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val ROW_DP = 38
+private const val SEPARATOR_DP = 13
+
+/** Height one level of a tray menu needs, in dp. */
+fun trayMenuHeight(entries: List<TrayMenuEntry>): Int = 28 + 36 + entries.sumOf { if (it.separator) SEPARATOR_DP else ROW_DP }
+
+/** What stands before a menu line: its check mark, its choice dot or its picture. */
+@Composable
+private fun EntryMark(entry: TrayMenuEntry) {
+    val palette = LocalPalette.current
+    val icon = entry.icon
+    Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+        when {
+            entry.toggle == TrayMenuEntry.Toggle.CHECK -> Canvas(Modifier.fillMaxSize()) {
+                val corner = CornerRadius(size.width * 0.28f)
+                val line = Stroke(size.width * 0.1f)
+                if (!entry.checked) {
+                    drawRoundRect(palette.secondary, cornerRadius = corner, style = line)
+                } else {
+                    drawRoundRect(palette.accent, cornerRadius = corner)
+                    val tick = Path().apply {
+                        moveTo(size.width * 0.25f, size.height * 0.52f); lineTo(size.width * 0.43f, size.height * 0.7f); lineTo(size.width * 0.76f, size.height * 0.32f)
+                    }
+                    drawPath(tick, Color.White, style = Stroke(size.width * 0.13f, cap = StrokeCap.Round))
+                }
+            }
+            entry.toggle == TrayMenuEntry.Toggle.RADIO -> {
+                Box(Modifier.fillMaxSize().border(1.5.dp, if (entry.checked) palette.accent else palette.secondary, CircleShape))
+                if (entry.checked) Box(Modifier.size(8.dp).clip(CircleShape).background(palette.accent))
+            }
+            icon != null -> PictureIcon(icon, null, 16)
+        }
+    }
+}
+
+@Composable
+private fun Chevron(color: Color, back: Boolean = false) {
+    Canvas(Modifier.size(14.dp)) {
+        fun x(v: Float) = size.width * if (back) 1 - v else v
+        val path = Path().apply { moveTo(x(0.35f), size.height * 0.2f); lineTo(x(0.68f), size.height * 0.5f); lineTo(x(0.35f), size.height * 0.8f) }
+        drawPath(path, color, style = Stroke(size.width * 0.13f, cap = StrokeCap.Round))
+    }
 }
 
 @Composable

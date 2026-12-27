@@ -64,6 +64,8 @@ import java.awt.event.WindowEvent
 import java.io.File
 import kotlin.system.exitProcess
 import com.liquidglass.desktop.state.ShellViewModel
+import com.liquidglass.desktop.tray.StatusNotifierHost
+import com.liquidglass.desktop.tray.TrayIcons
 import com.liquidglass.desktop.wayland.ForeignToplevels
 import com.liquidglass.desktop.wayland.WaylandConnection
 import com.liquidglass.desktop.wm.WaylandWindowSource
@@ -156,7 +158,7 @@ private fun runApp(instance: SingleInstance, startHidden: Boolean, focusSearch: 
             val shellVm = remember {
                 var onWindows: () -> Unit = {}
                 val source = windowSource(x11) { onWindows() }
-                ShellViewModel(scope = scope, windowSource = source, launcher = vm).also {
+                ShellViewModel(scope = scope, windowSource = source, launcher = vm, tray = StatusNotifierHost(TrayIcons(resolver))).also {
                     onWindows = it::requestRefresh
                     it.start()
                 }
