@@ -119,7 +119,7 @@ val portableTar = tasks.register<Tar>("portableTar") {
             eachFile { if (file.canExecute()) permissions { unix("rwxr-xr-x") } }
         }
         from("packaging") {
-            include("install.sh", "uninstall.sh", "liquid-glass-session", "liquid-glass.xsession.desktop", "liquid-glass-wayland-session", "liquid-glass-wayland.session.desktop", "liquid-glass-launcher.desktop", "liquid-glass-launcher.png")
+            include("install.sh", "uninstall.sh", "liquid-glass-wayland-session", "liquid-glass-wayland.session.desktop", "liquid-glass-launcher.desktop", "liquid-glass-launcher.png")
             filePermissions { unix("rwxr-xr-x") }
         }
         from(rootProject.file("../LICENSE"))

@@ -97,7 +97,7 @@ fun main(args: Array<String>) {
               --hide        Gizler
               --hidden      Arka planda gizli başlar (oturum açılışı için)
               --shell       Masaüstü kabuğu olarak çalışır: panel, görev çubuğu, masaüstü
-                            (X11 oturumu gerekir; "Liquid Glass" oturumu bunu kullanır)
+                            (X11 ya da XWayland gerekir; "Liquid Glass (Wayland)" oturumu bunu kullanır)
               --quit        Çalışan başlatıcıyı kapatır
               --version     Sürümü yazar
             """.trimIndent(),
@@ -463,7 +463,7 @@ private class ViewModelActions(private val vm: LauncherViewModel) : LauncherActi
     override fun openSuggestion(tool: CodeSuggestion) = vm.openSuggestion(tool)
 }
 
-/** Exit status that makes liquid-glass-session start the shell again. */
+/** Exit status that makes liquid-glass-wayland-session start the shell again. */
 private const val RESTART_EXIT_CODE = 75
 
 /** Starts this program again once the current copy has exited; false when it cannot. */
