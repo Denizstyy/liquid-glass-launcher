@@ -129,7 +129,7 @@ fun UpdateBanner(state: UpdateState, dismissedVersion: Int, actions: UpdateActio
                     is UpdateState.ReadyToInstall, is UpdateState.NeedsPermission -> BannerButton("Yükle", actions::install)
                     else -> Unit
                 }
-                Box(Modifier.glassTapTarget(actions::dismiss)) { GlassGlyph(Glyph.Close, style.secondaryContent, size = 14.dp) }
+                Box(Modifier.glassTapTarget(actions::dismiss).semantics { contentDescription = "Kapat" }) { GlassGlyph(Glyph.Close, style.secondaryContent, size = 14.dp) }
             }
         }
     }

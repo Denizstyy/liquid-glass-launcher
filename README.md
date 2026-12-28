@@ -2,9 +2,14 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.40.0 ile gelenler
+## Android 1.41.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Güncellemeler artık gerçekten kendiliğinden iner:** "Otomatik güncelleme" açıkken yeni sürümün Wi-Fi'da kendisi inmesi gerekiyordu, ama eksik bir izin yüzünden hiç inmiyordu. Bu sürümden sonra yalnızca yüklemeyi onaylamanız yeterli. Mobil veride yine siz istemeden inmez.
+- **Tini'nin yanıtını rahat okuma:** yanıt yazılırken yukarı kaydırınca sohbet sizi yeniden en alta götürmez; aşağı inince ya da yeni bir şey sorunca yine sonu izler. Ekran okuyucu sohbeti artık tek parça değil, ileti ileti okur.
+
+### 1.40.0 ile gelmişti
 
 - **Ders Programı widget'ı:** her gün için derslerinizi bir satıra bir ders olacak biçimde yazın ("08.30 Matematik" ya da "08.30-09.10 Matematik"). Widget günün derslerini sıralar, şu anki dersi vurgular ve bitmesine ya da sıradakinin başlamasına ne kadar kaldığını gösterir. Günün son dersi bitince ders olan bir sonraki güne geçer. Yazdıklarınız telefonda kalır ve yedeğe girer.
 
