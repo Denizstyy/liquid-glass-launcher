@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.data.notifications.LockNotification
+import com.liquidglass.launcher.data.notifications.NotificationButton
 import com.liquidglass.launcher.ui.components.GlassGlyph
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.semantics.selected
@@ -760,6 +762,7 @@ fun HomeScreen(
                                     if (!viewModel.notificationHub.open(key)) app?.let { viewModel.onAppTap(it, null) }
                                 }
                                 override fun clearNotification(key: String) = viewModel.notificationHub.dismiss(key)
+                                override fun pressButton(notification: LockNotification, button: NotificationButton) = viewModel.pressButton(notification, button)
                                 override fun pinShortcut(shortcut: AppShortcut) = viewModel.pinShortcut(shortcut)
                                 override fun addToHome() { overlay?.let { viewModel.addToHome(it.appKey) } }
                                 override fun addToDock() { overlay?.let { viewModel.addToDock(it) } }
@@ -892,6 +895,14 @@ fun HomeScreen(
                             onDismiss = viewModel::dismissOverlay,
                         )
                     }
+                }
+                AnimatedVisibility(
+                    visible = state.overlay is Overlay.Reply,
+                    enter = sheetEnter(motion),
+                    exit = sheetExit(motion),
+                ) {
+                    val asked = state.overlay as? Overlay.Reply
+                    held(asked, hold = asked == null)?.let { ReplySheet(it, viewModel::sendReply, viewModel::dismissOverlay) }
                 }
                 AnimatedVisibility(
                     visible = state.overlay is Overlay.RenameApp,

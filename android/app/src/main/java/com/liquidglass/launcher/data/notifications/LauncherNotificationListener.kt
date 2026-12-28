@@ -149,6 +149,7 @@ class LauncherNotificationListener : NotificationListenerService() {
                 contentIntent = n.contentIntent,
                 autoCancel = n.flags and Notification.FLAG_AUTO_CANCEL != 0,
                 clearable = sbn.isClearable,
+                buttons = n.actions?.toList().orEmpty(),
             )
         }
         target.publish(items, actions)
@@ -191,8 +192,23 @@ class LauncherNotificationListener : NotificationListenerService() {
             },
             publicTitle = publicExtras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
             publicText = publicExtras?.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+            buttons = buttonsOf(n),
         )
     }
+
+    private fun buttonsOf(notification: Notification): List<NotificationButton> =
+        notification.actions?.toList().orEmpty().mapIndexedNotNull { index, action ->
+            val title = action?.title?.toString()?.trim().orEmpty()
+            val intent = action?.actionIntent
+            if (title.isEmpty() || intent == null) return@mapIndexedNotNull null
+            NotificationButton(
+                index = index,
+                title = title,
+                takesText = action.remoteInputs?.any { it.allowFreeFormInput } == true,
+                // Before Android 12 there is no telling.
+                needsUnlock = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || action.isAuthenticationRequired || intent.isActivity,
+            )
+        }.take(MAX_BUTTONS)
 
     /** The phone's language may have changed, and with it the names. */
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -324,6 +340,8 @@ class LauncherNotificationListener : NotificationListenerService() {
     }
 
     private companion object {
+        /** As many as Android itself shows. */
+        const val MAX_BUTTONS = 3
         const val TAG = "NotifListener"
         const val QUIET_MS = 120L
         const val MAX_WAIT_MS = 500L

@@ -1,5 +1,16 @@
 package com.liquidglass.launcher
 
+import com.liquidglass.launcher.data.notifications.LockVisibility
+import com.liquidglass.launcher.data.notifications.RawNotification
+import com.liquidglass.launcher.data.notifications.NotificationButton
+import com.liquidglass.launcher.ui.screens.home.DropTarget
+import com.liquidglass.launcher.ui.screens.home.DragSource
+import com.liquidglass.launcher.ui.screens.home.DragPayload
+import com.liquidglass.launcher.model.PageTransition
+import com.liquidglass.launcher.model.MotionLevel
+import com.liquidglass.launcher.model.HomeItem
+import com.liquidglass.launcher.model.BuiltInWidgetType
+import com.liquidglass.launcher.model.AccentColor
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
@@ -21,9 +32,10 @@ class MonkeyTest : LauncherFlows() {
         }
     }
 
-    private fun run(seed: Int, steps: Int) = launcher {
+    private fun run(seed: Int, steps: Int, prepare: () -> Unit = {}) = launcher {
         val random = Random(seed)
         listOf("Oyun 1", "Oyun 2", "Oyun 3", "Notlar").forEach { vm.addToHome(appOf(it).key) }
+        prepare()
         settle()
         val log = ArrayDeque<String>()
         try {
@@ -69,4 +81,26 @@ class MonkeyTest : LauncherFlows() {
     @Test fun first() = run(1, 120)
     @Test fun second() = run(2, 120)
     @Test fun third() = run(3, 120)
+
+    /** With a widget stack, a big folder, notifications and pages that turn. */
+    private fun everything(turn: PageTransition): () -> Unit = {
+        vm.updateSettings { it.copy(motionLevel = MotionLevel.STANDARD, pageTransition = turn, accentColor = AccentColor.WALLPAPER) }
+        vm.addBuiltInWidget(BuiltInWidgetType.PHONE_STATE, 4, 2)
+        val layout = vm.uiState.value.layout
+        val (below, above) = LayoutEngine.widgets(layout).let { it.first() to it.last() }
+        vm.onDrop(DragPayload(above, DragSource.Page(LayoutEngine.pageIndexOf(layout, above.id))), DropTarget.Cell(0, below.x, below.y, mergeWithId = below.id))
+        assertEquals(1, vm.uiState.value.layout.pages[0].items.filterIsInstance<HomeItem.WidgetStack>().size)
+        vm.enterJiggle()
+        vm.uiState.value.layout.pages[0].items.filterIsInstance<HomeItem.App>().take(3).forEach { vm.onItemTap(it, null) }
+        vm.folderFromSelected()
+        vm.exitJiggle()
+        vm.resizeFolder(vm.uiState.value.layout.pages[0].items.filterIsInstance<HomeItem.Folder>().single().id, true)
+        val button = NotificationButton(0, "Yanıtla", takesText = true, needsUnlock = false)
+        app.container.notificationHub.publish(
+            installed.keys.map { RawNotification(it, it, it, "Başlık", "Metin", 1, null, false, false, false, true, LockVisibility.PUBLIC, null, null, listOf(button)) }, emptyMap(),
+        )
+    }
+
+    @Test fun withEverythingAndCubes() = run(4, 120, everything(PageTransition.CUBE))
+    @Test fun withEverythingAndDepth() = run(5, 120, everything(PageTransition.DEPTH))
 }

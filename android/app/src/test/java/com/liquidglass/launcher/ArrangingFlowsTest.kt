@@ -360,4 +360,26 @@ class ArrangingFlowsTest : LauncherFlows() {
         settle()
         assertEquals(before, state.layout)
     }
+
+    @Test fun aMessageIsAnsweredFromTheMenu() = launcher {
+        val notes = appOf("Notlar")
+        val buttons = listOf(
+            com.liquidglass.launcher.data.notifications.NotificationButton(0, "Okundu", takesText = false, needsUnlock = false),
+            com.liquidglass.launcher.data.notifications.NotificationButton(1, "Yanıtla", takesText = true, needsUnlock = false),
+        )
+        val hub = app.container.notificationHub
+        hub.publish(listOf(RawNotification("1", notes.packageName, "Notlar", "Ayşe", "Neredesin?", 1, null, false, false, false, true, LockVisibility.PUBLIC, null, null, buttons)), emptyMap())
+        vm.showAppActions(notes)
+        settle()
+        picture("menu-buttons")
+        tap(rule.onNodeWithText("Yanıtla"))
+        val ask = state.overlay as com.liquidglass.launcher.ui.screens.home.Overlay.Reply
+        assertEquals(listOf("1", 1, "Ayşe"), listOf(ask.key, ask.button, ask.to))
+        picture("reply")
+        tap(rule.onNodeWithText("Gönder"))
+        assertEquals("nothing to send yet", ask, state.overlay)
+        vm.sendReply("Geliyorum")
+        assertEquals(com.liquidglass.launcher.ui.screens.home.Overlay.None, state.overlay)
+        hub.publish(emptyList(), emptyMap())
+    }
 }

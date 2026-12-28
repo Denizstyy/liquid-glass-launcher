@@ -132,4 +132,34 @@ class LockPrivacyTest {
         val kept = LauncherSettings(lockNotificationPrivacy = LockNotificationPrivacy.HIDDEN).withDefaultLockLook()
         assertEquals(LockNotificationPrivacy.HIDDEN, kept.lockNotificationPrivacy)
     }
+
+    @Test fun aNotificationUnfoldsToItsButtons() {
+        val buttons = listOf(
+            com.liquidglass.launcher.data.notifications.NotificationButton(0, "Okundu", takesText = false, needsUnlock = false),
+            com.liquidglass.launcher.data.notifications.NotificationButton(1, "Yanıtla", takesText = true, needsUnlock = false),
+        )
+        val long = "Yarın sabah dokuzda okulun önünde buluşuyoruz, kitapları ve proje dosyasını getirmeyi unutma. Hava soğuk olacakmış, kalın giyin. Gelemezsen akşam ara, birlikte başka bir gün bulalım."
+        val items = listOf(
+            LockNotification("a", "com.example.a", "Mesajlar", "Ayşe", long, System.currentTimeMillis(), redacted = false, buttons = buttons),
+            LockNotification("b", "com.example.b", "Banka", "Kısa", "Bitti", System.currentTimeMillis(), redacted = false),
+        )
+        val model = LockScreenModel(LauncherSettings(lockNotificationPrivacy = LockNotificationPrivacy.FULL), false, NotificationsState(connected = true, lockItems = items), null, emptyMap(), false, false, false)
+        val pressed = mutableListOf<Pair<String, Int>>()
+        lateinit var view: View
+        rule.setContent {
+            view = LocalView.current
+            LockScreen(model, {}, {}, {}, {}, {}, {}, {}, {}, {}, { key, button -> pressed += key to button.index })
+        }
+        count("Okundu", 0)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Bildirimi genişlet")).performClick()
+        rule.waitForIdle()
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { view.draw(Canvas(bitmap)) }
+        File("build/screenshots").mkdirs()
+        File("build/screenshots/lock-buttons.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        rule.onNodeWithText("Okundu").performClick()
+        assertEquals(listOf("a" to 0), pressed)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Bildirimi daralt")).performClick()
+        count("Okundu", 0)
+    }
 }

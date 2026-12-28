@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.data.notifications.NotificationButton
+import com.liquidglass.launcher.data.notifications.LockNotification
 import com.liquidglass.launcher.model.SwipeDownAction
 import android.provider.AlarmClock
 import android.app.KeyguardManager
@@ -118,6 +120,8 @@ sealed interface Overlay {
     /** The widgets of a stack, to order, take out or remove. */
     data class WidgetStack(val itemId: String) : Overlay
     data class RenameApp(val appKey: String) : Overlay
+    /** Answering notification [key] with its button number [button]. */
+    data class Reply(val key: String, val button: Int, val to: String, val message: String) : Overlay
     data class ChangeCategory(val appKey: String) : Overlay
     data class ChangeIcon(val appKey: String) : Overlay
     /** The hidden apps, to bring them back. */
@@ -864,6 +868,25 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun openShortcut(shortcut: AppShortcut) {
         closeAppMenu()
         send(LauncherEvent.LaunchShortcut(shortcut))
+    }
+
+    /** A button of a notification in the app's menu. */
+    fun pressButton(notification: LockNotification, button: NotificationButton) {
+        closeAppMenu()
+        if (button.takesText) {
+            _uiState.update { it.copy(overlay = Overlay.Reply(notification.key, button.index, notification.title.ifBlank { notification.appLabel }, notification.text)) }
+        } else if (!notificationHub.press(notification.key, button.index)) {
+            send(LauncherEvent.Message("Bu bildirim artık yok"))
+        }
+    }
+
+    fun sendReply(text: String) {
+        val ask = _uiState.value.overlay as? Overlay.Reply ?: return
+        // The sheet stays, with nothing lost, until there is something to send.
+        val answer = text.trim().ifEmpty { return }
+        dismissOverlay()
+        send(LauncherEvent.HideKeyboard)
+        send(LauncherEvent.Message(if (notificationHub.press(ask.key, ask.button, answer)) "Yanıt gönderildi" else "Yanıt gönderilemedi; bildirim artık yok"))
     }
 
     fun openAppDetails(app: AppInfo) {
