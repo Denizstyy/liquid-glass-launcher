@@ -130,6 +130,7 @@ class UpdateManager(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val verifyApk: (File) -> String? = { apkProblem(context, it) },
     private val now: () -> Long = System::currentTimeMillis,
+    private val wasUpdated: () -> Boolean = { wasUpdated(context) },
 ) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -144,6 +145,30 @@ class UpdateManager(
     /** Release whose banner the user closed; the settings screen still shows it. */
     private val _dismissed = MutableStateFlow(prefs.getInt(KEY_DISMISSED, 0))
     val dismissedVersion: StateFlow<Int> = _dismissed.asStateFlow()
+
+    /** This version came by an update, and the user has not seen or closed what is new in it. */
+    private val _hasNews = MutableStateFlow(isNewToUser())
+    val hasNews: StateFlow<Boolean> = _hasNews.asStateFlow()
+
+    private fun isNewToUser(): Boolean {
+        val seen = prefs.getLong(KEY_NEWS_SEEN, 0L)
+        if (seen >= installedCode) return false
+        if (seen > 0L || wasUpdated()) return true
+        // Everything is new to someone who has just installed it.
+        prefs.edit().putLong(KEY_NEWS_SEEN, installedCode).apply()
+        return false
+    }
+
+    /** For tests: reads the stored version again, as a new start would. */
+    @androidx.annotation.VisibleForTesting
+    internal fun recheckNews() {
+        _hasNews.value = isNewToUser()
+    }
+
+    fun newsSeen() {
+        prefs.edit().putLong(KEY_NEWS_SEEN, installedCode).apply()
+        _hasNews.value = false
+    }
 
     init {
         // Leftovers of releases that are installed by now.
@@ -386,6 +411,7 @@ class UpdateManager(
         private const val TAG = "Updates"
         private const val KEY_LAST_CHECK = "last_check"
         private const val KEY_DISMISSED = "dismissed_version"
+        private const val KEY_NEWS_SEEN = "news_seen"
         const val PROMPT_ANSWER_MS = 20_000L
         const val CHECK_INTERVAL_MS = 12L * 60 * 60 * 1000
 
@@ -400,6 +426,12 @@ class UpdateManager(
                 }
             }
             return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+
+        private fun wasUpdated(context: Context): Boolean = try {
+            context.packageManager.getPackageInfo(context.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime }
+        } catch (e: PackageManager.NameNotFoundException) {
+            false
         }
 
         fun installedVersionCode(context: Context): Long = try {

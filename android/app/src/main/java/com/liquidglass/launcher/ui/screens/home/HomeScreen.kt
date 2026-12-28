@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.ui.screens.settings.WhatsNewSheet
+import com.liquidglass.launcher.ui.screens.settings.NewsBanner
 import com.liquidglass.launcher.data.notifications.LockNotification
 import com.liquidglass.launcher.data.notifications.NotificationButton
 import com.liquidglass.launcher.ui.components.GlassGlyph
@@ -229,8 +231,11 @@ fun HomeScreen(
             override fun download() = viewModel.downloadUpdate()
             override fun install() = viewModel.installUpdate()
             override fun dismiss() = viewModel.dismissUpdateBanner()
+            override fun openNews() = viewModel.openNews(fromSettings = false)
+            override fun closeNews() = viewModel.closeNews()
         }
     }
+    val hasNews by viewModel.hasNews.collectAsStateWithLifecycle()
     val lockStatus by viewModel.lockStatus.collectAsStateWithLifecycle()
     val assistantState by viewModel.assistant.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -518,6 +523,7 @@ fun HomeScreen(
                                     update = update,
                                     dismissedUpdate = dismissedUpdate,
                                     updateActions = updateActions,
+                                    hasNews = hasNews,
                                     onSearchDrag = { dy ->
                                         scope.launch {
                                             val distance = with(density) { 220.dp.toPx() }
@@ -925,6 +931,9 @@ fun HomeScreen(
                 AnimatedVisibility(visible = state.overlay == Overlay.Tips, enter = sheetEnter(motion), exit = sheetExit(motion)) {
                     TipsSheet(viewModel::dismissOverlay)
                 }
+                AnimatedVisibility(visible = state.overlay is Overlay.WhatsNew, enter = sheetEnter(motion), exit = sheetExit(motion)) {
+                    WhatsNewSheet(viewModel::dismissOverlay)
+                }
                 AnimatedVisibility(
                     visible = state.overlay == Overlay.HiddenApps,
                     enter = sheetEnter(motion),
@@ -1011,6 +1020,7 @@ fun HomeScreen(
                         onHiddenApps = viewModel::openHiddenApps,
                         onLockedApps = viewModel::openLockedApps,
                         onTips = viewModel::openTips,
+                        onNews = { viewModel.openNews(fromSettings = true) },
                         onResetLayout = viewModel::requestReset,
                         onSaveBackup = viewModel::saveBackup,
                         onPickBackup = viewModel::pickBackup,
@@ -1114,6 +1124,7 @@ private fun HomeContent(
     update: UpdateState = UpdateState.Idle,
     dismissedUpdate: Int = 0,
     updateActions: UpdateActions? = null,
+    hasNews: Boolean = false,
 ) {
     val motion = LocalMotion.current
     val pages = state.layout.pages
@@ -1217,7 +1228,8 @@ private fun HomeContent(
             }
         }
         if (updateActions != null && !state.isJiggleMode) {
-            UpdateBanner(update, dismissedUpdate, updateActions, Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp))
+            val place = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp)
+            if (hasNews) NewsBanner(updateActions, place) else UpdateBanner(update, dismissedUpdate, updateActions, place)
         }
         Row(
             modifier = Modifier

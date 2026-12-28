@@ -1,11 +1,14 @@
 package com.liquidglass.launcher.ui.screens.settings
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.liquidglass.launcher.data.search.SettingsSection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -42,6 +45,8 @@ interface UpdateActions {
     fun download()
     fun install()
     fun dismiss()
+    fun openNews()
+    fun closeNews()
 }
 
 /** One line on where the updater stands. */
@@ -109,7 +114,7 @@ fun UpdateBanner(state: UpdateState, dismissedVersion: Int, actions: UpdateActio
     if (release.versionCode <= dismissedVersion) return
     val style = LocalGlassStyle.current
     GlassSurface(modifier = modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(22.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(32.dp).clip(CircleShape).background(Brush.linearGradient(AURORA)),
                 contentAlignment = Alignment.Center,
@@ -125,6 +130,28 @@ fun UpdateBanner(state: UpdateState, dismissedVersion: Int, actions: UpdateActio
                     else -> Unit
                 }
                 Box(Modifier.glassTapTarget(actions::dismiss)) { GlassGlyph(Glyph.Close, style.secondaryContent, size = 14.dp) }
+            }
+        }
+    }
+}
+
+/** Once after an update: what it brought. */
+@Composable
+fun NewsBanner(actions: UpdateActions, modifier: Modifier = Modifier) {
+    val style = LocalGlassStyle.current
+    GlassSurface(modifier = modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(22.dp)) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(32.dp).clip(CircleShape).background(Brush.linearGradient(AURORA)),
+                contentAlignment = Alignment.Center,
+            ) { GlassGlyph(Glyph.Sparkle, Color.White, size = 16.dp) }
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text("Liquid Glass ${BuildConfig.VERSION_NAME}", color = style.content, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text("Güncellendi", color = style.secondaryContent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                BannerButton("Yenilikler", actions::openNews)
+                Box(Modifier.glassTapTarget(actions::closeNews).semantics { contentDescription = "Kapat" }) { GlassGlyph(Glyph.Close, style.secondaryContent, size = 14.dp) }
             }
         }
     }
