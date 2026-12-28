@@ -1,6 +1,7 @@
 package com.liquidglass.launcher.ai
 
-import android.app.SearchManager
+import com.liquidglass.launcher.model.WebEngine
+import com.liquidglass.launcher.data.search.WebSearch
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -32,6 +33,7 @@ import kotlin.math.roundToInt
 class PhoneControls(
     context: Context,
     private val torch: TorchController = TorchController(context),
+    private val engine: () -> WebEngine = { WebEngine.PHONE },
 ) : DeviceControls {
     private val app = context.applicationContext
     private val audio = app.getSystemService(AudioManager::class.java)
@@ -159,7 +161,7 @@ class PhoneControls(
     private fun search(c: DeviceCommand.Search): ControlResult {
         val q = Uri.encode(c.query)
         val opened = when (c.where) {
-            DeviceCommand.Site.WEB -> start(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, c.query)) || view("https://www.google.com/search?q=$q")
+            DeviceCommand.Site.WEB -> WebSearch.intents(engine(), c.query).any(::start)
             DeviceCommand.Site.YOUTUBE -> view("https://www.youtube.com/results?search_query=$q")
             DeviceCommand.Site.MAPS -> view("geo:0,0?q=$q") || view("https://www.google.com/maps/search/?api=1&query=$q")
         }

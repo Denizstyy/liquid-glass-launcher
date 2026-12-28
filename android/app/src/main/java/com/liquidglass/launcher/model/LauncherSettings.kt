@@ -114,6 +114,11 @@ data class LauncherSettings(
     val searchRecents: Boolean = true,
     /** "Search the web" and "search the store" under the results. */
     val searchWeb: Boolean = true,
+    val webEngine: WebEngine = WebEngine.PHONE,
+    /** Short vibrations when something is held, picked up or snaps into place. */
+    val haptics: Boolean = true,
+    /** The launcher paints another of its wallpapers each day. */
+    val dailyWallpaper: Boolean = false,
     /** Code mode covers the home screen; the layout and every other setting stay as they are under it. */
     val codeMode: Boolean = false,
 ) {

@@ -1,5 +1,6 @@
 package com.liquidglass.launcher
 
+import com.liquidglass.launcher.data.search.WebSearch
 import androidx.core.os.BundleCompat
 import android.content.pm.LauncherApps
 import android.annotation.SuppressLint
@@ -14,7 +15,6 @@ import com.liquidglass.launcher.lock.ScreenLockService
 import androidx.core.net.toUri
 import android.app.ActivityOptions
 import android.app.KeyguardManager
-import android.app.SearchManager
 import android.app.WallpaperManager
 import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
@@ -325,10 +325,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun webSearch(query: String) {
-        val primary = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query)
-        if (tryStart(primary)) return
-        val fallback = Intent(Intent.ACTION_VIEW, ("https://www.google.com/search?q=" + Uri.encode(query)).toUri())
-        safeStart(fallback, "Tarayıcı bulunamadı")
+        val ways = WebSearch.intents(viewModel.uiState.value.settings.webEngine, query)
+        if (ways.dropLast(1).none(::tryStart)) safeStart(ways.last(), "Tarayıcı bulunamadı")
     }
 
     private fun storeSearch(query: String) {

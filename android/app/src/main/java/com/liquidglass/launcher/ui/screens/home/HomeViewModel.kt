@@ -748,7 +748,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         BuiltInWidgetType.CALENDAR, BuiltInWidgetType.TODAY ->
             send(LauncherEvent.StartIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR), "Takvim uygulaması bulunamadı"))
         BuiltInWidgetType.WORLD_CLOCK -> _uiState.update { it.copy(overlay = Overlay.WorldCities) }
-        BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO, BuiltInWidgetType.TIMETABLE, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
+        BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO, BuiltInWidgetType.HABITS, BuiltInWidgetType.TIMETABLE, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
         BuiltInWidgetType.PHOTO -> pickPhoto(widget.id)
         BuiltInWidgetType.PHONE_STATE -> send(LauncherEvent.StartIntent(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS), "Depolama ayarı açılamadı"))
         BuiltInWidgetType.MEDIA, BuiltInWidgetType.SUGGESTIONS, BuiltInWidgetType.CONTROLS, BuiltInWidgetType.TIMERS, BuiltInWidgetType.STUDY -> Unit
@@ -1243,11 +1243,16 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         _uiState.update { it.copy(overlay = Overlay.None) }
         viewModelScope.launch {
             if (withContext(Dispatchers.IO) { wallpaperPainter.paint(wallpaper) }) {
-                updateSettings { it.copy(backdropSource = BackdropSource.SYSTEM_WALLPAPER) }
+                updateSettings { it.copy(backdropSource = BackdropSource.SYSTEM_WALLPAPER, dailyWallpaper = false) }
             } else {
                 send(LauncherEvent.Message("Telefon duvar kağıdını değiştirmeye izin vermedi."))
             }
         }
+    }
+
+    /** The container paints it. */
+    fun setDailyWallpaper(on: Boolean) = updateSettings {
+        it.copy(dailyWallpaper = on, backdropSource = if (on) BackdropSource.SYSTEM_WALLPAPER else it.backdropSource)
     }
 
     fun openFocusApps() = _uiState.update { it.copy(overlay = Overlay.FocusApps()) }
@@ -1554,7 +1559,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         scrollToItem(widget.id)
         // These say nothing yet.
         if (type == BuiltInWidgetType.PHOTO) pickPhoto(widget.id)
-        if (type == BuiltInWidgetType.NOTE || type == BuiltInWidgetType.TODO || type == BuiltInWidgetType.TIMETABLE || type == BuiltInWidgetType.COUNTDOWN) _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
+        if (type == BuiltInWidgetType.NOTE || type == BuiltInWidgetType.TODO || type == BuiltInWidgetType.HABITS || type == BuiltInWidgetType.TIMETABLE || type == BuiltInWidgetType.COUNTDOWN) _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
     }
 
     fun requestAndroidWidget(entry: WidgetProviderEntry) {

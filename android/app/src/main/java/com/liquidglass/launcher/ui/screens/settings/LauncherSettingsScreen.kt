@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.settings
 
+import com.liquidglass.launcher.model.WebEngine
 import com.liquidglass.launcher.model.FocusMode
 import com.liquidglass.launcher.model.DoubleTapAction
 import kotlinx.coroutines.launch
@@ -355,6 +356,12 @@ fun LauncherSettingsScreen(
                         onCheckedChange = { v -> onUpdate { it.copy(swipeUpLibrary = v) } },
                     )
                     GlassSwitchRow(
+                        label = "Titreşim",
+                        subtitle = "Basılı tutunca, taşırken ve kaydırırken kısa titreşimler",
+                        checked = settings.haptics,
+                        onCheckedChange = { v -> onUpdate { it.copy(haptics = v) } },
+                    )
+                    GlassSwitchRow(
                         label = "Düzeni kilitle",
                         subtitle = "Simgeler ve widget'lar yanlışlıkla taşınmaz, silinmez",
                         checked = settings.lockLayout,
@@ -444,6 +451,14 @@ fun LauncherSettingsScreen(
                         checked = settings.searchWeb,
                         onCheckedChange = { v -> onUpdate { it.copy(searchWeb = v) } },
                     )
+                    if (settings.searchWeb) {
+                        val engines = WebEngine.entries
+                        GlassSegmentedControl(
+                            options = engines.map { it.displayName },
+                            selectedIndex = engines.indexOf(settings.webEngine),
+                            onSelect = { i -> onUpdate { it.copy(webEngine = engines[i]) } },
+                        )
+                    }
                 }
 
                 GlassSection(title = SettingsSection.LOCK.title, modifier = place(SettingsSection.LOCK)) {

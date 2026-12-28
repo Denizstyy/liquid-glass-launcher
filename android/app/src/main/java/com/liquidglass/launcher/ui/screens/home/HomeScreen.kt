@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.ui.components.hapticsIf
 import com.liquidglass.launcher.ui.widgets.Study
 import com.liquidglass.launcher.ui.widgets.LocalStudy
 import com.liquidglass.launcher.ui.widgets.LocalPhotos
@@ -457,6 +458,7 @@ fun HomeScreen(
 
         CompositionLocalProvider(
             LocalMotion provides motion,
+            LocalHapticFeedback provides hapticsIf(state.settings.haptics),
             LocalGlassBackdrop provides if (codeMode) codeBackdrop else backdrop,
             LocalIconCache provides iconCache,
             LocalWidgetHost provides widgetHost,
@@ -921,6 +923,7 @@ fun HomeScreen(
                             reminds = state.settings.remindTodos,
                             onRemind = viewModel::setRemindTodos,
                         )
+                        BuiltInWidgetType.HABITS -> HabitsSheet(widget, { viewModel.setWidgetText(widget.id, it) }, viewModel::dismissOverlay)
                         BuiltInWidgetType.TIMETABLE -> TimetableSheet(widget, { day, written -> viewModel.setLessons(widget.id, day, written) }, viewModel::dismissOverlay)
                         BuiltInWidgetType.COUNTDOWN ->
                             CountdownSheet(widget, { viewModel.setWidgetText(widget.id, it) }, { viewModel.setWidgetDay(widget.id, it) }, viewModel::dismissOverlay)
@@ -992,7 +995,7 @@ fun HomeScreen(
                     if (ask != null) FocusAskSheet(ask, viewModel::openDespiteFocus, viewModel::dismissOverlay)
                 }
                 AnimatedVisibility(visible = state.overlay == Overlay.Wallpapers, enter = sheetEnter(motion), exit = sheetExit(motion)) {
-                    WallpapersSheet(viewModel::useWallpaper, viewModel::dismissOverlay)
+                    WallpapersSheet(viewModel::useWallpaper, viewModel::dismissOverlay, state.settings.dailyWallpaper, viewModel::setDailyWallpaper)
                 }
                 AnimatedVisibility(visible = state.overlay is Overlay.FolderApps, enter = sheetEnter(motion), exit = sheetExit(motion)) {
                     val id = held((state.overlay as? Overlay.FolderApps)?.folderId, hold = state.overlay !is Overlay.FolderApps)

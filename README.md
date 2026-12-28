@@ -2,9 +2,16 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.56.0 ile gelenler
+## Android 1.57.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **"Alışkanlıklar" araç takımı:** her gün yapacaklarınızı yazın, yaptıkça ana ekranda dokunun; son yedi günü ve kaç gündür aksatmadığınızı gösterir.
+- **Arama motorunuzu seçin:** web araması telefonunuzun kendi aramasında, Google, DuckDuckGo ya da Yandex'te açılır (Ayarlar › Arama).
+- **Her gün başka duvar kağıdı:** isterseniz duvar kağıdınız her gün hazır duvar kağıtlarından biriyle değişir (Ayarlar › Görünüm › Hazır duvar kağıtları). Kapalı gelir.
+- **Titreşim ayarı:** ana ekrandaki kısa titreşimler kapatılabilir (Ayarlar › Ana Ekran › Titreşim).
+
+### 1.56.0 ile gelmişti
 
 - **"Çalışma" araç takımı:** 25, 45 ya da 60 dakika seçin; süre bitene kadar dikkat dağıtan uygulamalar açılmadan önce sorar, sonunda saat uygulamanız çalar. Hangi uygulamaların soracağını kartın altından seçersiniz.
 - **Takvim simgesi günü gösterir:** takvim uygulamanız ya da ikon paketiniz her gün için ayrı simge taşıyorsa simgede bugünün sayısı yazar.

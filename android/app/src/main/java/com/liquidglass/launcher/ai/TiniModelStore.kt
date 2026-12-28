@@ -168,7 +168,8 @@ class TiniModelStore(
                         paused = row.status == DownloadManager.STATUS_PAUSED,
                     )
                 }
-                delay(POLL_MS)
+                // Waiting for Wi-Fi can take days.
+                delay(if (row.status == DownloadManager.STATUS_PAUSED) PAUSED_POLL_MS else POLL_MS)
             }
         }
     }
@@ -218,6 +219,7 @@ class TiniModelStore(
         private const val PREFS = "tini_model"
         private const val KEY_ID = "download_id"
         private const val POLL_MS = 700L
+        private const val PAUSED_POLL_MS = 10_000L
         private const val MAX_UNANSWERED = 10
 
         /** Phones with less memory than this can run the model, but slowly and with other apps closed. */

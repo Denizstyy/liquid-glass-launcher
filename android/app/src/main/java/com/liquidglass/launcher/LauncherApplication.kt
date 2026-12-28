@@ -1,5 +1,7 @@
 package com.liquidglass.launcher
 
+import com.liquidglass.launcher.model.WebEngine
+import com.liquidglass.launcher.customize.DailyWallpaper
 import com.liquidglass.launcher.data.registerSystemReceiver
 import android.content.IntentFilter
 import android.content.Intent
@@ -133,7 +135,11 @@ class AppContainer(val application: Application) {
             unsupported = "Tini'nin motoru bu telefonun işlemcisine uygun değil (yalnızca 64 bit ARM destekleniyor).",
         )
     }
-    val phoneControls = PhoneControls(application)
+    val phoneControls = PhoneControls(application, engine = { webEngine })
+    val dailyWallpaper = DailyWallpaper(application)
+
+    /** Where Tini searches the web, as in the settings. */
+    @Volatile private var webEngine = WebEngine.PHONE
 
     /** Mirror of the "keep Tini loaded" setting, written by the home screen when settings change. */
     @Volatile var keepTiniLoaded: Boolean = true
@@ -161,7 +167,10 @@ class AppContainer(val application: Application) {
             appRepository.onProfilesChanged()
         }
         val newDay = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = iconCache.refreshDay()
+            override fun onReceive(context: Context, intent: Intent) {
+                iconCache.refreshDay()
+                appScope.launch { dailyWallpaper.refresh() }
+            }
         }
         appContext.registerSystemReceiver(
             newDay,
@@ -196,6 +205,8 @@ class AppContainer(val application: Application) {
                 .collect(iconCache::setIconShape)
         }
         appScope.launch { preferences.settings.map { it.appIcons }.distinctUntilChanged().collect(iconCache::setOwnIcons) }
+        appScope.launch { preferences.settings.map { it.webEngine }.distinctUntilChanged().collect { webEngine = it } }
+        appScope.launch { preferences.settings.map { it.dailyWallpaper }.distinctUntilChanged().collect(dailyWallpaper::setOn) }
         appScope.launch { preferences.settings.map { it.iconLook }.distinctUntilChanged().collect(iconCache::setIconLook) }
         appScope.launch {
             wallpaperRepository.state.map { it.palette }.distinctUntilChanged().collect { iconCache.setWallpaper(it.dominant.toArgb(), it.isLight) }
