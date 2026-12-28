@@ -74,12 +74,14 @@ internal fun TodoCard(id: String, text: String, today: LocalDate, modifier: Modi
             val row = maxOf(32.dp, with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.fontSize.toDp() } * 1.4f + 8.dp)
             val top = headingHeight()
             val heading = maxHeight >= row * 3
+            // Beside large letters the name needs all of a small widget; its colour then tells that it is due.
+            val narrow = maxWidth < 120.dp * LocalDensity.current.fontScale
             val room = ((maxHeight - if (heading) top else 0.dp) / row).toInt().coerceAtLeast(1)
             Column(Modifier.fillMaxSize()) {
                 if (heading) {
                     val hidden = todos.size - room
                     Text(
-                        (if (left == 0) "Hepsi bitti" else "$left iş kaldı") + if (hidden > 0) " · $hidden tane daha" else "",
+                        (if (left == 0) "Hepsi bitti" else "$left iş kaldı") + if (hidden > 0 && !narrow) " · $hidden tane daha" else "",
                         color = style.accent,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
@@ -90,6 +92,12 @@ internal fun TodoCard(id: String, text: String, today: LocalDate, modifier: Modi
                 }
                 todos.take(room).forEach { todo ->
                     val (name, day) = remember(todo.text, today) { TodoList.due(todo.text, today) }
+                    val dueColor = when {
+                        day == null || day > today.plusDays(1) -> style.secondaryContent
+                        day < today -> GlassColors.SystemRed
+                        else -> GlassColors.SystemOrange
+                    }
+                    val soon = day != null && day <= today.plusDays(1)
                     Row(
                         // As wide as its words: beside them the widget is tapped, which opens the list.
                         Modifier
@@ -107,21 +115,17 @@ internal fun TodoCard(id: String, text: String, today: LocalDate, modifier: Modi
                         ) { if (todo.done) GlassGlyph(Glyph.Check, Color.White, size = 11.dp) }
                         Text(
                             name,
-                            color = if (todo.done) style.secondaryContent else style.content,
+                            color = if (todo.done) style.secondaryContent else if (narrow && soon) dueColor else style.content,
                             style = MaterialTheme.typography.bodyMedium,
                             textDecoration = if (todo.done) TextDecoration.LineThrough else null,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false).padding(start = 10.dp, end = 6.dp),
                         )
-                        if (day != null && !todo.done) {
+                        if (day != null && !todo.done && !narrow) {
                             Text(
                                 TodoList.until(day, today),
-                                color = when {
-                                    day < today -> GlassColors.SystemRed
-                                    day <= today.plusDays(1) -> GlassColors.SystemOrange
-                                    else -> style.secondaryContent
-                                },
+                                color = dueColor,
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                                 softWrap = false,

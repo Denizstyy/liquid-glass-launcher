@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 
 /** What each release brought, newest first. A test keeps the first one at the version being built. */
 internal val NEWS: List<Pair<String, List<Tip>>> = listOf(
+    "1.64.0" to listOf(
+        Tip("En büyük yazıda da rahat", "Küçük Yapılacaklar widget'ında ödevin adı yer bulur; günü yaklaşınca adı turuncu, geçince kırmızı olur."),
+    ),
     "1.63.0" to listOf(
         Tip("Yan çevirince daha büyük ikonlar", "Telefonu yan tuttuğunda dock incelir, ikonlara ve widget'lara daha çok yer kalır. Döndürmeyi Ayarlar › Ana Ekran'dan açabilirsin."),
     ),

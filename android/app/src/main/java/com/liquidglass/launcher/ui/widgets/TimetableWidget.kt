@@ -86,7 +86,7 @@ internal fun TimetableCard(text: String, time: ZonedDateTime, modifier: Modifier
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        if (this@BoxWithConstraints.maxWidth >= 200.dp && (isToday || day != time.dayOfWeek)) {
+                        if (this@BoxWithConstraints.maxWidth >= maxOf(200.dp, 150.dp * LocalDensity.current.fontScale) && (isToday || day != time.dayOfWeek)) {
                             Text(lessonStatus(text, day, time), color = style.secondaryContent, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                         }
                     }
