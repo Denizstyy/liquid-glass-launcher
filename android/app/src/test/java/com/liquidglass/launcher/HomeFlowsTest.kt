@@ -8,6 +8,11 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import com.liquidglass.launcher.model.PageTransition
+import com.liquidglass.launcher.model.MotionLevel
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.liquidglass.launcher.model.BuiltInWidgetType
@@ -195,5 +200,54 @@ class HomeFlowsTest : LauncherFlows() {
         settle()
         picture("labels-large-dark")
         org.junit.Assert.assertTrue("$usual to ${name()}", name() > usual * 1.25f)
+    }
+
+    @Test fun everyPageTransitionLeavesTheRightPageUnderTheFinger() = launcher {
+        vm.updateSettings { it.copy(motionLevel = MotionLevel.STANDARD) }
+        listOf("Oyun 1", "Notlar").forEach { vm.addToHome(appOf(it).key) }
+        settle()
+        vm.enterJiggle()
+        settle()
+        onScreen("Notlar").performTouchInput { down(center); up() }
+        settle()
+        swipeToNextPage()
+        vm.gatherSelected()
+        vm.exitJiggle()
+        vm.onHomePressed(alreadyOnHome = true)
+        settle()
+        assertEquals(2, vm.uiState.value.layout.pages.size)
+        for (turn in PageTransition.entries) {
+            vm.updateSettings { it.copy(pageTransition = turn) }
+            settle()
+            generateSequence { shadowOf(app).nextStartedActivity }.count()
+            onScreen("Oyun 1").performTouchInput { down(center); up() }
+            settle()
+            assertEquals("$turn", appOf("Oyun 1").packageName, shadowOf(app).nextStartedActivity?.component?.packageName)
+            // Halfway, with the finger still down.
+            rule.onRoot().performTouchInput { down(Offset(width * 0.9f, height * 0.6f)); repeat(9) { moveBy(Offset(-width * 0.05f, 0f)) } }
+            rule.mainClock.advanceTimeBy(50)
+            picture("turn-${turn.name.lowercase()}")
+            rule.onRoot().performTouchInput { repeat(6) { moveBy(Offset(-width * 0.05f, 0f)) }; up() }
+            settle()
+            onScreen("Notlar").performTouchInput { down(center); up() }
+            settle()
+            assertEquals("$turn", appOf("Notlar").packageName, shadowOf(app).nextStartedActivity?.component?.packageName)
+            rule.onRoot().performTouchInput { swipeRight(startX = right * 0.1f, endX = right * 0.9f) }
+            settle()
+        }
+    }
+
+    @Test fun theAccentColourIsChosenInTheSettings() = launcher {
+        vm.openSettings(com.liquidglass.launcher.data.search.SettingsSection.LOOK)
+        settle()
+        picture("accent-blue")
+        rule.onNodeWithContentDescription("Kırmızı").performTouchInput { down(center); up() }
+        settle()
+        assertEquals(com.liquidglass.launcher.model.AccentColor.RED, vm.uiState.value.settings.accentColor)
+        picture("accent-red")
+        rule.onNodeWithText("Duvar kağıdından").performTouchInput { down(center); up() }
+        settle()
+        assertEquals(com.liquidglass.launcher.model.AccentColor.WALLPAPER, vm.uiState.value.settings.accentColor)
+        picture("accent-wallpaper")
     }
 }

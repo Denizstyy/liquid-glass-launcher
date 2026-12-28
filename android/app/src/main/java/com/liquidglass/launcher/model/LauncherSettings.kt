@@ -50,6 +50,7 @@ data class LauncherSettings(
     val addNewApps: Boolean = false,
     /** Lets the home and lock screens turn with a phone; tablets always turn. */
     val autoRotate: Boolean = false,
+    val accentColor: AccentColor = AccentColor.BLUE,
     val themeMode: GlassThemeMode = GlassThemeMode.AUTO_WALLPAPER,
     val backdropSource: BackdropSource = BackdropSource.SYSTEM_WALLPAPER,
     val enableNoise: Boolean = true,
@@ -85,6 +86,7 @@ data class LauncherSettings(
     val lockMessage: String = "",
     /** How much the interface animates. */
     val motionLevel: MotionLevel = MotionLevel.RICH,
+    val pageTransition: PageTransition = PageTransition.SLIDE,
     /** Claude assistant entry points (Spotlight row, sparkle button). */
     val assistantEnabled: Boolean = true,
     /** Keeps Tini's model in memory once loaded and loads it soon after start (about 1.5 GB of RAM). */
@@ -163,12 +165,14 @@ data class LauncherSettings(
             labelColor = d.labelColor,
             dockStyle = d.dockStyle,
             dockIconScale = d.dockIconScale,
+            accentColor = d.accentColor,
             themeMode = d.themeMode,
             backdropSource = d.backdropSource,
             enableNoise = d.enableNoise,
             plainGlass = d.plainGlass,
             notificationBadges = d.notificationBadges,
             motionLevel = d.motionLevel,
+            pageTransition = d.pageTransition,
         )
     }
 

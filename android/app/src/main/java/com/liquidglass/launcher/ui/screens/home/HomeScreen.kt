@@ -119,6 +119,8 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import com.liquidglass.launcher.model.PageTransition
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -136,6 +138,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -243,7 +246,7 @@ fun HomeScreen(
     LiquidGlassTheme(
         settings = if (codeMode) codeSettings else state.settings,
         palette = if (codeMode) codePalette else wallpaper.palette,
-        accent = if (codeMode) codeAccent else GlassColors.SystemBlue,
+        accent = if (codeMode) codeAccent else null,
     ) {
         val style = LocalGlassStyle.current
         val density = LocalDensity.current
@@ -1050,6 +1053,38 @@ private fun <T : Any> unchanged(value: T): T {
     return last[0] as T
 }
 
+/** How far, in pages, a page that does not slide is moved back. A page at rest beside the screen must not lie, unseen, over the one in view. */
+private fun stayInPlace(transition: PageTransition, offset: Float): Float = when {
+    abs(offset) >= 1f -> 0f
+    transition == PageTransition.FADE || transition == PageTransition.DEPTH && offset < 0f -> offset
+    else -> 0f
+}
+
+/** [offset]: how far the page is to the left (above 0) or the right of the screen, in pages. */
+private fun GraphicsLayerScope.turnPage(transition: PageTransition, offset: Float) {
+    when (transition) {
+        PageTransition.SLIDE -> Unit
+        PageTransition.CUBE -> {
+            transformOrigin = TransformOrigin(if (offset > 0f) 1f else 0f, 0.5f)
+            rotationY = -90f * offset
+            cameraDistance = 24f
+            scaleX = 1f
+            scaleY = 1f
+        }
+        // The page on the right waits behind and comes forward; the one on the left slides away over it.
+        PageTransition.DEPTH -> if (offset < 0f) {
+            scaleX = 1f + offset * 0.25f
+            scaleY = scaleX
+            alpha = 1f + offset
+        } else {
+            scaleX = 1f
+            scaleY = 1f
+            alpha = 1f
+        }
+        PageTransition.FADE -> alpha = (1f - abs(offset) * 1.6f).coerceAtLeast(0f)
+    }
+}
+
 @Composable
 private fun HomeContent(
     state: HomeUiState,
@@ -1103,6 +1138,7 @@ private fun HomeContent(
                 wantLabel = state.settings.showLabels,
             )
             SideEffect { onIconFit(fit) }
+            val transition = state.settings.pageTransition
             val cells = unchanged(state.forCells())
             HorizontalPager(
                 state = pagerState,
@@ -1115,6 +1151,13 @@ private fun HomeContent(
                 Box(
                     Modifier
                         .fillMaxSize()
+                        // The next page comes from behind the one that leaves.
+                        .zIndex(if (transition == PageTransition.DEPTH) -index.toFloat() else 0f)
+                        // By itself, outside the layer that fades: that one is cut to where it lies when Android draws without the GPU.
+                        .graphicsLayer {
+                            val offset = (pagerState.currentPage - index) + pagerState.currentPageOffsetFraction
+                            translationX = if (motion == MotionLevel.REDUCED) 0f else stayInPlace(transition, offset) * size.width
+                        }
                         .graphicsLayer {
                             // Pages slide side by side and dim a little on their way out.
                             val offset = (pagerState.currentPage - index) + pagerState.currentPageOffsetFraction
@@ -1128,6 +1171,7 @@ private fun HomeContent(
                             scaleX = s
                             scaleY = s
                             alpha = 1f - d * (if (rich) 0.4f else 0.25f)
+                            if (d > 0f && d < 1f) turnPage(transition, offset)
                         },
                 ) {
                 if (index < homePageCount) {

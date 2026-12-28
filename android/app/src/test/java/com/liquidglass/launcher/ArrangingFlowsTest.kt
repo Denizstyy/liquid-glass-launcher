@@ -324,4 +324,40 @@ class ArrangingFlowsTest : LauncherFlows() {
         assertEquals(com.liquidglass.launcher.ui.screens.home.Overlay.None, state.overlay)
         hub.publish(emptyList(), emptyMap())
     }
+
+    /** "Bitti" drops the empty page kept at the end; that is no reason to refuse. */
+    @Test fun whatWasMovedCanBeUndoneAfterEditMode() = launcher {
+        listOf("Oyun 1", "Oyun 2").forEach { vm.addToHome(appOf(it).key) }
+        settle()
+        val before = state.layout
+        vm.enterJiggle()
+        settle()
+        tap(onScreen("Oyun 1"))
+        tap(onScreen("Oyun 2"))
+        vm.folderFromSelected()
+        vm.exitJiggle()
+        settle()
+        vm.undoRemoval()
+        assertEquals(before, state.layout)
+    }
+
+    @Test fun aPageLeftEmptyFromTheMenuGoesAway() = launcher {
+        vm.addToHome(appOf("Oyun 1").key)
+        vm.addToHome(appOf("Notlar").key)
+        settle()
+        vm.enterJiggle()
+        tap(onScreen("Notlar"))
+        swipeToNextPage()
+        vm.gatherSelected()
+        vm.exitJiggle()
+        settle()
+        val before = state.layout
+        assertEquals(2, before.pages.size)
+        vm.removeFromHome(idOf("Notlar"))
+        settle()
+        assertEquals(1, state.layout.pages.size)
+        vm.undoRemoval()
+        settle()
+        assertEquals(before, state.layout)
+    }
 }

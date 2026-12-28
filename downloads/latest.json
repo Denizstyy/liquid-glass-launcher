@@ -1,12 +1,12 @@
 {
-  "versionCode": 34,
-  "versionName": "1.31.0",
+  "versionCode": 35,
+  "versionName": "1.32.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "1873b3010e7ca167431497624189a0726c5eee837b155daf2713fa00f91bca58",
+  "apkSha256": "ea5808375b0c9bec696a811c6f722d4f6a74d85914dd3010f5d31fb8be6b2212",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "Aramadan zamanlayıcı ve alarm kurma, tarih hesabı, ikon etiketlerinin boyutu ve rengi. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "Vurgu rengi, sayfa geçişleri (küp, derinlik, solma), düzenlemeyi bitirdikten sonra da çalışan geri alma. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }

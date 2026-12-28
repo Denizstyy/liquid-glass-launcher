@@ -66,6 +66,8 @@ import com.liquidglass.launcher.model.LabelColor
 import com.liquidglass.launcher.model.LauncherSettings
 import com.liquidglass.launcher.model.LockNotificationPrivacy
 import com.liquidglass.launcher.model.MotionLevel
+import com.liquidglass.launcher.model.PageTransition
+import com.liquidglass.launcher.model.AccentColor
 import com.liquidglass.launcher.ui.components.GlassActionRow
 import com.liquidglass.launcher.ui.components.GlassPillButton
 import com.liquidglass.launcher.ui.components.GlassSection
@@ -202,6 +204,18 @@ fun LauncherSettingsScreen(
                         options = themes.map { it.displayName },
                         selectedIndex = themes.indexOf(settings.themeMode),
                         onSelect = { i -> onUpdate { it.copy(themeMode = themes[i]) } },
+                    )
+                    Text(
+                        "Vurgu rengi",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = style.content,
+                        modifier = Modifier.padding(start = 18.dp, top = 8.dp),
+                    )
+                    SwatchRow(
+                        swatches = AccentColor.entries.mapNotNull { a -> a.hex?.let { a.displayName to it } },
+                        selected = settings.accentColor.hex,
+                        noneLabel = AccentColor.WALLPAPER.displayName.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S },
+                        onSelect = { hex -> onUpdate { it.copy(accentColor = AccentColor.entries.first { a -> a.hex == hex }) } },
                     )
                     val sources = BackdropSource.entries
                     GlassSegmentedControl(
@@ -507,6 +521,18 @@ fun LauncherSettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = style.secondaryContent,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                    )
+                    Text(
+                        "Sayfa geçişi",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = style.content,
+                        modifier = Modifier.padding(start = 18.dp, top = 8.dp, bottom = 2.dp),
+                    )
+                    val turns = PageTransition.entries
+                    GlassSegmentedControl(
+                        options = turns.map { it.displayName },
+                        selectedIndex = turns.indexOf(settings.pageTransition),
+                        onSelect = { i -> onUpdate { it.copy(pageTransition = turns[i]) } },
                     )
                 }
 
