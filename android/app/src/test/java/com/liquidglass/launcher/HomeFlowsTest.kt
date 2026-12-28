@@ -56,7 +56,7 @@ class HomeFlowsTest : LauncherFlows() {
     @Test fun backClosesTheTopLayerBeforeTheCategory() = launcher {
         swipeToNextPage()
         page(2, of = 2).assertExists()
-        val category = vm.uiState.value.library.categories.first { it.apps.size == 6 }.category.displayName
+        val category = vm.uiState.value.library.categories.first { it.apps.size == 6 }.name
         // The small icons in the corner of the card open the whole category.
         onScreen(category).performTouchInput { click(Offset(centerX + 60.dpPx, -40.dpPx)) }
         settle()
@@ -76,7 +76,7 @@ class HomeFlowsTest : LauncherFlows() {
 
     @Test fun leavingTheLibraryFoldsTheCategory() = launcher {
         swipeToNextPage()
-        val category = vm.uiState.value.library.categories.first { it.apps.size == 6 }.category.displayName
+        val category = vm.uiState.value.library.categories.first { it.apps.size == 6 }.name
         onScreen(category).performTouchInput { click(Offset(centerX + 60.dpPx, -40.dpPx)) }
         settle()
         rule.onNodeWithText("Oyun 6").assertIsDisplayed()

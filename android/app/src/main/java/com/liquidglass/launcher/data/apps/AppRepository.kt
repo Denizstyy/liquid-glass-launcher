@@ -11,6 +11,7 @@ import android.util.Log
 import android.util.AtomicFile
 import androidx.compose.runtime.Immutable
 import com.liquidglass.launcher.BuildConfig
+import com.liquidglass.launcher.model.AppCategory
 import com.liquidglass.launcher.model.AppCategoryClassifier
 import com.liquidglass.launcher.model.AppInfo
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +60,7 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
     /** The apps under their own names. */
     private var found: List<AppInfo> = emptyList()
     private var names: Map<String, String> = emptyMap()
+    private var categories: Map<String, String> = emptyMap()
     /** Android gave a list since the launcher started; before that there may be a remembered one. */
     private var answered = false
 
@@ -66,19 +68,26 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
     private val memory = AtomicFile(File(appContext.noBackupFilesDir, "apps.json"))
     private var remembered: RememberedApps? = null
 
-    /** Shows apps under the [names] the user gave them, by key. */
-    fun setNames(names: Map<String, String>) {
+    /** Shows apps under the [names] and in the [categories] the user gave them, both by key. */
+    fun setOwn(names: Map<String, String>, categories: Map<String, String>) {
         scope.launch {
             mutex.withLock {
-                if (names == this@AppRepository.names) return@withLock
+                if (names == this@AppRepository.names && categories == this@AppRepository.categories) return@withLock
                 this@AppRepository.names = names
+                this@AppRepository.categories = categories
                 if (_state.value.loaded) _state.value = withContext(Dispatchers.Default) { _state.value.with(found) }
             }
         }
     }
 
     private fun AppsSnapshot.with(found: List<AppInfo>): AppsSnapshot {
-        val apps = sort(found.map { app -> names[app.key]?.let { app.copy(label = it) } ?: app })
+        val apps = sort(
+            found.map { app ->
+                val label = names[app.key] ?: app.label
+                val category = AppCategory.named(categories[app.key]) ?: app.category
+                if (label == app.label && category == app.category) app else app.copy(label = label, category = category)
+            },
+        )
         return copy(loaded = true, apps = apps, byKey = apps.associateBy { it.key })
     }
 

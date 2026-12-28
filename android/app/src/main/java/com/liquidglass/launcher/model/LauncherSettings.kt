@@ -37,6 +37,8 @@ data class LauncherSettings(
     val appNames: Map<String, String> = emptyMap(),
     /** Icons picked for single apps, by app key: see OwnIcon. */
     val appIcons: Map<String, String> = emptyMap(),
+    /** [AppCategory] names the user put apps in, by app key. */
+    val appCategories: Map<String, String> = emptyMap(),
     /** Nothing on the home screen can be moved or removed by touch. */
     val lockLayout: Boolean = false,
     /** Puts a newly installed app on the home screen. */
@@ -104,6 +106,7 @@ data class LauncherSettings(
         worldCities = WorldCity.of(worldCities).map { it.name },
         hiddenApps = hiddenApps.distinct(),
         appNames = appNames.mapValues { it.value.trim().take(MAX_APP_NAME) }.filterValues { it.isNotEmpty() },
+        appCategories = appCategories.filterValues { AppCategory.named(it) != null },
         iconPackPackage = iconPackPackage?.takeIf { it.isNotBlank() },
         lockClockColor = normalizeHexColor(lockClockColor) ?: DEFAULT_LOCK_CLOCK_COLOR,
         lockTint = normalizeHexColor(lockTint),

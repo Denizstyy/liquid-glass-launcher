@@ -373,7 +373,7 @@ fun HomeScreen(
                 } else {
                     val s = stateRef.value
                     val item = payload.item
-                    val uninstallAllowed = item is HomeItem.App && s.apps[item.appKey]?.isSystemApp == false
+                    val uninstallAllowed = item is HomeItem.App && s.canUninstallDragged(item)
                     resolveDropTarget(dragState, s.layout, pagerState.currentPage, s.grid, uninstallAllowed, mergeRadius, dockSlop)
                 }
             }
@@ -598,7 +598,7 @@ fun HomeScreen(
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
                     val item = dragState.payload?.item
-                    val showUninstall = item is HomeItem.App && state.apps[item.appKey]?.isSystemApp == false
+                    val showUninstall = item is HomeItem.App && state.canUninstallDragged(item)
                     DropZonesBar(state = dragState, hovered = hoverTarget.value, showUninstall = showUninstall)
                 }
 
@@ -752,6 +752,7 @@ fun HomeScreen(
                                 override fun editHome() = viewModel.editHome()
                                 override fun rename() { app?.let(viewModel::askNewName) }
                                 override fun changeIcon() { app?.let(viewModel::askNewIcon) }
+                                override fun changeCategory() { app?.let(viewModel::askNewCategory) }
                                 override fun hide() { app?.let(viewModel::hideApp) }
                                 override fun appDetails() { app?.let(viewModel::openAppDetails) }
                                 override fun uninstall() { app?.let(viewModel::requestUninstall) }
@@ -862,6 +863,15 @@ fun HomeScreen(
                     val asked = (state.overlay as? Overlay.RenameApp)?.let { state.apps[it.appKey] }
                     val app = held(asked, hold = asked == null)
                     if (app != null) RenameAppSheet(app, { viewModel.renameApp(app, it) }, viewModel::dismissOverlay)
+                }
+                AnimatedVisibility(
+                    visible = state.overlay is Overlay.ChangeCategory,
+                    enter = sheetEnter(motion),
+                    exit = sheetExit(motion),
+                ) {
+                    val asked = (state.overlay as? Overlay.ChangeCategory)?.let { state.apps[it.appKey] }
+                    val app = held(asked, hold = asked == null)
+                    if (app != null) CategorySheet(app, app.key in state.settings.appCategories, { viewModel.changeCategory(app, it) }, viewModel::dismissOverlay)
                 }
                 AnimatedVisibility(
                     visible = state.overlay == Overlay.HiddenApps,
@@ -978,6 +988,8 @@ fun HomeScreen(
                         badge = null,
                         showLabel = gridFit.value?.showLabel ?: state.settings.showLabels,
                     )
+                    // The other picked ones come along.
+                    if (state.selected.size > 1 && item.id in state.selected) CountMark(state.selected.size, Modifier.align(Alignment.TopEnd))
                 }
             }
         }
@@ -1557,6 +1569,18 @@ private fun SelectionBar(count: Int, onFolder: () -> Unit, onGather: () -> Unit,
         GlassPillButton(onClick = onGather, text = "Buraya taşı")
         GlassPillButton(onClick = onRemove, text = "Kaldır", destructive = true)
     }
+}
+
+/** Several picked icons on the move are not one app to uninstall. */
+private fun HomeUiState.canUninstallDragged(item: HomeItem.App): Boolean =
+    apps[item.appKey]?.isSystemApp == false && !(selected.size > 1 && item.id in selected)
+
+@Composable
+private fun CountMark(count: Int, modifier: Modifier) {
+    Box(
+        modifier.size(26.dp).clip(CircleShape).background(LocalGlassStyle.current.accent),
+        contentAlignment = Alignment.Center,
+    ) { Text("$count", style = MaterialTheme.typography.labelMedium, color = Color.White) }
 }
 
 @Composable

@@ -1,5 +1,9 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.model.AppCategory
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import java.util.Locale
 import java.time.format.DateTimeFormatter
 import java.time.ZoneId
@@ -227,6 +231,33 @@ fun RenameAppSheet(app: AppInfo, onRename: (String) -> Unit, onDismiss: () -> Un
     }
 }
 
+/** Where the App Library shows the app; [isOwnChoice] when the user put it there. */
+@Composable
+fun CategorySheet(app: AppInfo, isOwnChoice: Boolean, onChoose: (AppCategory?) -> Unit, onDismiss: () -> Unit) {
+    val style = LocalGlassStyle.current
+    GlassAlert(onDismiss) {
+        AppIconImage(app, 56.dp)
+        Text("“${app.label}” hangi kategoride dursun?", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        Column(Modifier.fillMaxWidth().selectableGroup()) {
+            AppCategory.entries.forEach { category ->
+                val chosen = category == app.category
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .selectable(selected = chosen, role = Role.RadioButton) { onChoose(category) }
+                        .padding(horizontal = 18.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(category.displayName, style = MaterialTheme.typography.bodyLarge, color = style.content, modifier = Modifier.weight(1f))
+                    if (chosen) GlassGlyph(Glyph.Check, style.accent, size = 18.dp)
+                }
+            }
+        }
+        if (isOwnChoice) GlassPillButton(onClick = { onChoose(null) }, text = "Kendi kategorisine dön", modifier = Modifier.fillMaxWidth())
+        GlassPillButton(onClick = onDismiss, text = "Vazgeç", modifier = Modifier.fillMaxWidth())
+    }
+}
+
 @Composable
 fun HiddenAppsSheet(apps: List<AppInfo>, onShow: (AppInfo) -> Unit, onDismiss: () -> Unit) {
     val style = LocalGlassStyle.current
@@ -393,6 +424,7 @@ interface AppActions {
     fun editHome()
     fun rename()
     fun changeIcon()
+    fun changeCategory()
     fun hide()
     fun appDetails()
     fun uninstall()
@@ -429,6 +461,7 @@ fun AppActionsSheet(app: AppInfo?, place: AppPlace, notifications: List<LockNoti
             if (place.heldOnHome && !place.locked) GlassActionRow("Ana Ekranı Düzenle", actions::editHome, glyph = Glyph.Grid)
             GlassActionRow("Yeniden Adlandır", actions::rename, glyph = Glyph.Pencil)
             GlassActionRow("İkonu Değiştir", actions::changeIcon, glyph = Glyph.Wallpaper)
+            GlassActionRow("Kategorisini Değiştir", actions::changeCategory, glyph = Glyph.Widget)
             GlassActionRow("Gizle", actions::hide, glyph = Glyph.Hidden)
             GlassActionRow("Uygulama Bilgisi", actions::appDetails, glyph = Glyph.List)
             if (!app.isSystemApp) GlassActionRow("Uygulamayı Sil", actions::uninstall, glyph = Glyph.Trash, destructive = true)

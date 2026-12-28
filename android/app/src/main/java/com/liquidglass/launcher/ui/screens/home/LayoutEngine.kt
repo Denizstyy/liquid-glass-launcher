@@ -567,6 +567,48 @@ object LayoutEngine {
         }
     }
 
+    /**
+     * Drops [payload] with the rest of the [selected] icons following it: into the same folder, or to the
+     * free cells around it. Null when it was not one of several, or [target] takes only one.
+     */
+    fun dropTogether(
+        layout: LauncherLayout,
+        payload: DragPayload,
+        target: DropTarget,
+        selected: List<String>,
+        grid: GridConfig,
+        folderNameFor: (String) -> String,
+    ): LauncherLayout? {
+        val lead = payload.item
+        if (lead.id !in selected || target !is DropTarget.Cell && target.mergeId == null) return null
+        val others = selected.filter { it != lead.id && it != target.mergeId }.mapNotNull { findItem(layout, it) }
+        if (others.isEmpty()) return null
+        val alone = others.fold(layout) { rest, item -> removeItem(rest, item.id) }
+        val outcome = applyDrop(alone, payload, target, grid, folderNameFor)
+        if (!outcome.accepted) return null
+        var result = outcome.layout
+        val folder = if (target.mergeId == null || lead !is HomeItem.App) {
+            null
+        } else {
+            (result.pages.flatMap { it.items } + result.dock).firstOrNull { it is HomeItem.Folder && lead.appKey in it.folder.appKeys }
+        }
+        val (joining, loose) = others.partition { folder != null && it is HomeItem.App }
+        if (folder != null && joining.isNotEmpty()) {
+            val keys = joining.map { (it as HomeItem.App).appKey }
+            result = replaceItem(result, folder.id) { (it as HomeItem.Folder).copy(folder = it.folder.copy(appKeys = (it.folder.appKeys + keys).distinct())) }
+        }
+        val page = (target as? DropTarget.Cell)?.page ?: (payload.source as? DragSource.Page)?.pageIndex ?: 0
+        return loose.fold(result) { rest, item ->
+            val at = rest.pages.getOrNull(page)
+            val cell = if (at != null && target is DropTarget.Cell) findFreeCell(at.items, grid, item.spanX, item.spanY, target.x, target.y) else null
+            if (at == null || cell == null) {
+                placeAnywhere(rest, item, grid, page)
+            } else {
+                rest.copy(pages = rest.pages.toMutableList().also { it[page] = at.copy(items = at.items + item.moveTo(cell.first, cell.second)) })
+            }
+        }
+    }
+
     private fun mergeInto(other: HomeItem, app: HomeItem.App, folderNameFor: (String) -> String): HomeItem? = when (other) {
         is HomeItem.App -> if (other.appKey == app.appKey) {
             other

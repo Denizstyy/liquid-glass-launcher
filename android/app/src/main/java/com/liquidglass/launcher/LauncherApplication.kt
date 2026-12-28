@@ -148,7 +148,7 @@ class AppContainer(val application: Application) {
         PackageChangeReceiver.register(appContext, packageReceiver)
         tiniModel.start()
         appScope.launch {
-            preferences.settings.map { it.appNames }.distinctUntilChanged().collect(appRepository::setNames)
+            preferences.settings.map { it.appNames to it.appCategories }.distinctUntilChanged().collect { (names, categories) -> appRepository.setOwn(names, categories) }
         }
         appScope.launch {
             appRepository.recall()

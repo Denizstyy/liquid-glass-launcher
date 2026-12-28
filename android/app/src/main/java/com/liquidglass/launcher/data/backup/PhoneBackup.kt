@@ -42,7 +42,7 @@ object PhoneBackup {
         "lockShowNotifications", "lockNotificationPrivacy", "lockShowMedia", "lockClockStyle", "lockClockFont", "lockClockSize", "lockClockLayout",
         "lockClockColor", "lockTint", "lockDim", "lockShowDate", "lockShowInfoChips", "lockShowShortcuts", "lockMessage",
         "motionLevel", "assistantEnabled", "tiniKeepLoaded", "autoUpdate",
-        "dockStyle", "dockIconScale", "swipeUpLibrary", "swipeDown", "autoRotate", "appNames", "appIcons", "lockLayout", "addNewApps", "worldCities", "searchAnswers", "searchPhoneSettings", "searchRecents", "searchWeb",
+        "dockStyle", "dockIconScale", "swipeUpLibrary", "swipeDown", "autoRotate", "appNames", "appIcons", "appCategories", "lockLayout", "addNewApps", "worldCities", "searchAnswers", "searchPhoneSettings", "searchRecents", "searchWeb",
     )
     val LEFT_OUT = setOf("codeMode", "wallpaperPermissionAsked", "hiddenApps")
 
@@ -56,11 +56,16 @@ object PhoneBackup {
         platform = BackupPlatform.ANDROID,
         appVersion = appVersion,
         createdAt = now,
-        settings = BackupFormat.pick(LauncherSettings.serializer(), settings.copy(appNames = settings.appNames - settings.hiddenApps.toSet(), appIcons = settings.appIcons - settings.hiddenApps.toSet()), KEYS),
+        settings = BackupFormat.pick(LauncherSettings.serializer(), settings.withoutHiddenApps(), KEYS),
         // Not the list of every installed app: people may pass the file on.
         layout = BackupFormat.json.encodeToJsonElement(LauncherLayout.serializer(), layout.copy(knownAppKeys = emptySet())).jsonObject,
         appNames = LayoutEngine.keysOnHome(layout).mapNotNull { key -> apps[key]?.let { key to it.label } }.toMap(),
     )
+
+    private fun LauncherSettings.withoutHiddenApps(): LauncherSettings {
+        val hidden = hiddenApps.toSet()
+        return copy(appNames = appNames - hidden, appIcons = appIcons - hidden, appCategories = appCategories - hidden)
+    }
 
     /** @throws BackupException when the backup's layout is damaged beyond single items. */
     fun plan(

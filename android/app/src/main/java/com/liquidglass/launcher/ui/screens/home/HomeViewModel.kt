@@ -112,6 +112,7 @@ sealed interface Overlay {
     /** Writing a note, or setting up a countdown. */
     data class EditWidget(val itemId: String) : Overlay
     data class RenameApp(val appKey: String) : Overlay
+    data class ChangeCategory(val appKey: String) : Overlay
     data class ChangeIcon(val appKey: String) : Overlay
     /** The hidden apps, to bring them back. */
     data object HiddenApps : Overlay
@@ -429,12 +430,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private suspend fun onAppsChanged(snapshot: AppsSnapshot) {
         // An app stays hidden, and keeps the name it was given, when its launcher entry is renamed.
         val own = _uiState.value.settings
-        val heirs = LayoutEngine.heirsOf(own.hiddenApps + own.appNames.keys + own.appIcons.keys, _uiState.value.layout.knownAppKeys, snapshot.byKey.keys)
+        val heirs = LayoutEngine.heirsOf(own.hiddenApps + own.appNames.keys + own.appIcons.keys + own.appCategories.keys, _uiState.value.layout.knownAppKeys, snapshot.byKey.keys)
         if (heirs.isNotEmpty()) {
             updateSettings {
                 it.copy(
                     hiddenApps = it.hiddenApps.map { key -> heirs[key] ?: key },
                     appNames = it.appNames.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, name) -> (heirs[key] ?: key) to name },
+                    appCategories = it.appCategories.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, category) -> (heirs[key] ?: key) to category },
                     appIcons = it.appIcons.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, icon) -> (heirs[key] ?: key) to icon },
                 )
             }
@@ -624,6 +626,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val source = payload.source
         // Let go without going anywhere: back into the folder, which is still there to look at.
         if (target == DropTarget.None && source is DragSource.Folder) openFolder(source.folderId)
+        if (payload.item.id in state.selected) {
+            if (target == DropTarget.RemoveFromHome) return removeSelected()
+            LayoutEngine.dropTogether(state.layout, payload, target, state.selected, state.grid, ::folderNameFor)
+                ?.let { return finishSelection(state, it, "${state.selected.size} öğe taşındı") }
+        }
         val outcome = LayoutEngine.applyDrop(state.layout, payload, target, state.grid, ::folderNameFor)
         var layout = outcome.layout
         layout = if (state.isJiggleMode) LayoutEngine.ensureTrailingEmptyPage(layout) else LayoutEngine.removeEmptyPages(layout)
@@ -758,6 +765,17 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         send(LauncherEvent.HideKeyboard)
         val wanted = name.trim()
         updateSettings { it.copy(appNames = if (wanted.isEmpty() || wanted == app.ownLabel) it.appNames - app.key else it.appNames + (app.key to wanted)) }
+    }
+
+    fun askNewCategory(app: AppInfo) {
+        closeAppMenu()
+        _uiState.update { it.copy(overlay = Overlay.ChangeCategory(app.key)) }
+    }
+
+    /** Null: back to the category the launcher finds itself. */
+    fun changeCategory(app: AppInfo, category: AppCategory?) {
+        dismissOverlay()
+        updateSettings { it.copy(appCategories = if (category == null) it.appCategories - app.key else it.appCategories + (app.key to category.name)) }
     }
 
     fun askNewIcon(app: AppInfo) {
@@ -1185,7 +1203,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             viewModelScope.launch { mutateLayoutAsync { LayoutEngine.reflow(it, grid) } }
         }
         if (new.hiddenApps != old.hiddenApps) _uiState.update { it.copy(allApps = visible(it.apps.values.toList(), new.hiddenApps)) }
-        if (new.appNames != old.appNames) appRepository.setNames(new.appNames)
+        if (new.appNames != old.appNames || new.appCategories != old.appCategories) appRepository.setOwn(new.appNames, new.appCategories)
         if (new.lockLayout && !old.lockLayout) exitJiggle()
         if (new.iconPackPackage != old.iconPackPackage) container.iconCache.setIconPack(new.iconPackPackage)
         container.iconCache.setIconShape(new.iconShape)
@@ -1216,7 +1234,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val before = _uiState.value
         viewModelScope.launch { remember(always = true, before) }
         // Hidden and renamed apps are the user's own work, like the folders; a reset must not show what was hidden.
-        updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked, hiddenApps = it.hiddenApps, appNames = it.appNames, appIcons = it.appIcons) }
+        updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked, hiddenApps = it.hiddenApps, appNames = it.appNames, appIcons = it.appIcons, appCategories = it.appCategories) }
         _uiState.update { it.copy(overlay = Overlay.Settings) }
         send(LauncherEvent.Message("Ayarlar varsayılana döndürüldü"))
     }

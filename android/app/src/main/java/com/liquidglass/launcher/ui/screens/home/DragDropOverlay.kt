@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -240,7 +241,7 @@ fun resolveDropTarget(
 
 /** The floating copy of the dragged item, lifted and following the finger. */
 @Composable
-fun DragPreview(state: DragDropState, content: @Composable (HomeItem) -> Unit) {
+fun DragPreview(state: DragDropState, content: @Composable BoxScope.(HomeItem) -> Unit) {
     val payload = state.payload ?: return
     val density = LocalDensity.current
     val lift = remember(payload) { Animatable(1f) }
