@@ -27,6 +27,7 @@ import com.liquidglass.launcher.ui.screens.home.LayoutEngine
 import com.liquidglass.launcher.ui.screens.home.Overlay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -310,5 +311,40 @@ class HomeFlowsTest : LauncherFlows() {
         val light = picture.getPixel((picture.width * 0.85f).toInt(), (picture.height * 0.24f).toInt())
         assertTrue(android.graphics.Color.green(light) > 120 && android.graphics.Color.red(light) < 90)
         assertEquals(Overlay.None, vm.uiState.value.overlay)
+    }
+
+    @Test
+    fun eachDayHasItsWallpaper() = launcher {
+        val manager = android.app.WallpaperManager.getInstance(app)
+        fun set() = org.robolectric.Shadows.shadowOf(manager).getBitmap(android.app.WallpaperManager.FLAG_SYSTEM)
+        val daily = com.liquidglass.launcher.customize.DailyWallpaper(app)
+        val day = java.time.LocalDate.of(2026, 12, 28)
+        assertNotEquals(com.liquidglass.launcher.customize.DailyWallpaper.of(day), com.liquidglass.launcher.customize.DailyWallpaper.of(day.plusDays(1)))
+        manager.setBitmap(android.graphics.Bitmap.createBitmap(3, 3, android.graphics.Bitmap.Config.ARGB_8888))
+        kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.Default) { daily.refresh(day) }
+        assertEquals("not asked for", 3, set()?.width)
+        kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.Default) { daily.setOn(true) }
+        assertNotEquals(3, set()?.width)
+        manager.setBitmap(android.graphics.Bitmap.createBitmap(3, 3, android.graphics.Bitmap.Config.ARGB_8888))
+        kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.Default) { daily.refresh() }
+        assertEquals("once a day", 3, set()?.width)
+        kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.Default) { daily.refresh(java.time.LocalDate.now().plusDays(1)) }
+        assertNotEquals("the next day", 3, set()?.width)
+        kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.Default) { daily.setOn(false) }
+
+        vm.setDailyWallpaper(true)
+        vm.openWallpapers()
+        settle()
+        picture("wallpapers-daily")
+        vm.useWallpaper(com.liquidglass.launcher.customize.GlassWallpaper.AURORA)
+        waitFor("one chosen by hand ends it") { !vm.uiState.value.settings.dailyWallpaper }
+    }
+
+    @Test
+    fun theWebIsSearchedWhereTheUserWants() {
+        fun first(engine: com.liquidglass.launcher.model.WebEngine) = com.liquidglass.launcher.data.search.WebSearch.intents(engine, "su & un").first()
+        assertEquals(android.content.Intent.ACTION_WEB_SEARCH, first(com.liquidglass.launcher.model.WebEngine.PHONE).action)
+        assertEquals("https://duckduckgo.com/?q=su%20%26%20un", first(com.liquidglass.launcher.model.WebEngine.DUCKDUCKGO).dataString)
+        assertEquals("https://yandex.com.tr/search/?text=su%20%26%20un", first(com.liquidglass.launcher.model.WebEngine.YANDEX).dataString)
     }
 }

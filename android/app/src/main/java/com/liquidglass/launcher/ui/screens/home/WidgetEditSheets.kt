@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.model.Habits
 import com.liquidglass.launcher.ui.components.GlassSwitchRow
 import androidx.compose.ui.text.TextRange
 import androidx.compose.foundation.layout.Arrangement
@@ -131,6 +132,43 @@ fun NoteSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDism
         if (list && TodoList.DONE.trim() in text.text) {
             GlassPillButton(onClick = { text.setTextAndPlaceCursorAtEnd(TodoList.withoutDone(text.text.toString())) }, text = "Bitenleri sil", modifier = Modifier.fillMaxWidth())
         }
+        GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+fun HabitsSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDismiss: () -> Unit) {
+    val style = LocalGlassStyle.current
+    // Days stay with their habit while its name is written anew, also when it was empty for a moment.
+    val before = remember(widget.id) { widget.text }
+    val text = rememberTextFieldState(Habits.names(before))
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(widget.id) { focus.requestFocus() }
+    KeepTyped(text) { onChange(Habits.named(before, it)) }
+    GlassAlert(onDismiss) {
+        Text("Alışkanlıklar", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        Text("Her satıra bir tane, en çok ${Habits.MAX}. Yaptıkça ana ekranda dokun.", style = MaterialTheme.typography.bodySmall, color = style.secondaryContent, textAlign = TextAlign.Center)
+        BasicTextField(
+            state = text,
+            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 4, maxHeightInLines = Habits.MAX),
+            inputTransformation = InputTransformation.maxLengthTrim(Habits.MAX * (Habits.MAX_NAME + 1)),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = style.content),
+            cursorBrush = SolidColor(style.accent),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(style.content.copy(alpha = 0.10f))
+                .padding(14.dp)
+                .focusRequester(focus)
+                .semantics { contentDescription = "Alışkanlıkların" },
+            decorator = { inner ->
+                Box {
+                    if (text.text.isEmpty()) Text("Kitap oku\nSu iç", style = MaterialTheme.typography.bodyLarge, color = style.secondaryContent)
+                    inner()
+                }
+            },
+        )
         GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
     }
 }

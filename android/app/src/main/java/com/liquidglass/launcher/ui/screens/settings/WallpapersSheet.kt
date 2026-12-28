@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.settings
 
+import com.liquidglass.launcher.ui.components.GlassSwitchRow
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.foundation.Image
@@ -41,7 +42,7 @@ private const val PREVIEW_H = 104
 
 /** The launcher's own wallpapers. Nothing changes until one is chosen and agreed to: the present one is not kept. */
 @Composable
-fun WallpapersSheet(onUse: (GlassWallpaper) -> Unit, onDismiss: () -> Unit) {
+fun WallpapersSheet(onUse: (GlassWallpaper) -> Unit, onDismiss: () -> Unit, daily: Boolean = false, onDaily: (Boolean) -> Unit = {}) {
     val style = LocalGlassStyle.current
     var chosen by rememberSaveable { mutableStateOf<GlassWallpaper?>(null) }
     GlassAlert(onDismiss) {
@@ -79,11 +80,17 @@ fun WallpapersSheet(onUse: (GlassWallpaper) -> Unit, onDismiss: () -> Unit) {
                 }
             }
         }
+        GlassSwitchRow(
+            label = "Her gün başka biri",
+            subtitle = "Duvar kağıdın her gün bunlardan biriyle değişir",
+            checked = daily,
+            onCheckedChange = onDaily,
+        )
         val pick = chosen
         if (pick != null) {
             Text("Ana ekranda ve kilit ekranında şimdiki duvar kağıdının yerine geçer.", style = MaterialTheme.typography.bodySmall, color = style.secondaryContent, textAlign = TextAlign.Center)
             GlassPillButton(onClick = { onUse(pick) }, text = "Duvar kağıdı yap", accent = true, modifier = Modifier.fillMaxWidth())
         }
-        GlassPillButton(onClick = onDismiss, text = "Vazgeç", modifier = Modifier.fillMaxWidth())
+        GlassPillButton(onClick = onDismiss, text = if (chosen == null) "Kapat" else "Vazgeç", modifier = Modifier.fillMaxWidth())
     }
 }

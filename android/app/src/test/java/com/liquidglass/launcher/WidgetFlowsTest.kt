@@ -550,4 +550,42 @@ val activity = ActivityInfo().apply {
         settle()
         assertEquals(Overlay.EditWidget(widget(BuiltInWidgetType.TODO).id), state.overlay)
     }
+
+    @Test fun habitsKeepTheirDays() {
+        val h = com.liquidglass.launcher.model.Habits
+        var text = h.named("", "Kitap oku\n\nSu iç\nSu iç")
+        assertEquals(listOf("Kitap oku", "Su iç"), h.parse(text).map { it.name })
+        for (day in listOf(97L, 98L, 99L)) text = h.toggled(text, 1, day)
+        assertEquals("today may still come", 3, h.parse(text)[1].streak(100))
+        assertEquals(0, h.parse(text)[1].streak(101))
+        assertEquals(4, h.parse(h.toggled(text, 1, 100))[1].streak(100))
+        assertEquals("a tap takes it back", text, h.toggled(h.toggled(text, 1, 100), 1, 100))
+        val renamed = h.parse(h.named(text, "Kitap oku\nBol su iç"))[1]
+        assertEquals("Bol su iç" to 3, renamed.name to renamed.streak(100))
+        assertEquals("moved up", 3, h.parse(h.named(text, "Su iç\nKitap oku\nKoş"))[0].streak(100))
+        assertEquals("a new one has none", 0, h.parse(h.named(text, "Su iç\nKitap oku\nKoş"))[2].streak(100))
+        assertEquals("", h.named(text, ""))
+    }
+
+    @Test fun aHabitIsTickedOnTheHomeScreen() = launcher {
+        vm.addBuiltInWidget(com.liquidglass.launcher.model.BuiltInWidgetType.HABITS, 4, 2)
+        settle()
+        assertTrue(vm.uiState.value.overlay is com.liquidglass.launcher.ui.screens.home.Overlay.EditWidget)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Alışkanlıkların")).performTextInput("Kitap oku\nSu iç")
+        settle()
+        picture("habits-sheet")
+        vm.dismissOverlay()
+        settle()
+        fun widget() = com.liquidglass.launcher.ui.screens.home.LayoutEngine.widgets(vm.uiState.value.layout)
+            .filterIsInstance<com.liquidglass.launcher.model.HomeItem.BuiltInWidget>().single { it.type == com.liquidglass.launcher.model.BuiltInWidgetType.HABITS }
+        waitFor("the names") { widget().text == "Kitap oku\nSu iç" }
+        val today = java.time.LocalDate.now().toEpochDay()
+        vm.setWidgetText(widget().id, "Kitap oku\t${today - 1},${today - 2},${today - 4}\nSu iç")
+        settle()
+        rule.onNodeWithText("Kitap oku").performClick()
+        settle()
+        assertEquals(3, com.liquidglass.launcher.model.Habits.parse(widget().text)[0].streak(today))
+        rule.onNodeWithText("3 gün").assertExists()
+        picture("habits")
+    }
 }

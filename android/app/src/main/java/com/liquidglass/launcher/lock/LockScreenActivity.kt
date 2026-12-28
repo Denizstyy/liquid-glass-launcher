@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.lock
 
+import com.liquidglass.launcher.ui.components.hapticsIf
+import androidx.compose.ui.platform.LocalHapticFeedback
 import com.liquidglass.launcher.ui.screens.home.LayoutEngine
 import com.liquidglass.launcher.model.HomeItem
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -122,6 +124,7 @@ class LockScreenActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalGlassBackdrop provides backdrop,
                     LocalIconCache provides container.iconCache,
+                    LocalHapticFeedback provides hapticsIf(settings.haptics),
                     LocalNotificationHub provides container.notificationHub,
                 ) {
                     Box(Modifier.fillMaxSize().onSizeChanged { viewport.value = it }) {
