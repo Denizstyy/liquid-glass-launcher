@@ -29,7 +29,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -163,7 +162,7 @@ internal fun WorldClockWidget(modifier: Modifier) {
                     cities.forEach { city ->
                         val there = remember(now, city) { here.withZoneSameInstant(ZoneId.of(city.zone)) }
                         Column(
-                            Modifier.weight(1f).semantics(mergeDescendants = true) {},
+                            Modifier.weight(1f),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
@@ -181,7 +180,7 @@ internal fun WorldClockWidget(modifier: Modifier) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
                     cities.take(room).forEach { city ->
                         val there = remember(now, city) { here.withZoneSameInstant(ZoneId.of(city.zone)) }
-                        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 CityText(city.displayName, style.content, FontWeight.Medium)
                                 CityText(zoneDifference(here, there), style.secondaryContent)

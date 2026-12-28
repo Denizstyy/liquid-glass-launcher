@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.widgets
 
+import com.liquidglass.launcher.model.BuiltInWidgetType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,7 +52,8 @@ internal fun PeopleWidget(id: String, text: String, modifier: Modifier) {
     val actions = LocalPeopleActions.current
     val works = LocalControlsWork.current
     val people = remember(text) { People.parse(text) }
-    GlassSurface(modifier = modifier, shape = RoundedCornerShape(26.dp), pressScaleFactor = 1f) {
+    // Each person is a button of their own, so the widget itself has to be named.
+    GlassSurface(modifier = modifier.semantics { contentDescription = BuiltInWidgetType.PEOPLE.displayName }, shape = RoundedCornerShape(26.dp), pressScaleFactor = 1f) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
             val columns = (maxWidth / 68.dp).toInt().coerceIn(1, 4)
             val room = (maxHeight / 72.dp).toInt().coerceIn(1, 2)
