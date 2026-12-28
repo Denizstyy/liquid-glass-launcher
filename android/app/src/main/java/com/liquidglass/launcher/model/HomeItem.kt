@@ -11,6 +11,9 @@ enum class BuiltInWidgetType(val displayName: String, val description: String) {
     MEDIA("Şimdi Çalıyor", "Çalan müzik ve oynatma kontrolleri"),
     CALENDAR("Takvim", "İçinde bulunduğun ay; dokununca takvim açılır"),
     WORLD_CLOCK("Dünya Saati", "Dört şehirde saat; dokununca şehirleri seçersin"),
+    NOTE("Not", "Ana ekranda duran bir not; dokununca yazarsın"),
+    COUNTDOWN("Geri Sayım", "Seçtiğin güne kaç gün kaldığı"),
+    PHONE_STATE("Telefon Durumu", "Depolama ve bellek; dokununca depolama ayarı açılır"),
 }
 
 /**
@@ -86,8 +89,17 @@ sealed interface HomeItem {
         override val y: Int = 0,
         override val spanX: Int = 4,
         override val spanY: Int = 2,
+        /** What a note says, or what a countdown is for. */
+        val text: String = "",
+        /** The day of a countdown, counted from 1970. */
+        val day: Long? = null,
     ) : HomeItem {
         override fun moveTo(x: Int, y: Int): HomeItem = copy(x = x, y = y)
+
+        companion object {
+            const val MAX_NOTE = 1000
+            const val MAX_TITLE = 40
+        }
     }
 
     @Immutable

@@ -72,6 +72,9 @@ fun BuiltInGlassWidget(item: HomeItem.BuiltInWidget, onOpenSearch: () -> Unit, m
         BuiltInWidgetType.MEDIA -> MediaHomeWidget(modifier)
         BuiltInWidgetType.CALENDAR -> CalendarWidget(modifier)
         BuiltInWidgetType.WORLD_CLOCK -> WorldClockWidget(modifier)
+        BuiltInWidgetType.NOTE -> NoteWidget(item.text, modifier)
+        BuiltInWidgetType.COUNTDOWN -> CountdownWidget(item.text, item.day, modifier)
+        BuiltInWidgetType.PHONE_STATE -> PhoneStateWidget(modifier)
     }
 }
 

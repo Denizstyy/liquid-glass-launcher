@@ -27,7 +27,12 @@ import com.liquidglass.launcher.ui.screens.home.LayoutEngine
 import com.liquidglass.launcher.ui.screens.home.Overlay
 import com.liquidglass.launcher.ui.screens.home.SpanLimits
 import com.liquidglass.launcher.ui.screens.home.spanLimits
+import com.liquidglass.launcher.ui.widgets.Usage
+import com.liquidglass.launcher.ui.widgets.countdownText
+import com.liquidglass.launcher.ui.widgets.usageText
 import com.liquidglass.launcher.ui.widgets.monthWeeks
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.onNodeWithContentDescription
 import com.liquidglass.launcher.ui.widgets.zoneDifference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -124,6 +129,64 @@ class WidgetFlowsTest : LauncherFlows() {
         vm.resizeWidget(widget(BuiltInWidgetType.WORLD_CLOCK).id, 2, 2)
         settle()
         picture("widgets-small")
+    }
+
+    @Test fun notesAndCountdownsAreWrittenOnTheHomeScreen() = launcher {
+        vm.addBuiltInWidget(BuiltInWidgetType.NOTE, 2, 2)
+        settle()
+        val note = widget(BuiltInWidgetType.NOTE)
+        assertEquals("a new note is opened", Overlay.EditWidget(note.id), state.overlay)
+        rule.onNodeWithContentDescription("Notun metni").performTextInput("Süt al")
+        picture("note-sheet")
+        // Closed with Back, right after typing.
+        vm.dismissOverlay()
+        settle()
+        assertEquals("Süt al", widget(BuiltInWidgetType.NOTE).text)
+
+        vm.addBuiltInWidget(BuiltInWidgetType.COUNTDOWN, 2, 2)
+        settle()
+        rule.onNodeWithContentDescription("Neye kaldığı").performTextInput("Sınav")
+        val day = LocalDate.now().withDayOfMonth(1).plusMonths(1).plusDays(14)
+        rule.onNodeWithContentDescription("Sonraki ay").performScrollToAndClick()
+        settle()
+        rule.onNode(hasContentDescription(day.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy EEEE", java.util.Locale.forLanguageTag("tr"))))).performScrollToAndClick()
+        settle()
+        picture("countdown-sheet")
+        vm.dismissOverlay()
+        settle()
+        widget(BuiltInWidgetType.COUNTDOWN).let { assertEquals("Sınav" to day.toEpochDay(), it.text to it.day) }
+
+        vm.addBuiltInWidget(BuiltInWidgetType.PHONE_STATE, 4, 2)
+        settle()
+        picture("widgets-own")
+        val stored = app.container.json.encodeToString(HomeItem.serializer(), widget(BuiltInWidgetType.NOTE))
+        assertEquals(widget(BuiltInWidgetType.NOTE), app.container.json.decodeFromString(HomeItem.serializer(), stored))
+    }
+
+    private fun androidx.compose.ui.test.SemanticsNodeInteraction.performScrollToAndClick() = performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+
+    @Test fun countdownsAndUsageInWords() {
+        val today = LocalDate.of(2026, 12, 28)
+        assertEquals("Bugün" to "", countdownText(today, today))
+        assertEquals("4" to "gün kaldı", countdownText(today, LocalDate.of(2027, 1, 1)))
+        assertEquals("3" to "gün geçti", countdownText(today, LocalDate.of(2026, 12, 25)))
+        assertEquals("41,2 / 128 GB", usageText(Usage(41_200_000_000, 128_000_000_000)))
+        assertEquals("6 / 7,6 GB", usageText(Usage(6_000_000_000, 7_600_000_000)))
+        assertEquals(1f, Usage(9, 8).fraction)
+    }
+
+    /** The launcher ended between putting the model in its place and forgetting the download. */
+    @Test fun aFinishedModelForgetsItsDownload() = launcher {
+        val prefs = app.getSharedPreferences("tini_model", android.content.Context.MODE_PRIVATE)
+        val store = com.liquidglass.launcher.ai.TiniModelStore(app, app.container.appScope)
+        val file = store.file!!
+        file.parentFile!!.mkdirs()
+        java.io.RandomAccessFile(file, "rw").use { it.setLength(com.liquidglass.tini.TiniModelInfo.SIZE) }
+        prefs.edit().putLong("download_id", 7).commit()
+        store.start()
+        assertEquals(com.liquidglass.tini.ModelState.Ready, store.state.value)
+        assertTrue("download_id" !in prefs.all)
+        file.delete()
     }
 
     private fun provider(name: String, label: String, pkg: String = "com.example.notes", change: AppWidgetProviderInfo.() -> Unit = {}): ComponentName {

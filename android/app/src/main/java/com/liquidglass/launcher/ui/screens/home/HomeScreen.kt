@@ -837,6 +837,22 @@ fun HomeScreen(
                     WorldCitiesSheet(state.settings.worldCities, viewModel::toggleWorldCity, viewModel::dismissOverlay)
                 }
                 AnimatedVisibility(
+                    visible = state.overlay is Overlay.EditWidget,
+                    enter = sheetEnter(motion),
+                    exit = sheetExit(motion),
+                ) {
+                    val asked = (state.overlay as? Overlay.EditWidget)?.let { open ->
+                        state.layout.pages.firstNotNullOfOrNull { page -> page.items.firstOrNull { it.id == open.itemId } } as? HomeItem.BuiltInWidget
+                    }
+                    val widget = held(asked, hold = asked == null)
+                    when (widget?.type) {
+                        BuiltInWidgetType.NOTE -> NoteSheet(widget, { viewModel.setWidgetText(widget.id, it) }, viewModel::dismissOverlay)
+                        BuiltInWidgetType.COUNTDOWN ->
+                            CountdownSheet(widget, { viewModel.setWidgetText(widget.id, it) }, { viewModel.setWidgetDay(widget.id, it) }, viewModel::dismissOverlay)
+                        else -> Unit
+                    }
+                }
+                AnimatedVisibility(
                     visible = state.overlay is Overlay.RenameApp,
                     enter = sheetEnter(motion),
                     exit = sheetExit(motion),

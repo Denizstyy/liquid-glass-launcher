@@ -376,6 +376,9 @@ object LayoutEngine {
         }
     }
 
+    fun changeBuiltIn(layout: LauncherLayout, id: String, change: (HomeItem.BuiltInWidget) -> HomeItem.BuiltInWidget): LauncherLayout =
+        replaceItem(layout, id) { if (it is HomeItem.BuiltInWidget) change(it) else it }
+
     /** First free spot starting at [startPage]; appends a page when everything is full. */
     fun placeAnywhere(layout: LauncherLayout, item: HomeItem, grid: GridConfig, startPage: Int = 0): LauncherLayout {
         val fitted = clampSpan(item, grid)
