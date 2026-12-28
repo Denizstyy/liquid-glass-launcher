@@ -81,22 +81,22 @@ class OwnPictures(private val dir: File) {
         return createBitmap(SIZE, SIZE).also { Canvas(it).drawBitmap(picture, turn, Paint(Paint.FILTER_BITMAP_FLAG)) }
     }
 
-    /** Cameras store a photo as the sensor saw it and note how the phone was held. */
-    private fun rotation(bytes: ByteArray): Float = try {
-        when (ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-            else -> 0f
-        }
-    } catch (e: IOException) {
-        0f
-    }
-
     companion object {
         private const val SIZE = 384
         private const val SPARE = 30
         /** More than any photo; the whole file is read at once. */
         const val MAX_BYTES = 40 * 1024 * 1024
     }
+}
+
+/** Cameras store a photo as the sensor saw it and note how the phone was held. */
+internal fun rotation(bytes: ByteArray): Float = try {
+    when (ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+        else -> 0f
+    }
+} catch (e: IOException) {
+    0f
 }

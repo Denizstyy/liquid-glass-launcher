@@ -735,6 +735,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             send(LauncherEvent.StartIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR), "Takvim uygulaması bulunamadı"))
         BuiltInWidgetType.WORLD_CLOCK -> _uiState.update { it.copy(overlay = Overlay.WorldCities) }
         BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO, BuiltInWidgetType.TIMETABLE, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
+        BuiltInWidgetType.PHOTO -> pickPhoto(widget.id)
         BuiltInWidgetType.PHONE_STATE -> send(LauncherEvent.StartIntent(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS), "Depolama ayarı açılamadı"))
         BuiltInWidgetType.MEDIA, BuiltInWidgetType.SUGGESTIONS, BuiltInWidgetType.CONTROLS, BuiltInWidgetType.TIMERS -> Unit
     }
@@ -1103,28 +1104,51 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun pickIconPicture(app: AppInfo) {
         pictureFor = app.key
+        photoFor = null
         send(LauncherEvent.PickIconPicture)
     }
 
-    /** The user chose a picture for the app they were changing. */
+    /** The photo widget a picture is being chosen for. */
+    private var photoFor: String? = null
+
+    val photos get() = container.photos
+
+    private fun pickPhoto(widgetId: String) {
+        photoFor = widgetId
+        send(LauncherEvent.PickIconPicture)
+    }
+
+    private fun usePhoto(widgetId: String, source: Uri) {
+        val used = LayoutEngine.widgets(_uiState.value.layout).filterIsInstance<HomeItem.BuiltInWidget>().filter { it.type == BuiltInWidgetType.PHOTO }.mapTo(HashSet()) { it.text }
+        viewModelScope.launch {
+            val id = withContext(Dispatchers.IO) { readPicture(source) { container.photos.save(it, used) } }
+            if (id == null) send(LauncherEvent.Message("Bu resim açılamadı; başka birini dene")) else setWidgetText(widgetId, id)
+        }
+    }
+
+    /** What [keep] makes of the picture; null when it cannot be read. */
+    private fun <T> readPicture(source: Uri, keep: (ByteArray) -> T): T? = try {
+        val input = container.application.contentResolver.openInputStream(source) ?: throw IOException("no stream")
+        keep(input.use { it.readAtMost(OwnPictures.MAX_BYTES) } ?: throw IOException("too big"))
+    } catch (e: IOException) {
+        null
+    } catch (e: RuntimeException) { // whatever the gallery throws across
+        null
+    } catch (e: OutOfMemoryError) {
+        null
+    }
+
+    /** The user chose a picture for the app or the photo widget they were changing. */
     fun useIconPicture(source: Uri) {
+        photoFor?.let {
+            photoFor = null
+            return usePhoto(it, source)
+        }
         val key = pictureFor ?: return send(LauncherEvent.Message("Resim alınamadı; yeniden dene"))
         pictureFor = null
         val used = _uiState.value.settings.appIcons.values.mapNotNullTo(HashSet()) { (OwnIcon.of(it) as? OwnIcon.Picture)?.id }
         viewModelScope.launch {
-            val icon = withContext(Dispatchers.IO) {
-                try {
-                    val input = container.application.contentResolver.openInputStream(source) ?: throw IOException("no stream")
-                    val bytes = input.use { it.readAtMost(OwnPictures.MAX_BYTES) } ?: throw IOException("too big")
-                    container.ownPictures.save(bytes, used)
-                } catch (e: IOException) {
-                    null
-                } catch (e: RuntimeException) { // whatever the gallery throws across
-                    null
-                } catch (e: OutOfMemoryError) {
-                    null
-                }
-            }
+            val icon = withContext(Dispatchers.IO) { readPicture(source) { container.ownPictures.save(it, used) } }
             if (icon == null) return@launch send(LauncherEvent.Message("Bu resim açılamadı; başka birini dene"))
             if (_uiState.value.overlay == Overlay.ChangeIcon(key)) dismissOverlay()
             updateSettings { it.copy(appIcons = it.appIcons + (key to icon.text)) }
@@ -1512,6 +1536,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         dismissOverlay()
         scrollToItem(widget.id)
         // These say nothing yet.
+        if (type == BuiltInWidgetType.PHOTO) pickPhoto(widget.id)
         if (type == BuiltInWidgetType.NOTE || type == BuiltInWidgetType.TODO || type == BuiltInWidgetType.TIMETABLE || type == BuiltInWidgetType.COUNTDOWN) _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
     }
 

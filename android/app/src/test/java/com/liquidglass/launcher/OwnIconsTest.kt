@@ -172,4 +172,24 @@ class OwnIconsTest : LauncherFlows() {
         for (icon in listOf(OwnIcon.FromPack("a.b", "c_d"), OwnIcon.Picture("12ab-34"))) assertEquals(icon, OwnIcon.of(icon.text))
         for (bad in listOf("", "pack:", "pack:a", "pack:a/", "picture:", "picture:../../x", "mavi")) assertNull(bad, OwnIcon.of(bad))
     }
+
+    @Test
+    fun aPhotoHangsOnTheHomeScreen() = launcher {
+        vm.addBuiltInWidget(com.liquidglass.launcher.model.BuiltInWidgetType.PHOTO, 4, 2)
+        settle()
+        picture("photo-empty")
+        fun photo() = state.layout.pages.flatMap { it.items }.filterIsInstance<com.liquidglass.launcher.model.HomeItem.BuiltInWidget>().single { it.type == com.liquidglass.launcher.model.BuiltInWidgetType.PHOTO }
+        val uri = Uri.parse("content://gallery/photo")
+        shadowOf(app.contentResolver).registerInputStream(uri, png(1600, 800) { x -> if (x < 800) Color.RED else Color.BLUE }.inputStream())
+        vm.useIconPicture(uri)
+        waitFor("the photo") { photo().text.isNotEmpty() }
+        waitFor("it to be read") { settle(); app.container.photos.ready(photo().text) != null }
+        settle()
+        picture("photo")
+        val kept = checkNotNull(app.container.photos.load(photo().text))
+        assertEquals("the whole picture, made smaller", 1280 to 640, kept.width to kept.height)
+        assertTrue("no icon was changed", state.settings.appIcons.isEmpty())
+        assertNull(app.container.photos.load("../ikonlar/x"))
+        assertNull(app.container.photos.load("0"))
+    }
 }

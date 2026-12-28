@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.ui.widgets.LocalPhotos
 import com.liquidglass.launcher.ui.screens.settings.WallpapersSheet
 import com.liquidglass.launcher.ui.widgets.LocalHomeLists
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -460,6 +461,7 @@ fun HomeScreen(
             LocalWorldCities provides state.settings.worldCities,
             LocalAppSuggestions provides suggestions,
             LocalWidgetText provides viewModel::setWidgetText,
+            LocalPhotos provides viewModel.photos,
             LocalHomeLists provides remember(state.layout) { LayoutEngine.widgets(state.layout).filterIsInstance<HomeItem.BuiltInWidget>() },
             LocalLockScreen provides if (ScreenLockService.SUPPORTED) viewModel::lockNow else null,
             LocalNotificationHub provides viewModel.notificationHub,

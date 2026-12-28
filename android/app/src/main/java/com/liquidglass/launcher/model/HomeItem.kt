@@ -12,6 +12,7 @@ enum class BuiltInWidgetType(val displayName: String, val description: String) {
     CALENDAR("Takvim", "İçinde bulunduğun ay; dokununca takvim açılır"),
     WORLD_CLOCK("Dünya Saati", "Dört şehirde saat; dokununca şehirleri seçersin"),
     NOTE("Not", "Ana ekranda duran bir not; dokununca yazarsın"),
+    PHOTO("Fotoğraf", "Galerinden seçtiğin bir resim; dokununca değiştirirsin"),
     COUNTDOWN("Geri Sayım", "Seçtiğin güne kaç gün kaldığı"),
     PHONE_STATE("Telefon Durumu", "Depolama ve bellek; dokununca depolama ayarı açılır"),
     SUGGESTIONS("Öneriler", "Bu saatlerde en çok açtığın uygulamalar"),
@@ -101,7 +102,7 @@ sealed interface HomeItem {
         override val y: Int = 0,
         override val spanX: Int = 4,
         override val spanY: Int = 2,
-        /** What a note says, what is on a list ([TodoList]), or what a countdown is for. */
+        /** What a note says, what is on a list ([TodoList]), what a countdown is for, or which photo it is. */
         val text: String = "",
         /** The day of a countdown, counted from 1970. */
         val day: Long? = null,
