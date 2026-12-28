@@ -462,4 +462,21 @@ val activity = ActivityInfo().apply {
         assertEquals(2 to 2, com.liquidglass.launcher.ui.widgets.controlGrid(150f, 150f, 8))
         assertEquals(1 to 1, com.liquidglass.launcher.ui.widgets.controlGrid(40f, 30f, 8))
     }
+
+    @Test fun aTimerIsOneTapAway() = launcher {
+        vm.addBuiltInWidget(BuiltInWidgetType.TIMERS, 4, 2)
+        settle()
+        picture("timers")
+        val shadow = org.robolectric.Shadows.shadowOf(app)
+        generateSequence { shadow.nextStartedActivity }.count()
+        rule.onNodeWithContentDescription("25 dakikalık zamanlayıcı").performTouchInput { down(center); up() }
+        settle()
+        val started = shadow.nextStartedActivity
+        assertEquals(android.provider.AlarmClock.ACTION_SET_TIMER, started?.action)
+        assertEquals(1500, started?.getIntExtra(android.provider.AlarmClock.EXTRA_LENGTH, 0))
+        vm.resizeWidget(widget(BuiltInWidgetType.TIMERS).id, 2, 1)
+        settle()
+        picture("timers-small")
+        assertEquals(listOf(5, 10, 25), com.liquidglass.launcher.ui.widgets.timersFor(3))
+    }
 }
