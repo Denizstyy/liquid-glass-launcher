@@ -321,7 +321,7 @@ private fun BuiltInPickerCard(type: BuiltInWidgetType, onAdd: (BuiltInWidgetType
             Text(type.description, color = style.secondaryContent, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(10.dp))
             // Scaled glass would look up the wallpaper at the wrong place, so the previews go without it.
-            CompositionLocalProvider(LocalGlassBackdrop provides GlassBackdrop.None, LocalAppSuggestions provides LocalAppSuggestions.current.copy(onTap = null)) {
+            CompositionLocalProvider(LocalGlassBackdrop provides GlassBackdrop.None, LocalAppSuggestions provides LocalAppSuggestions.current.copy(onTap = null), LocalControlsWork provides false) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
                     Box(Modifier.miniature(DpSize(150.dp, 150.dp), 96.dp)) {
                         BuiltInGlassWidget(sample(type, 2), onOpenSearch = {}, modifier = Modifier.fillMaxSize())

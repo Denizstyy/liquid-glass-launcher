@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 
 /** What each release brought, newest first. A test keeps the first one at the version being built. */
 internal val NEWS: List<Pair<String, List<Tip>>> = listOf(
+    "1.42.0" to listOf(
+        Tip("Kontroller widget'ı", "Fener, titreşim, Wi-Fi, ses, kamera ve ekranı kilitleme tek dokunuşta."),
+    ),
     "1.41.0" to listOf(
         Tip("Tini'yi rahat oku", "Yanıt yazılırken yukarı kaydırınca sohbet artık seni en alta geri götürmez."),
         Tip("Güncelleme kendiliğinden iniyor", "Wi-Fi'dayken yeni sürüm artık gerçekten kendisi iner; sana yalnızca yüklemeyi onaylamak kalır."),

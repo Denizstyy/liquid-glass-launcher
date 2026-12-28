@@ -430,4 +430,36 @@ val activity = ActivityInfo().apply {
         settle()
         picture("timetable-small")
     }
+
+    @Test fun controlsDoWhatTheySay() = launcher {
+        vm.addBuiltInWidget(BuiltInWidgetType.CONTROLS, 4, 2)
+        settle()
+        fun press(name: String) {
+            rule.onNodeWithContentDescription(name).performTouchInput { down(center); up() }
+            settle()
+        }
+        val shadow = org.robolectric.Shadows.shadowOf(app)
+        generateSequence { shadow.nextStartedActivity }.count()
+        press("Bluetooth")
+        assertEquals(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS, shadow.nextStartedActivity?.action)
+        val audio = app.getSystemService(android.media.AudioManager::class.java)
+        audio.ringerMode = android.media.AudioManager.RINGER_MODE_NORMAL
+        press("Titreşim")
+        assertEquals(android.media.AudioManager.RINGER_MODE_VIBRATE, audio.ringerMode)
+        press("Titreşim")
+        assertEquals(android.media.AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
+        picture("controls")
+        press("Kilitle")
+        assertEquals("the way to allow it", Overlay.ScreenLockAccess(fromSettings = false), state.overlay)
+        vm.dismissOverlay()
+        vm.resizeWidget(widget(BuiltInWidgetType.CONTROLS).id, 2, 1)
+        settle()
+        picture("controls-small")
+    }
+
+    @Test fun controlsFillTheirPlace() {
+        assertEquals(4 to 2, com.liquidglass.launcher.ui.widgets.controlGrid(340f, 170f, 8))
+        assertEquals(2 to 2, com.liquidglass.launcher.ui.widgets.controlGrid(150f, 150f, 8))
+        assertEquals(1 to 1, com.liquidglass.launcher.ui.widgets.controlGrid(40f, 30f, 8))
+    }
 }

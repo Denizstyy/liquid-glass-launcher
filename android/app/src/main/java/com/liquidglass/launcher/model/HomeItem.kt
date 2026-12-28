@@ -17,10 +17,11 @@ enum class BuiltInWidgetType(val displayName: String, val description: String) {
     SUGGESTIONS("Öneriler", "Bu saatlerde en çok açtığın uygulamalar"),
     TODO("Yapılacaklar", "Dokununca işaretlenen bir liste"),
     TIMETABLE("Ders Programı", "Günün dersleri; şu anki ders ve kalan süre"),
+    CONTROLS("Kontroller", "Fener, titreşim, Wi-Fi, ses, ekranı kilitleme ve daha fazlası"),
     ;
 
     /** Has something of its own behind it; the others only have buttons. */
-    val opens: Boolean get() = this != MEDIA && this != SUGGESTIONS
+    val opens: Boolean get() = this != MEDIA && this != SUGGESTIONS && this != CONTROLS
 }
 
 /**

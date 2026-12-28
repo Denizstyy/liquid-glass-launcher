@@ -643,7 +643,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         BuiltInWidgetType.WORLD_CLOCK -> _uiState.update { it.copy(overlay = Overlay.WorldCities) }
         BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO, BuiltInWidgetType.TIMETABLE, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
         BuiltInWidgetType.PHONE_STATE -> send(LauncherEvent.StartIntent(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS), "Depolama ayarı açılamadı"))
-        BuiltInWidgetType.MEDIA, BuiltInWidgetType.SUGGESTIONS -> Unit
+        BuiltInWidgetType.MEDIA, BuiltInWidgetType.SUGGESTIONS, BuiltInWidgetType.CONTROLS -> Unit
     }
 
     /** Adds a city to the world clock or takes it off; a full clock takes no more. */
@@ -1680,6 +1680,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val state = _uiState.value
         if (!ScreenLockService.SUPPORTED || !state.settings.doubleTapLock) return
         if (state.isJiggleMode || state.isCodeMode || state.overlay != Overlay.None || state.openFolderId != null) return
+        lockNow()
+    }
+
+    fun lockNow() {
         when {
             ScreenLockService.lock() -> Unit
             ScreenLockService.isAllowed(container.application) ->
