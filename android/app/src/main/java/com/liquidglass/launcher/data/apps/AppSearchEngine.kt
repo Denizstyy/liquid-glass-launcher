@@ -32,14 +32,20 @@ data class SearchResults(
 object AppSearchEngine {
 
     private const val MAX_RESULTS = 24
+    private const val WELL_FITTING = 300
+    private const val MOST_USED = 99
     private val ACCENTS = Regex("\\p{Mn}+")
     private val turkish = Locale.forLanguageTag("tr-TR")
 
-    fun search(query: String, apps: List<AppInfo>): SearchResults {
+    /** [use] tells how much each app is opened, by key: among names that fit alike, the one used more comes first. */
+    fun search(query: String, apps: List<AppInfo>, use: Map<String, Float> = emptyMap()): SearchResults {
         val q = normalize(query)
         if (q.isEmpty()) return SearchResults(query = query)
+        val most = use.values.maxOrNull()?.takeIf { it > 0f } ?: 1f
         val scored = apps.mapNotNull { app ->
-            val score = score(q, app)
+            val fit = score(q, app)
+            // Less than what lies between two kinds of fit.
+            val score = if (fit < WELL_FITTING) fit else fit + ((use[app.key] ?: 0f) / most * MOST_USED).toInt()
             if (score > 0) app to score else null
         }.sortedWith(compareByDescending<Pair<AppInfo, Int>> { it.second }.thenBy { it.first.label.length })
         val ranked = scored.take(MAX_RESULTS).map { it.first }
@@ -141,13 +147,13 @@ object AppLibraryBuilder {
     private const val NEW_FOR_MS = 14 * 24 * 60 * 60 * 1000L
     private const val MAX_NEW = 8
 
-    fun build(apps: List<AppInfo>, now: Long = System.currentTimeMillis()): LibraryState {
+    /** In each category the apps opened most come first ([use], by key), then those updated last. */
+    fun build(apps: List<AppInfo>, now: Long = System.currentTimeMillis(), use: Map<String, Float> = emptyMap()): LibraryState {
         val new = apps.filter { !it.isPreinstalled && now - it.firstInstallTime < NEW_FOR_MS }.sortedByDescending { it.firstInstallTime }.take(MAX_NEW)
         val categories = AppCategory.entries.mapNotNull { category ->
             val inCategory = apps.filter { it.category == category }
-            // Most recently updated first, like the iOS "frequently used" ordering heuristic.
             if (inCategory.isEmpty()) null
-            else LibraryCategory(category, inCategory.sortedByDescending { it.lastUpdateTime })
+            else LibraryCategory(category, inCategory.sortedWith(compareByDescending<AppInfo> { use[it.key] ?: 0f }.thenByDescending { it.lastUpdateTime }))
         }
         val alphabetical = apps
             .groupBy { sectionLetter(it.label) }

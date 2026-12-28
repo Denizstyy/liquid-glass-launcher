@@ -33,6 +33,9 @@ data class AppHabits(
 
     fun without(key: String): AppHabits = if (key in opened) copy(opened = opened - key) else this
 
+    /** How much each app is used, whatever the hour. */
+    fun use(): Map<String, Float> = opened.mapValues { it.value.values.sum() }
+
     /** The apps most likely wanted at [hour], best first. */
     fun likelyAt(hour: Int): List<String> = opened.entries
         .map { (key, hours) -> key to hours.entries.fold(0f) { sum, (h, times) -> sum + times * nearness(h, hour) } }
