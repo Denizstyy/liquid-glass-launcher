@@ -2,7 +2,7 @@ package com.liquidglass.launcher
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.text.TextLayoutResult
 import com.liquidglass.launcher.model.BuiltInWidgetType
 import com.liquidglass.launcher.model.HomeItem
@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config
 class BigTextTest : LauncherFlows() {
     private fun assertWhole(text: String) {
         val results = mutableListOf<TextLayoutResult>()
-        val node = rule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        val node = rule.onAllNodesWithText(text, useUnmergedTree = true)[0].fetchSemanticsNode()
         node.config.getOrNull(SemanticsActions.GetTextLayoutResult)!!.action!!(results)
         val laidOut = results.single()
         assertFalse("\"$text\" ends in dots", laidOut.isLineEllipsized(0))
@@ -55,5 +55,17 @@ class BigTextTest : LauncherFlows() {
         vm.onItemTap(add(BuiltInWidgetType.TODO, 4, "Süt al"), null)
         settle()
         listOf("Bugün", "Yarın", "Haftaya").forEach(::assertWhole)
+    }
+
+    @Test fun choicesInTheSettingsCanBeRead() = launcher {
+        vm.openSettings()
+        settle()
+        listOf("Pil tasarrufunda", "Telefonunki", "DuckDuckGo").forEach(::assertWhole)
+    }
+
+    @Test fun bothSizesOfAWidgetCanBeRead() = launcher {
+        vm.openWidgetPicker()
+        settle()
+        listOf("Küçük 2×2", "Orta 4×2").forEach(::assertWhole)
     }
 }

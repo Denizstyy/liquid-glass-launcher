@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.components
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -237,7 +238,7 @@ fun GlassSegmentedControl(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         // With a large font the longer names shrink a little instead of being cut.
-                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
+                        autoSize = TextAutoSize.StepBased(minFontSize = with(LocalDensity.current) { 9.dp.toSp() }, maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
                         modifier = Modifier.padding(horizontal = 6.dp),
                     )
                 }

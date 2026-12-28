@@ -143,7 +143,9 @@ private fun ClockDateWidget(modifier: Modifier) {
             // The widget has a fixed place on the grid, so its clock follows that and not the font size.
             val roomForTime = if (compact) maxWidth.value - (if (amPm != null) 26f else 0f) else maxWidth.value * 0.58f / LocalDensity.current.fontScale.coerceIn(1f, 1.25f)
             val fitting = roomForTime / 2.6f
-            val byHeight = if (compact) (maxHeight.value * 0.36f).coerceIn(26f, 48f) else (maxHeight.value * 0.5f).coerceIn(34f, 72f)
+            val byHeight = if (compact) (maxHeight.value * 0.36f).coerceIn(26f, 48f) else (maxHeight.value * 0.5f).coerceIn(34f, 72f).coerceAtMost(maxHeight.value / 1.25f)
+            // On a phone held sideways the rows are low.
+            val roomForDate = maxHeight >= 46.dp * LocalDensity.current.fontScale
             val timeSize = with(LocalDensity.current) { minOf(byHeight, fitting).dp.toSp() }
             if (compact) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
@@ -152,7 +154,9 @@ private fun ClockDateWidget(modifier: Modifier) {
                         Text(time, color = style.content, fontSize = timeSize, lineHeight = timeSize * 1.2f, fontWeight = FontWeight.Light, maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline())
                         if (amPm != null) Text(" $amPm", color = style.secondaryContent, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline())
                     }
-                    Text(dateText, color = style.secondaryContent, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // The year goes first where there is little room.
+                    val date = if (this@BoxWithConstraints.maxWidth < 100.dp * LocalDensity.current.fontScale) dateText.substringBeforeLast(' ') else dateText
+                    Text(date, color = style.secondaryContent, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else {
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -162,7 +166,7 @@ private fun ClockDateWidget(modifier: Modifier) {
                     }
                     Column(Modifier.weight(1f).padding(start = 8.dp), horizontalAlignment = Alignment.End) {
                         Text(dayName, color = style.accent, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(dateText, color = style.secondaryContent, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, maxLines = 2)
+                        if (roomForDate) Text(dateText, color = style.secondaryContent, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, maxLines = 2)
                     }
                 }
             }

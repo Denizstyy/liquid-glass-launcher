@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.widgets
 
+import androidx.compose.foundation.layout.FlowRow
 import com.liquidglass.launcher.model.TodoList
 import androidx.compose.foundation.text.input.maxLengthTrim
 import com.liquidglass.launcher.ui.components.glassTapTarget
@@ -341,7 +342,7 @@ private fun BuiltInPickerCard(type: BuiltInWidgetType, onAdd: (BuiltInWidgetType
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassPillButton(onClick = { onAdd(type, 2, 2) }, text = "Küçük 2×2", glyph = Glyph.Plus)
                 GlassPillButton(onClick = { onAdd(type, 4, 2) }, text = "Orta 4×2", glyph = Glyph.Plus, accent = true)
             }
@@ -373,7 +374,7 @@ internal fun PickerSearchField(state: TextFieldState, name: String, hint: String
             modifier = Modifier.weight(1f).semantics { contentDescription = name },
             decorator = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
-                    if (state.text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = style.secondaryContent)
+                    if (state.text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = style.secondaryContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     inner()
                 }
             },

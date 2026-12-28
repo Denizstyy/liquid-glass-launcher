@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 
 /** What each release brought, newest first. A test keeps the first one at the version being built. */
 internal val NEWS: List<Pair<String, List<Tip>>> = listOf(
+    "1.61.0" to listOf(
+        Tip("Ayarlar büyük yazıda da okunur", "Seçenekler, widget seçici ve küçük saat, büyük yazı boyutunda kesilmeden sığar."),
+    ),
     "1.60.0" to listOf(
         Tip("Büyük yazı daha rahat okunur", "Telefonda yazı boyutunu büyüttüğünde ya da widget'ı küçülttüğünde başlıklar artık kesilmez, adlara da daha çok yer kalır."),
     ),
