@@ -1,5 +1,11 @@
 package com.liquidglass.launcher.ui.screens.assistant
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import com.liquidglass.launcher.ui.components.sheetWidth
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.semantics.semantics
@@ -22,7 +28,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -118,7 +123,8 @@ fun AssistantSheet(state: AssistantUiState, actions: AssistantActions) {
     Box(
         Modifier
             .fillMaxSize()
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.close() }
+            // Not clickable(): that would make the whole chat one single thing to a screen reader.
+            .pointerInput(actions) { detectTapGestures { actions.close() } }
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -130,7 +136,7 @@ fun AssistantSheet(state: AssistantUiState, actions: AssistantActions) {
                 .wrapContentWidth()
                 .sheetWidth()
                 .auroraRim(state.busy, width = 2.5.dp, corner = 32.dp)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
+                .pointerInput(Unit) { detectTapGestures { } },
             shape = RoundedCornerShape(32.dp),
             borderHighlightWidth = 1.2.dp,
             pressScaleFactor = 1f,
@@ -222,8 +228,16 @@ private fun Conversation(state: AssistantUiState, actions: AssistantActions, mod
     val style = LocalGlassStyle.current
     val listState = rememberLazyListState()
     val last = state.messages.lastOrNull()
-    LaunchedEffect(state.messages.size, last?.text?.length) {
-        if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.size - 1, Int.MAX_VALUE / 2)
+    // Whoever scrolls up to read on is left there until they come back down or something new is asked.
+    var follow by remember { mutableStateOf(true) }
+    val dragged by listState.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(dragged) { if (dragged) follow = false }
+    LaunchedEffect(listState) {
+        snapshotFlow { !listState.isScrollInProgress && !listState.canScrollForward }.collect { atEnd -> if (atEnd) follow = true }
+    }
+    LaunchedEffect(state.messages.size) { follow = true }
+    LaunchedEffect(state.messages.size, last?.text?.length, last?.streaming) {
+        if (follow && state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.size - 1, Int.MAX_VALUE / 2)
     }
     if (state.messages.isEmpty()) {
         Column(

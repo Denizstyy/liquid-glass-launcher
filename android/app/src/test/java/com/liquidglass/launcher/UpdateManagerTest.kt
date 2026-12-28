@@ -221,4 +221,26 @@ class UpdateManagerTest {
         assertEquals(BuildConfig.VERSION_NAME, com.liquidglass.launcher.ui.screens.settings.NEWS.first().first)
         assertEquals(com.liquidglass.launcher.ui.screens.settings.NEWS.size, com.liquidglass.launcher.ui.screens.settings.NEWS.distinctBy { it.first }.size)
     }
+
+    @Test fun onWifiAnUpdateComesByItself() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        // Without it Android refuses to say whether this is Wi-Fi, and nothing would ever be downloaded unasked.
+        val asked = app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
+        assertTrue(android.Manifest.permission.ACCESS_NETWORK_STATE in asked)
+
+        val network = org.robolectric.Shadows.shadowOf(app.getSystemService(android.net.ConnectivityManager::class.java))
+        fun on(type: Int) = network.setActiveNetworkInfo(org.robolectric.shadows.ShadowNetworkInfo.newInstance(android.net.NetworkInfo.DetailedState.CONNECTED, type, 0, true, android.net.NetworkInfo.State.CONNECTED))
+        on(android.net.ConnectivityManager.TYPE_MOBILE)
+        val outside = manager()
+        outside.checkIfDue(autoDownload = true)
+        outside.await { it is UpdateState.Available }
+        Thread.sleep(200)
+        assertTrue(outside.state.value is UpdateState.Available)
+
+        app.getSharedPreferences("updates", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        on(android.net.ConnectivityManager.TYPE_WIFI)
+        val home = manager()
+        home.checkIfDue(autoDownload = true)
+        home.await { it is UpdateState.ReadyToInstall }
+    }
 }

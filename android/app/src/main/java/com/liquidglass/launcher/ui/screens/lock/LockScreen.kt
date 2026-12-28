@@ -175,8 +175,8 @@ fun LockScreen(
 
     fun dragBy(deltaY: Float) {
         if (unlocking) return
-        val next = (progress.value - deltaY / heightHolder[0]).coerceIn(0f, 1f)
-        scope.launch { progress.snapTo(next) }
+        // Read when it is applied: two moves can come before the first one is.
+        scope.launch { progress.snapTo((progress.value - deltaY / heightHolder[0]).coerceIn(0f, 1f)) }
     }
 
     // Lets leftover upward scroll of the notification list drive the unlock gesture.
