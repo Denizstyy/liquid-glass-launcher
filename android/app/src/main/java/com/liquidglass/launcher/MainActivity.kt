@@ -11,6 +11,7 @@ import com.liquidglass.launcher.data.notifications.LauncherNotificationListener
 import com.liquidglass.launcher.lock.ScreenLockService
 import androidx.core.net.toUri
 import android.app.ActivityOptions
+import android.app.KeyguardManager
 import android.app.SearchManager
 import android.app.WallpaperManager
 import android.appwidget.AppWidgetManager
@@ -90,6 +91,10 @@ class MainActivity : ComponentActivity() {
     private val postNotificationsLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         container.lockScreenController.refreshPermissions()
         continueLockScreenSetup()
+    }
+
+    private val ownerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        viewModel.ownerConfirmed(result.resultCode == RESULT_OK)
     }
 
     private val saveBackupLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -211,6 +216,7 @@ class MainActivity : ComponentActivity() {
                     toast("“${event.item.label}” artık açılamıyor; uygulaması onu kaldırmış olabilir")
                 }
             }
+            is LauncherEvent.AskOwner -> askOwner(event.why)
             is LauncherEvent.LaunchShortcut -> if (!container.appShortcuts.start(event.shortcut)) toast("Kısayol açılamadı")
             is LauncherEvent.Uninstall -> safeStart(
                 Intent(Intent.ACTION_DELETE, Uri.fromParts("package", event.app.packageName, null))
@@ -276,6 +282,19 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch { container.appRepository.refreshAll() }
         } catch (e: SecurityException) {
             toast("${app.label} başlatma izni yok")
+        }
+    }
+
+    /** The phone's own question for fingerprint, PIN or pattern; without a screen lock there is nothing to ask. */
+    @Suppress("DEPRECATION") // Its successor needs one path more for each of three Android versions.
+    private fun askOwner(why: String) {
+        val question = getSystemService(KeyguardManager::class.java)?.createConfirmDeviceCredentialIntent(why, "Devam etmek için ekran kilidini aç")
+        if (question == null) return viewModel.ownerConfirmed(true)
+        try {
+            ownerLauncher.launch(question)
+        } catch (e: ActivityNotFoundException) {
+            viewModel.ownerConfirmed(false)
+            toast("Ekran kilidi sorulamadı")
         }
     }
 

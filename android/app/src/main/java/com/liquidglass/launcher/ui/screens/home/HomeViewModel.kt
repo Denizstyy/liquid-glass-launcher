@@ -2,6 +2,7 @@ package com.liquidglass.launcher.ui.screens.home
 
 import com.liquidglass.launcher.model.SwipeDownAction
 import android.provider.AlarmClock
+import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
@@ -201,6 +202,8 @@ sealed interface LauncherEvent {
     data class LaunchApp(val app: AppInfo, val sourceBounds: Rect?) : LauncherEvent
     data class LaunchPinned(val item: HomeItem.Shortcut, val sourceBounds: Rect?) : LauncherEvent
     data class LaunchShortcut(val shortcut: AppShortcut) : LauncherEvent
+    /** Asks for the phone's own screen lock, for [HomeViewModel.ownerConfirmed]; [why] is shown with it. */
+    data class AskOwner(val why: String) : LauncherEvent
     data class Uninstall(val app: AppInfo) : LauncherEvent
     data class OpenAppDetails(val packageName: String) : LauncherEvent
     data class ScrollToPage(val page: Int, val animate: Boolean) : LauncherEvent
@@ -292,7 +295,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             if (app == null) {
                 null
             } else {
-                _events.trySend(LauncherEvent.LaunchApp(app, null))
+                send(LauncherEvent.LaunchApp(app, null))
                 app.label
             }
         },
@@ -459,11 +462,12 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private suspend fun onAppsChanged(snapshot: AppsSnapshot) {
         // An app stays hidden, and keeps the name it was given, when its launcher entry is renamed.
         val own = _uiState.value.settings
-        val heirs = LayoutEngine.heirsOf(own.hiddenApps + own.appNames.keys + own.appIcons.keys + own.appCategories.keys, _uiState.value.layout.knownAppKeys, snapshot.byKey.keys)
+        val heirs = LayoutEngine.heirsOf(own.hiddenApps + own.lockedApps + own.appNames.keys + own.appIcons.keys + own.appCategories.keys, _uiState.value.layout.knownAppKeys, snapshot.byKey.keys)
         if (heirs.isNotEmpty()) {
             updateSettings {
                 it.copy(
                     hiddenApps = it.hiddenApps.map { key -> heirs[key] ?: key },
+                    lockedApps = it.lockedApps.map { key -> heirs[key] ?: key },
                     appNames = it.appNames.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, name) -> (heirs[key] ?: key) to name },
                     appCategories = it.appCategories.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, category) -> (heirs[key] ?: key) to category },
                     appIcons = it.appIcons.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, icon) -> (heirs[key] ?: key) to icon },
@@ -515,7 +519,51 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         _uiState.value.apps[appKey]?.category?.displayName ?: "Klasör"
 
     private fun send(event: LauncherEvent) {
-        _events.trySend(event)
+        val locked = lockedBy(event)
+        if (locked == null) _events.trySend(event) else askOwner("$locked kilitli") { _events.trySend(event) }
+    }
+
+    /** The name of the locked app that [event] would open. */
+    private fun lockedBy(event: LauncherEvent): String? {
+        val locked = _uiState.value.settings.lockedApps
+        if (locked.isEmpty()) return null
+        fun of(packageName: String) = locked.firstOrNull { it.substringBefore('/') == packageName }?.let { _uiState.value.apps[it]?.label ?: "Uygulama" }
+        return when (event) {
+            is LauncherEvent.LaunchApp -> event.app.label.takeIf { event.app.key in locked }
+            is LauncherEvent.LaunchPinned -> of(event.item.packageName)
+            is LauncherEvent.LaunchShortcut -> of(event.shortcut.info.`package`)
+            else -> null
+        }
+    }
+
+    /** What waits for the owner's yes; a later question replaces it. */
+    private var forOwner: (() -> Unit)? = null
+
+    private fun askOwner(why: String, then: () -> Unit) {
+        forOwner = then
+        _events.trySend(LauncherEvent.AskOwner(why))
+    }
+
+    /** The phone's screen lock was opened for the last [LauncherEvent.AskOwner], or not. */
+    fun ownerConfirmed(yes: Boolean) {
+        val then = forOwner ?: return
+        forOwner = null
+        if (yes) then()
+    }
+
+    fun lockApp(app: AppInfo) {
+        closeAppMenu()
+        if (container.application.getSystemService(KeyguardManager::class.java)?.isDeviceSecure != true) {
+            send(LauncherEvent.Message("Önce telefonun ayarlarından bir ekran kilidi (PIN, desen ya da şifre) koy"))
+            return
+        }
+        updateSettings { it.copy(lockedApps = it.lockedApps + app.key) }
+        send(LauncherEvent.Message("“${app.label}” buradan açılırken ekran kilidini soracak"))
+    }
+
+    fun unlockApp(app: AppInfo) {
+        closeAppMenu()
+        askOwner("${app.label}: kilidi kaldır") { updateSettings { it.copy(lockedApps = it.lockedApps - app.key) } }
     }
 
     // ------------------------------------------------------------------ item interaction
@@ -907,6 +955,18 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun openPages() = _uiState.update { it.copy(overlay = Overlay.Pages) }
 
     fun movePage(from: Int, to: Int) = mutateLayout { LayoutEngine.movePage(it, from, to) }
+
+    /** Apps of one category on a page go into a folder of its name; an app alone in its category stays out. */
+    fun folderPage(index: Int) {
+        val state = _uiState.value
+        val apps = state.layout.pages.getOrNull(index)?.items?.filterIsInstance<HomeItem.App>().orEmpty()
+        val groups = apps.filter { it.appKey in state.apps }.groupBy { state.apps.getValue(it.appKey).category }.values.filter { it.size > 1 }
+        if (groups.isEmpty()) return send(LauncherEvent.Message("Bu sayfada aynı kategoriden iki uygulama yok"))
+        mutateLayout { layout ->
+            val grouped = groups.fold(layout) { rest, group -> LayoutEngine.groupIntoFolder(rest, group.map { it.id }, ::folderNameFor) ?: rest }
+            LayoutEngine.tidyPage(grouped, index, state.grid)
+        }
+    }
 
     fun tidyPage(index: Int, byName: Boolean) {
         val apps = _uiState.value.apps
@@ -1301,7 +1361,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val before = _uiState.value
         viewModelScope.launch { remember(always = true, before) }
         // Hidden and renamed apps are the user's own work, like the folders; a reset must not show what was hidden.
-        updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked, hiddenApps = it.hiddenApps, appNames = it.appNames, appIcons = it.appIcons, appCategories = it.appCategories) }
+        updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked, hiddenApps = it.hiddenApps, lockedApps = it.lockedApps, appNames = it.appNames, appIcons = it.appIcons, appCategories = it.appCategories) }
         _uiState.update { it.copy(overlay = Overlay.Settings) }
         send(LauncherEvent.Message("Ayarlar varsayılana döndürüldü"))
     }

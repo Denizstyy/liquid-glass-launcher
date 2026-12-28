@@ -51,6 +51,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -326,6 +329,7 @@ fun PagesSheet(
     grid: GridConfig,
     onMove: (from: Int, to: Int) -> Unit,
     onTidy: (index: Int, byName: Boolean) -> Unit,
+    onFolders: (index: Int) -> Unit,
     onUndo: (List<HomePage>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -348,6 +352,9 @@ fun PagesSheet(
                             if (page.items.count { !it.isWidget } > 1) {
                                 GlassPillButton(onClick = { onTidy(index, false) }, text = "Topla", contentDescription = "${index + 1}. sayfadaki boşlukları kapat")
                                 GlassPillButton(onClick = { onTidy(index, true) }, text = "A-Z", contentDescription = "${index + 1}. sayfayı ada göre sırala")
+                            }
+                            if (page.items.count { it is HomeItem.App } > 1) {
+                                GlassPillButton(onClick = { onFolders(index) }, text = "Klasörle", contentDescription = "${index + 1}. sayfadaki uygulamaları kategorilerine göre klasörle")
                             }
                         }
                     }
@@ -400,6 +407,8 @@ data class AppPlace(
     val dockHasRoom: Boolean = false,
     /** The home screen is locked: nothing on it moves or goes. */
     val locked: Boolean = false,
+    /** The app opens only with the phone's screen lock. */
+    val appLocked: Boolean = false,
 )
 
 fun appPlace(layout: LauncherLayout, menu: Overlay.AppActions, grid: GridConfig, locked: Boolean = false): AppPlace = AppPlace(
@@ -427,6 +436,8 @@ interface AppActions {
     fun changeIcon()
     fun changeCategory()
     fun hide()
+    fun lock()
+    fun unlock()
     fun appDetails()
     fun uninstall()
     fun dismiss()
@@ -442,6 +453,8 @@ fun AppActionsSheet(app: AppInfo?, place: AppPlace, notifications: List<LockNoti
             GlassPillButton(onClick = actions::dismiss, text = "Tamam", modifier = Modifier.fillMaxWidth())
             return@GlassAlert
         }
+        // Seldom wanted, and too many to show at once above an app's own shortcuts.
+        var making by remember(app.key) { mutableStateOf(false) }
         AppIconImage(app, 56.dp)
         Text(app.label, style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
         Column {
@@ -460,10 +473,19 @@ fun AppActionsSheet(app: AppInfo?, place: AppPlace, notifications: List<LockNoti
             if (place.inFolder && !place.locked) GlassActionRow("Klasörden Çıkar", actions::takeOutOfFolder, glyph = Glyph.Minus)
             if (place.heldOnHome && !place.inFolder && !place.locked) GlassActionRow("Ana Ekrandan Kaldır", actions::removeFromHome, glyph = Glyph.Minus)
             if (place.heldOnHome && !place.locked) GlassActionRow("Ana Ekranı Düzenle", actions::editHome, glyph = Glyph.Grid)
-            GlassActionRow("Yeniden Adlandır", actions::rename, glyph = Glyph.Pencil)
-            GlassActionRow("İkonu Değiştir", actions::changeIcon, glyph = Glyph.Wallpaper)
-            GlassActionRow("Kategorisini Değiştir", actions::changeCategory, glyph = Glyph.Widget)
-            GlassActionRow("Gizle", actions::hide, glyph = Glyph.Hidden)
+            if (!making) {
+                GlassActionRow("Kişiselleştir", { making = true }, glyph = Glyph.Pencil)
+            } else {
+                GlassActionRow("Yeniden Adlandır", actions::rename, glyph = Glyph.Pencil)
+                GlassActionRow("İkonu Değiştir", actions::changeIcon, glyph = Glyph.Wallpaper)
+                GlassActionRow("Kategorisini Değiştir", actions::changeCategory, glyph = Glyph.Widget)
+                GlassActionRow("Gizle", actions::hide, glyph = Glyph.Hidden)
+                if (place.appLocked) {
+                    GlassActionRow("Kilidini Kaldır", actions::unlock, glyph = Glyph.LockOpen)
+                } else {
+                    GlassActionRow("Kilitle", actions::lock, glyph = Glyph.LockClosed)
+                }
+            }
             GlassActionRow("Uygulama Bilgisi", actions::appDetails, glyph = Glyph.List)
             if (!app.isSystemApp) GlassActionRow("Uygulamayı Sil", actions::uninstall, glyph = Glyph.Trash, destructive = true)
         }

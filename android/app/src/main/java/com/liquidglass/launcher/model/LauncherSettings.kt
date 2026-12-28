@@ -33,6 +33,8 @@ data class LauncherSettings(
     val swipeUpLibrary: Boolean = true,
     /** Keys of apps kept out of the App Library, search and Tini. */
     val hiddenApps: List<String> = emptyList(),
+    /** Keys of apps that the launcher opens only for whoever can unlock the phone. */
+    val lockedApps: List<String> = emptyList(),
     /** Names the user gave to apps, by key. */
     val appNames: Map<String, String> = emptyMap(),
     /** Icons picked for single apps, by app key: see OwnIcon. */
@@ -105,6 +107,7 @@ data class LauncherSettings(
         dockIconScale = dockIconScale.finiteOr(1f).coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE),
         worldCities = WorldCity.of(worldCities).map { it.name },
         hiddenApps = hiddenApps.distinct(),
+        lockedApps = lockedApps.distinct(),
         appNames = appNames.mapValues { it.value.trim().take(MAX_APP_NAME) }.filterValues { it.isNotEmpty() },
         appCategories = appCategories.filterValues { AppCategory.named(it) != null },
         iconPackPackage = iconPackPackage?.takeIf { it.isNotBlank() },

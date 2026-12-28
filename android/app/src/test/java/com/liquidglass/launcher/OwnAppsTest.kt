@@ -45,6 +45,8 @@ class OwnAppsTest : LauncherFlows() {
         vm.showAppActions(game)
         settle()
         picture("own-menu")
+        rule.onNodeWithText("Kişiselleştir").performClick()
+        settle()
         rule.onNodeWithText("Gizle").performClick()
         waitFor("the library lets go of it") { !inLibrary(game.key) }
         assertFalse(game.key in LayoutEngine.keysOnHome(state.layout))

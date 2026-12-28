@@ -33,7 +33,7 @@ object PhoneBackup {
 
     /**
      * Everything the user sets up. Left out: codeMode, a passing state, whether this phone was
-     * already asked for a permission, and the hidden apps: people may pass the file on. A new setting has to be added to one of the two; a test reminds.
+     * already asked for a permission, and the hidden and locked apps: people may pass the file on. A new setting has to be added to one of the two; a test reminds.
      */
     val KEYS = setOf(
         "blurIntensity", "refractionStrength", "glassAlpha", "rimIntensity", "gridPreset", "iconScale", "iconShape", "iconLook",
@@ -44,7 +44,7 @@ object PhoneBackup {
         "motionLevel", "assistantEnabled", "tiniKeepLoaded", "autoUpdate",
         "dockStyle", "dockIconScale", "swipeUpLibrary", "swipeDown", "autoRotate", "appNames", "appIcons", "appCategories", "lockLayout", "addNewApps", "worldCities", "searchAnswers", "searchPhoneSettings", "searchRecents", "searchWeb",
     )
-    val LEFT_OUT = setOf("codeMode", "wallpaperPermissionAsked", "hiddenApps")
+    val LEFT_OUT = setOf("codeMode", "wallpaperPermissionAsked", "hiddenApps", "lockedApps")
 
     fun create(
         settings: LauncherSettings,

@@ -13,7 +13,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import com.liquidglass.launcher.model.HomeItem
+import com.liquidglass.launcher.ui.screens.home.DragPayload
+import com.liquidglass.launcher.ui.screens.home.DragSource
+import com.liquidglass.launcher.ui.screens.home.DropTarget
 import com.liquidglass.launcher.ui.screens.home.Overlay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -86,5 +90,61 @@ class WidgetTouchTest : LauncherFlows() {
     @Test fun aWidgetWithNothingToScrollLeavesThePullToSearch() = launcher {
         withWidget({ View(it).apply { setOnClickListener { } } }) { pull(it, 500f) }
         assertEquals(Overlay.Search, vm.uiState.value.overlay)
+    }
+
+    @Test fun nothingInAWidgetIsPressedByOtherGestures() = launcher {
+        var pressed = 0
+        val button = { context: Context -> View(context).apply { setOnClickListener { pressed++ } } }
+        // Swiped sideways: the next page.
+        withWidget(button) {
+            down(it)
+            repeat(12) { moveBy(Offset(-width * 0.06f, 0f)) }
+            up()
+        }
+        page(2, of = 2).assertExists()
+        rule.onRoot().performTouchInput { swipeRight(startX = width * 0.1f, endX = width * 0.9f) }
+        settle()
+        page(1, of = 2).assertExists()
+        assertEquals("while swiping", 0, pressed)
+
+        // Held: edit mode, in which a tap is not for the widget either.
+        rule.onRoot().performTouchInput { down(at) }
+        rule.mainClock.advanceTimeBy(800)
+        rule.onRoot().performTouchInput { up() }
+        settle()
+        assertTrue(vm.uiState.value.isJiggleMode)
+        rule.onRoot().performTouchInput { down(at); advanceEventTime(50); up() }
+        settle()
+        assertEquals("in edit mode", 0, pressed)
+        vm.exitJiggle()
+        settle()
+        rule.onRoot().performTouchInput { down(at); advanceEventTime(50); up() }
+        settle()
+        assertEquals("and again after it", 1, pressed)
+    }
+
+    @Test fun aWidgetInAStackIsPressedAndSwipedAway() = launcher {
+        var pressed = 0
+        withWidget({ View(it).apply { setOnClickListener { pressed++ } } }) { }
+        val widget = vm.uiState.value.layout.pages.flatMap { it.items }.first { it is HomeItem.AndroidWidget }
+        val clock = vm.uiState.value.layout.pages.flatMap { it.items }.first { it is HomeItem.BuiltInWidget }
+        // The clock goes under it, where it stands.
+        vm.onDrop(DragPayload(clock, DragSource.Page(0)), DropTarget.Cell(0, widget.x, widget.y, widget.id))
+        settle()
+        val stack = vm.uiState.value.layout.pages.flatMap { it.items }.filterIsInstance<HomeItem.WidgetStack>().single()
+        assertEquals(1, stack.shown)
+        rule.onRoot().performTouchInput { pull(at, 500f) }
+        settle()
+        settle()
+        assertEquals(0, vm.uiState.value.layout.pages.flatMap { it.items }.filterIsInstance<HomeItem.WidgetStack>().single().shown)
+        assertEquals("not by the swipe", 0, pressed)
+        scenario.onActivity { activity ->
+            // Stacked, the widget got a view of its own again.
+            hostViews(activity.window.decorView).single().addView(View(activity).apply { setOnClickListener { pressed++ } }, ViewGroup.LayoutParams(-1, -1))
+        }
+        settle()
+        rule.onRoot().performTouchInput { down(at); advanceEventTime(50); up() }
+        settle()
+        assertEquals("in front", 1, pressed)
     }
 }

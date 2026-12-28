@@ -3,6 +3,8 @@ package com.liquidglass.launcher
 import com.liquidglass.launcher.data.notifications.LockVisibility
 import com.liquidglass.launcher.data.notifications.RawNotification
 import org.junit.Assert.assertFalse
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import com.liquidglass.launcher.ui.screens.home.Overlay
 import androidx.compose.ui.semantics.SemanticsActions
@@ -56,6 +58,25 @@ class ArrangingFlowsTest : LauncherFlows() {
         midway()
         rule.onRoot().performTouchInput { up() }
         settle()
+    }
+
+    @Test fun aPageIsPutIntoFoldersByCategory() = launcher {
+        vm.resizeWidget(vm.uiState.value.layout.pages[0].items.first().id, 4, 2)
+        (listOf("Notlar") + (1..4).map { "Oyun $it" }).forEach { vm.addToHome(appOf(it).key) }
+        val before = vm.uiState.value.layout
+        vm.openPages()
+        settle()
+        rule.onNode(hasContentDescription("1. sayfadaki uygulamaları kategorilerine göre klasörle")).performClick()
+        settle()
+        picture("pages-folders")
+        val items = vm.uiState.value.layout.pages[0].items
+        val folder = items.filterIsInstance<HomeItem.Folder>().single()
+        assertEquals("Oyunlar", folder.folder.name)
+        assertEquals((1..4).map { appOf("Oyun $it").key }.toSet(), folder.folder.appKeys.toSet())
+        assertEquals("alone in its category", listOf(appOf("Notlar").key), items.filterIsInstance<HomeItem.App>().map { it.appKey })
+        rule.onNodeWithText("Değişiklikleri geri al").performClick()
+        settle()
+        assertEquals(before.pages, vm.uiState.value.layout.pages)
     }
 
     @Test fun anAppInAFolderHasItsMenuWithoutBeingHeld() = launcher {

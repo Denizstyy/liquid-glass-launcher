@@ -42,6 +42,10 @@ private val TIPS: List<Pair<String, List<Tip>>> = listOf(
         Tip("A–Z listesinin kenarı", "Parmağını harflerde kaydırınca o harfe atlar."),
         Tip("Son Yüklenenler", "Son iki haftada yüklenen uygulamalar en başta durur."),
     ),
+    "Gizlilik" to listOf(
+        Tip("Simgeye basılı tut, Kişiselleştir, Kilitle", "Uygulama buradan ekran kilidiyle açılır. Bildirimden ve son uygulamalardan yine kilitsiz açılır."),
+        Tip("Simgeye basılı tut, Kişiselleştir, Gizle", "Uygulama her yerden kaybolur; Ayarlar'dan geri gelir."),
+    ),
     "Bir şey ters giderse" to listOf(
         Tip("Geri al", "Kaldırdığın simge birkaç saniye içinde geri gelir."),
         Tip("Önceki ana ekranlar", "Ayarlar › Yedekleme'de ana ekranının son hâlleri durur."),
