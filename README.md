@@ -2,9 +2,13 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.49.0 ile gelenler
+## Android 1.50.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Ödevlere gün:** Yapılacaklar listesindeki bir satıra "Fizik ödevi 15 ocak" gibi gün yazabilirsiniz ya da düzenlerken Bugün, Yarın, Haftaya düğmelerine dokunabilirsiniz. Ne kadar kaldığı yanında görünür (bugün, yarın, 3 gün, 2 gün geçti) ve en yakını üste çıkar. Tini'ye sorunca da günüyle söyler.
+
+### 1.49.0 ile gelmişti
 
 - **Odak modu:** seçtiğiniz uygulamalar açılmadan önce 5 saniye bekletip "gerçekten açmak istiyor musun?" diye sorar. İsterseniz 5 dakikalığına açarsınız. Kapalı, her zaman ya da yalnızca "Ders Programı" araç takımınızdaki ders saatlerinde çalışır. Ayarlar › Ana Ekran'dan ya da Tini'ye "odak modunu aç" diyerek açılır.
 
