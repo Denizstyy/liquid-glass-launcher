@@ -2,9 +2,15 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.65.0 ile gelenler
+## Android 1.66.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Not Ortalaması widget'ı:** Dersleri ve notları yaz; yüzde ve krediyle ortalama, geçmek için gereken en az not görünür. Tini'ye "ortalamam kaç" diye de sorulur.
+- **Ekran Süresi widget'ı:** Bugünkü ekran süresi ve en çok kullanılan uygulamalar; dokununca son yedi gün. Kullanım erişimi verilince çalışır, bilgi telefondan çıkmaz.
+- **Günlük uygulama sınırı:** Aynı pencerede bir uygulamaya sınır konur; süre dolunca ana ekrandan açılmadan önce sorulur.
+
+### 1.65.0 ile gelmişti
 
 - **Güvenli açılış:** Ana ekran açılırken art arda iki kez çökerse, Liquid Glass uygulama araç takımları olmadan ve sade camla açılır; telefon kilitli kalmaz. "Geri aç" her şeyi geri getirir. Son çökmenin raporu telefonda kalır, Ayarlar › Sistem'den istersen paylaşılır.
 - **Ders hatırlatma:** Ders Programı penceresinden açılır: günün ilk dersinden ya da her dersten 5-15 dakika önce bildirim gelir.

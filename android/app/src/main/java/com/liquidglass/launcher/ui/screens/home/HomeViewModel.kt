@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.ui.widgets.ScreenTimeShown
 import com.liquidglass.launcher.model.LessonReminders
 import com.liquidglass.tini.Words
 import com.liquidglass.launcher.model.Habits
@@ -162,6 +163,7 @@ sealed interface Overlay {
     data object Wallpapers : Overlay
     data class FocusApps(val fromSettings: Boolean = true) : Overlay
     data object LockPrivateApps : Overlay
+    data object ScreenTime : Overlay
     /** The focus mode holds back [app]. */
     data class FocusAsk(val app: String, val why: String) : Overlay
     data object Tips : Overlay
@@ -624,7 +626,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private suspend fun onAppsChanged(snapshot: AppsSnapshot) {
         // An app stays hidden, and keeps the name it was given, when its launcher entry is renamed.
         val own = _uiState.value.settings
-        val heirs = LayoutEngine.heirsOf(own.hiddenApps + own.lockedApps + own.focusApps + own.lockPrivateApps + own.appNames.keys + own.appIcons.keys + own.appCategories.keys, _uiState.value.layout.knownAppKeys, snapshot.byKey.keys)
+        val heirs = LayoutEngine.heirsOf(own.hiddenApps + own.lockedApps + own.focusApps + own.appLimits.keys + own.lockPrivateApps + own.appNames.keys + own.appIcons.keys + own.appCategories.keys, _uiState.value.layout.knownAppKeys, snapshot.byKey.keys)
         if (heirs.isNotEmpty()) {
             updateSettings {
                 it.copy(
@@ -632,6 +634,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                     lockedApps = it.lockedApps.map { key -> heirs[key] ?: key },
                     focusApps = it.focusApps.map { key -> heirs[key] ?: key },
                     lockPrivateApps = it.lockPrivateApps.map { key -> heirs[key] ?: key },
+                    appLimits = it.appLimits.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, limit) -> (heirs[key] ?: key) to limit },
                     appNames = it.appNames.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, name) -> (heirs[key] ?: key) to name },
                     appCategories = it.appCategories.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, category) -> (heirs[key] ?: key) to category },
                     appIcons = it.appIcons.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, icon) -> (heirs[key] ?: key) to icon },
@@ -695,13 +698,20 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     /** The app let through last, and until when it is not asked about again. */
     private var focusPass: Pair<String, Long>? = null
 
+    /** The app that [event] opens and what speaks against it now. */
+    private fun whyAsk(event: LauncherEvent, settings: LauncherSettings): Pair<String, String>? {
+        val studying = StudyTime.minutesLeft(settings.studyUntil, System.currentTimeMillis())
+        if (settings.focusMode != FocusMode.OFF || studying > 0) {
+            val why = if (studying > 0) "Çalışmanın bitmesine $studying dk var" else if (settings.focusMode == FocusMode.ON) "Odak modu açık" else lessonNow()?.let { "Şu an $it dersindesin" }
+            if (why != null) appOpenedBy(event, settings.focusApps)?.let { return it to why }
+        }
+        return appOpenedBy(event, overLimit(settings.appLimits))?.let { it to "Bugünkü süren doldu" }
+    }
+
     private fun heldBack(event: LauncherEvent): Boolean {
         val settings = _uiState.value.settings
-        val studying = StudyTime.minutesLeft(settings.studyUntil, System.currentTimeMillis())
-        if (settings.focusMode == FocusMode.OFF && studying == 0) return false
-        val app = appOpenedBy(event, settings.focusApps) ?: return false
+        val (app, why) = whyAsk(event, settings) ?: return false
         if (focusPass?.let { (name, until) -> name == app && SystemClock.elapsedRealtime() < until } == true) return false
-        val why = if (studying > 0) "Çalışmanın bitmesine $studying dk var" else if (settings.focusMode == FocusMode.ON) "Odak modu açık" else "Şu an ${lessonNow() ?: return false} dersindesin"
         afterFocus = {
             focusPass = app to SystemClock.elapsedRealtime() + FOCUS_PASS_MS
             send(event)
@@ -710,6 +720,18 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         _uiState.update { it.copy(overlay = Overlay.FocusAsk(app, why)) }
         return true
     }
+
+    /** Today's milliseconds of each package when the launcher last came to the front, and which day that was. */
+    private var usedToday: Pair<java.time.LocalDate, Map<String, Long>>? = null
+
+    private fun overLimit(limits: Map<String, Int>): List<String> {
+        if (limits.isEmpty()) return emptyList()
+        val used = usedToday?.takeIf { it.first == java.time.LocalDate.now() }?.second ?: return emptyList()
+        return limits.filter { (key, minutes) -> (used[AppInfo.packageOf(key)] ?: 0) >= minutes * 60_000L }.keys.toList()
+    }
+
+    /** 0 [minutes] is no limit. */
+    fun limitApp(app: AppInfo, minutes: Int) = updateSettings { it.copy(appLimits = if (minutes == 0) it.appLimits - app.key else it.appLimits + (app.key to minutes)) }
 
     /** The clock app keeps the time too and rings at the end; the launcher may not be running then. */
     fun startStudy(minutes: Int) {
@@ -814,8 +836,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         BuiltInWidgetType.CALENDAR, BuiltInWidgetType.TODAY ->
             send(LauncherEvent.StartIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR), "Takvim uygulaması bulunamadı"))
         BuiltInWidgetType.WORLD_CLOCK -> _uiState.update { it.copy(overlay = Overlay.WorldCities) }
-        BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO, BuiltInWidgetType.HABITS, BuiltInWidgetType.PEOPLE, BuiltInWidgetType.TIMETABLE, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
+        BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO, BuiltInWidgetType.HABITS, BuiltInWidgetType.PEOPLE, BuiltInWidgetType.TIMETABLE, BuiltInWidgetType.MARKS, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
         BuiltInWidgetType.PHOTO -> pickPhoto(widget.id)
+        BuiltInWidgetType.SCREEN_TIME -> openScreenTime()
         BuiltInWidgetType.PHONE_STATE -> send(LauncherEvent.StartIntent(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS), "Depolama ayarı açılamadı"))
         BuiltInWidgetType.MEDIA, BuiltInWidgetType.SUGGESTIONS, BuiltInWidgetType.CONTROLS, BuiltInWidgetType.TIMERS, BuiltInWidgetType.STUDY -> Unit
     }
@@ -881,11 +904,83 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         habitWrites.trySend(new)
     }
 
+    private val _screenTime = MutableStateFlow(ScreenTimeShown(refresh = ::refreshScreenTime))
+    /** For the widget; looked up only while there is one. */
+    val screenTime: StateFlow<ScreenTimeShown> = _screenTime.asStateFlow()
+    private var screenTimeJob: Job? = null
+
+    fun refreshScreenTime() {
+        screenTimeJob?.cancel()
+        screenTimeJob = viewModelScope.launch {
+            val time = container.screenTime
+            if (!withContext(Dispatchers.IO) { time.isAllowed() }) {
+                _screenTime.value = ScreenTimeShown(allowed = false, refresh = ::refreshScreenTime)
+                return@launch
+            }
+            val day = java.time.LocalDate.now()
+            val today = time.on(day)
+            usedToday = day to today
+            val yesterday = time.on(day.minusDays(1))
+            val state = _uiState.value
+            // What stands for several entries of one app is its first.
+            val known = visible(state.allApps, state.settings.hiddenApps).filter { it.user == 0L }.distinctBy { it.packageName }.associateBy { it.packageName }
+            // The rest is Android's own: the lock screen, the menus over everything.
+            val launchable = state.allApps.mapTo(HashSet()) { it.packageName }
+            _screenTime.value = ScreenTimeShown(
+                allowed = true,
+                today = today.filterKeys { it in launchable }.values.sum(),
+                yesterday = yesterday.filterKeys { it in launchable }.values.sum(),
+                top = today.entries.filter { it.value >= 60_000 }.mapNotNull { (name, ms) -> known[name]?.let { it to ms } }.sortedByDescending { it.second }.take(5),
+                refresh = ::refreshScreenTime,
+            )
+        }
+    }
+
+    private fun openScreenTime() {
+        if (_screenTime.value.allowed != true) {
+            send(LauncherEvent.StartIntent(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS), "Kullanım erişimi ayarı açılamadı"))
+            send(LauncherEvent.Message("Listeden Liquid Glass'ı bulup izin ver"))
+            return
+        }
+        _screenWeek.value = null
+        _uiState.update { it.copy(overlay = Overlay.ScreenTime) }
+        refreshScreenTime()
+        viewModelScope.launch {
+            val today = java.time.LocalDate.now()
+            val days = (6L downTo 0L).map { back -> today.minusDays(back).let { it to container.screenTime.on(it) } }
+            val state = _uiState.value
+            val launchable = state.allApps.mapTo(HashSet()) { it.packageName }
+            val week = HashMap<String, Long>()
+            days.forEach { (_, used) -> used.forEach { (name, ms) -> week[name] = (week[name] ?: 0) + ms } }
+            val limited = state.settings.appLimits.keys
+            _screenWeek.value = ScreenWeek(
+                days = days.map { (day, used) -> day to used.filterKeys { it in launchable }.values.sum() },
+                apps = visible(state.allApps, state.settings.hiddenApps).filter { it.user == 0L }.distinctBy { it.packageName }
+                    .filter { (week[it.packageName] ?: 0) >= 60_000 || it.key in limited }
+                    .sortedByDescending { week[it.packageName] ?: 0 }.take(WEEK_APPS).map { it to (days.last().second[it.packageName] ?: 0) },
+            )
+        }
+    }
+
+    private val _screenWeek = MutableStateFlow<ScreenWeek?>(null)
+    /** For [Overlay.ScreenTime]; null while it is looked up. */
+    val screenWeek: StateFlow<ScreenWeek?> = _screenWeek.asStateFlow()
+
+    private fun phoneScreenTime(): Intent? = WELLBEING.firstNotNullOfOrNull { container.application.packageManager.getLaunchIntentForPackage(it) }
+
+    fun hasPhoneScreenTime(): Boolean = phoneScreenTime() != null
+
+    fun openPhoneScreenTime() {
+        phoneScreenTime()?.let { send(LauncherEvent.StartIntent(it, "Açılamadı")) }
+    }
+
     /**
      * Works out the suggestions for now. Asked for on each return to the launcher and not at an
      * opening, so that no icon moves under the finger.
      */
     fun refreshSuggestions() {
+        // The limits need to know what was used just now.
+        if (_uiState.value.settings.appLimits.isNotEmpty()) refreshScreenTime()
         val state = _uiState.value
         if (!state.isReady) return
         use.value = habits.use()
@@ -1662,7 +1757,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         // These say nothing yet.
         if (type == BuiltInWidgetType.PHOTO) pickPhoto(widget.id)
         if (type == BuiltInWidgetType.PEOPLE) pickPerson(widget.id)
-        if (type == BuiltInWidgetType.NOTE || type == BuiltInWidgetType.TODO || type == BuiltInWidgetType.HABITS || type == BuiltInWidgetType.TIMETABLE || type == BuiltInWidgetType.COUNTDOWN) _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
+        if (type == BuiltInWidgetType.NOTE || type == BuiltInWidgetType.TODO || type == BuiltInWidgetType.HABITS || type == BuiltInWidgetType.TIMETABLE || type == BuiltInWidgetType.MARKS || type == BuiltInWidgetType.COUNTDOWN) _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
     }
 
     fun requestAndroidWidget(entry: WidgetProviderEntry) {
@@ -1775,7 +1870,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val before = _uiState.value
         viewModelScope.launch { remember(always = true, before) }
         // Hidden and renamed apps are the user's own work, like the folders; a reset must not show what was hidden.
-        updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked, hiddenApps = it.hiddenApps, lockedApps = it.lockedApps, focusApps = it.focusApps, lockPrivateApps = it.lockPrivateApps, studied = it.studied, appNames = it.appNames, appIcons = it.appIcons, appCategories = it.appCategories) }
+        updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked, hiddenApps = it.hiddenApps, lockedApps = it.lockedApps, focusApps = it.focusApps, appLimits = it.appLimits, lockPrivateApps = it.lockPrivateApps, studied = it.studied, appNames = it.appNames, appIcons = it.appIcons, appCategories = it.appCategories) }
         _uiState.update { it.copy(overlay = Overlay.Settings) }
         send(LauncherEvent.Message("Ayarlar varsayılana döndürüldü"))
     }
@@ -2100,6 +2195,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     companion object {
+        private const val WEEK_APPS = 25
+        /** Where phones show the screen time themselves. */
+        private val WELLBEING = listOf("com.google.android.apps.wellbeing", "com.samsung.android.forest")
+
         /** An app let through the focus mode opens without a question for this long. */
         const val FOCUS_PASS_MS = 5 * 60 * 1000L
         const val TORCH_STATE_MS = 150L

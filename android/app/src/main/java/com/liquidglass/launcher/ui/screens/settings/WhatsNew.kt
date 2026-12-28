@@ -4,6 +4,11 @@ import androidx.compose.runtime.Composable
 
 /** What each release brought, newest first. A test keeps the first one at the version being built. */
 internal val NEWS: List<Pair<String, List<Tip>>> = listOf(
+    "1.66.0" to listOf(
+        Tip("Not Ortalaması widget'ı", "Derslerini ve notlarını yaz; ortalamanı ve geçmek için finalden kaç alman gerektiğini gör. Tini'ye “ortalamam kaç” diye de sorabilirsin."),
+        Tip("Ekran Süresi widget'ı", "Bugün ekrana ne kadar baktığını, dünü ve en çok kullandığın uygulamaları gösterir. Kullanım erişimini sen verince çalışır; hiçbir şey telefondan çıkmaz."),
+        Tip("Günlük uygulama sınırı", "Ekran Süresi widget'ına dokununca haftan çubuklarla görünür. Bir uygulamaya dokunup sınır koyarsan, süre dolduğunda ana ekrandan açmadan önce sorulur."),
+    ),
     "1.65.0" to listOf(
         Tip("Güvenli açılış", "Ana ekran açılırken art arda çökerse, Liquid Glass uygulama widget'ları olmadan ve sade camla açılır; tek dokunuşla geri alırsın."),
         Tip("Çökme raporu", "Son çökmenin raporu telefonda kalır; Ayarlar › Sistem'den istersen paylaşırsın."),

@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ai
 
+import com.liquidglass.launcher.model.Marks
 import com.liquidglass.launcher.model.Habits
 import com.liquidglass.launcher.model.FocusMode
 import com.liquidglass.launcher.model.BuiltInWidgetType
@@ -26,6 +27,7 @@ object HomeLists {
     )
     private val ASKS_LIST = Regex("^(?:tini )?(?:bugun )?(?:yapilacak(?:lar|larim|larimi|lari)?(?: listem?| listemi| listesi| listesini)?(?: ne(?:ler)?(?: var)?| oku| goster| soyle)?|(?:bugun )?ne(?:ler)? yapmam (?:lazim|gerek\\w*)|ne(?:ler)? yapacaktim)$")
 
+    private val ASKS_MARKS = Regex("^(?:tini )?((?:[a-z0-9]+ ){0,4}?)(?:genel |not )*ortalamam(?: ne| kac| nedir| nasil)?(?: oldu)?$")
     private val ASKS_HABITS = Regex("^(?:tini )?(?:bugun(?:ku)? )?aliskanlik(?:lar|larim|larimi|lari)?(?: (?:ne(?:ler)?(?: var| durumda)?|nasil(?: gidiyor)?|oku|goster|soyle|durumu))?$")
     private val HABIT_DONE = Regex("^(?:tini )?(?:bugun )?(.+?) (?:aliskanligi(?:ni|mi)? (?:yaptim|tamamladim|isaretle\\w*|tamamla)|aliskanligim tamam)$")
 
@@ -81,6 +83,7 @@ object HomeLists {
             )
         }
 
+        marks(folded, texts(BuiltInWidgetType.MARKS))?.let { return it }
         habits(folded, texts(BuiltInWidgetType.HABITS), now.toLocalDate().toEpochDay())?.let { return it }
 
         val asksNow = ASKS_NOW.matches(folded)
@@ -101,6 +104,33 @@ object HomeLists {
         }
         val lessons = Timetable.lessons(table, day)
         return Answer(if (lessons.isEmpty()) "$name ders yok." else "$name: " + lessons.joinToString(", ") { described(it) } + ".")
+    }
+
+    private fun marks(folded: String, widgets: List<HomeItem.BuiltInWidget>): Answer? {
+        val asked = ASKS_MARKS.matchEntire(folded)?.groupValues?.get(1)?.trim() ?: return null
+        val marks = widgets.firstOrNull { it.text.isNotBlank() }?.let { Marks.parse(it.text) }
+        val all = marks?.average ?: return Answer("Notlarını bilmiyorum. Ana ekrana Not Ortalaması widget'ını ekleyip notlarını yazarsan hesaplarım.")
+        if (asked.isEmpty()) {
+            return Answer(
+                "Ortalaman ${Marks.written(all)}. " + marks.courses.filter { it.average != null }.joinToString(", ") { course ->
+                    val next = course.needed(marks.target)?.let { " (sıradaki ${Marks.wanted(it)})" }.orEmpty()
+                    "${course.name} ${Marks.written(course.average ?: 0.0)}$next"
+                } + ".",
+            )
+        }
+        val course = marks.courses.firstOrNull { Words.fold(it.name) == asked } ?: marks.courses.firstOrNull { Words.fold(it.name).startsWith(asked) }
+            ?: return Answer("Notlarında böyle bir ders yok. Yazdıkların: ${marks.courses.joinToString(", ") { it.name }}.")
+        val average = course.average ?: return Answer("${course.name} için daha not yazmadın.")
+        val said = "${course.name} ortalaman ${Marks.written(average)}"
+        val needed = course.needed(marks.target) ?: return Answer("$said.")
+        val target = Marks.written(marks.target)
+        return Answer(
+            when {
+                needed <= 0 -> "$said; hedef $target şimdiden tamam."
+                needed > 100 -> "$said; hedef $target için sıradaki notun 100 olsa da yetmiyor."
+                else -> "$said, hedef $target için sıradaki notun ${Marks.wanted(needed)} olmalı."
+            },
+        )
     }
 
     private fun habits(folded: String, widgets: List<HomeItem.BuiltInWidget>, today: Long): Answer? {

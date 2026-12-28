@@ -279,7 +279,7 @@ val activity = ActivityInfo().apply {
         waitFor("widgets") { state.widgetProviders.size == 2 }
         settle()
         picture("widget-picker")
-        rule.onNode(hasContentDescription("Widget ara")).performTextInput("not")
+        rule.onNode(hasContentDescription("Widget ara")).performTextInput("son not")
         settle()
         settle()
         picture("widget-picker-search")
