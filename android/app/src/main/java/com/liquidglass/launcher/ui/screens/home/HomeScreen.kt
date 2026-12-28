@@ -735,11 +735,11 @@ fun HomeScreen(
                     val asked = state.overlay as? Overlay.AppActions
                     val overlay = held(asked, hold = asked == null)
                     val app = held(asked?.let { state.apps[it.appKey] }, hold = asked == null)
-                    val place = held(asked?.let { appPlace(state.layout, it, state.grid, state.settings.lockLayout) }, hold = asked == null)
+                    val place = held(asked?.let { appPlace(state.layout, it, state.grid, state.settings.lockLayout).copy(appLocked = it.appKey in state.settings.lockedApps) }, hold = asked == null)
                     AppActionsSheet(
                         app = app,
                         place = place ?: AppPlace(),
-                        notifications = held(asked?.let { menu -> notifications.byPackage[state.apps[menu.appKey]?.packageName] }.orEmpty(), hold = asked == null).orEmpty(),
+                        notifications = held(asked?.takeIf { it.appKey !in state.settings.lockedApps }?.let { menu -> notifications.byPackage[state.apps[menu.appKey]?.packageName] }.orEmpty(), hold = asked == null).orEmpty(),
                         shortcuts = state.appShortcuts,
                         actions = remember(viewModel, overlay, app) {
                             object : AppActions {
@@ -764,6 +764,8 @@ fun HomeScreen(
                                 override fun changeIcon() { app?.let(viewModel::askNewIcon) }
                                 override fun changeCategory() { app?.let(viewModel::askNewCategory) }
                                 override fun hide() { app?.let(viewModel::hideApp) }
+                                override fun lock() { app?.let(viewModel::lockApp) }
+                                override fun unlock() { app?.let(viewModel::unlockApp) }
                                 override fun appDetails() { app?.let(viewModel::openAppDetails) }
                                 override fun uninstall() { app?.let(viewModel::requestUninstall) }
                                 override fun dismiss() = viewModel.dismissOverlay()
@@ -924,7 +926,7 @@ fun HomeScreen(
                     enter = sheetEnter(motion),
                     exit = sheetExit(motion),
                 ) {
-                    PagesSheet(state.layout, state.grid, viewModel::movePage, viewModel::tidyPage, viewModel::restorePages, viewModel::dismissOverlay)
+                    PagesSheet(state.layout, state.grid, viewModel::movePage, viewModel::tidyPage, viewModel::folderPage, viewModel::restorePages, viewModel::dismissOverlay)
                 }
                 AnimatedVisibility(
                     visible = state.overlay is Overlay.ChangeIcon,

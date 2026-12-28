@@ -2,9 +2,15 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.28.0 ile gelenler
+## Android 1.29.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Uygulama kilidi.** Simgeye basılı tutun, "Kişiselleştir" ve "Kilitle"ye dokunun: uygulama Liquid Glass'tan açılırken telefonun ekran kilidini (parmak izi, PIN, desen) sorar. Bildirimden ya da son uygulamalardan açılırken sormaz.
+- **Kategoriye göre klasörle.** Düzenleme ekranındaki "Sayfalar"da bir sayfanın uygulamaları tek dokunuşla kategorilerine göre klasörlere girer; geri alınabilir.
+- **Kısa menü.** Uygulama menüsündeki ad, ikon, kategori, gizleme ve kilit seçenekleri "Kişiselleştir" altında toplandı.
+
+### 1.28.0 ile gelmişti
 
 - **Widget yığını.** Ana ekranı düzenlerken bir widget'ı aynı boydaki başka bir widget'ın tam üstüne bırakın: üst üste dururlar, yukarı aşağı kaydırınca değişirler. Yandaki noktalar hangisinde olduğunuzu gösterir. Düzenlerken kalem simgesi yığını açar; sırasını değiştirebilir, widget'ları ayırabilir ya da kaldırabilirsiniz.
 

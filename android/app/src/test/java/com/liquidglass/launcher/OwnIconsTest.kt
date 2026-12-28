@@ -99,6 +99,8 @@ class OwnIconsTest : LauncherFlows() {
 
         vm.showAppActions(game)
         settle()
+        rule.onNodeWithText("Kişiselleştir").performClick()
+        settle()
         rule.onNodeWithText("İkonu Değiştir").performClick()
         waitFor("the pack") { state.iconPacks.isNotEmpty() }
         settle()
