@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import androidx.compose.ui.platform.LocalConfiguration
 import com.liquidglass.launcher.model.People
 import com.liquidglass.launcher.ui.widgets.PeopleActions
 import com.liquidglass.launcher.ui.widgets.LocalPeopleActions
@@ -1208,6 +1209,8 @@ private fun HomeContent(
     val homePageCount = pages.size.coerceAtLeast(1)
     SideEffect { onPagesShown(homePageCount) }
     val grid = state.grid
+    // Held sideways a phone is low: the rows get what the dock and the dots can spare.
+    val low = LocalConfiguration.current.screenHeightDp < LOW_SCREEN
     Column(Modifier.fillMaxSize()) {
         Spacer(
             Modifier
@@ -1311,7 +1314,7 @@ private fun HomeContent(
         Row(
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
-                .padding(vertical = 10.dp),
+                .padding(vertical = if (low) 3.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1326,9 +1329,9 @@ private fun HomeContent(
                 TiniAiButton(onClick = viewModel::openAssistant)
             }
         }
-        val dockIconSize = BaseIconSize * state.settings.dockIconScale
+        val dockIconSize = (BaseIconSize * state.settings.dockIconScale).let { if (low) minOf(it, LowDockIcon) else it }
         GlassDockView(
-            height = dockIconSize + 28.dp,
+            height = dockIconSize + if (low) 10.dp else 28.dp,
             modifier = Modifier.align(Alignment.CenterHorizontally),
             onSlotsBoundsChanged = { dragState.dockRect = it },
             style = state.settings.dockStyle,
@@ -1362,12 +1365,15 @@ private fun HomeContent(
             Spacer(
                 Modifier
                     .navigationBarsPadding()
-                    .height(10.dp),
+                    .height(if (low) 4.dp else 10.dp),
             )
         }
     }
 }
 
+/** In dp; no upright phone is this low. */
+private const val LOW_SCREEN = 440
+private val LowDockIcon = 46.dp
 private val GridPaddingX = 14.dp
 private val GridPaddingY = 4.dp
 

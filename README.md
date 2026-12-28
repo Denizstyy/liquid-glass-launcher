@@ -2,9 +2,13 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.62.0 ile gelenler
+## Android 1.63.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Yan çevrilen telefonda daha büyük ikonlar:** Ekranı döndürme açıkken telefonu yan tuttuğunuzda dock ve sayfa noktaları incelir; satırlar yükselir, ikonlar büyür ve saat araç takımında tarih görünür. Dik tutuşta hiçbir şey değişmez.
+
+### 1.62.0 ile gelmişti
 
 - **Ekran okuyucu araç takımlarını adıyla okur:** TalkBack gibi bir ekran okuyucu Kişiler, Dünya Saati, Geri Sayım ve Telefon Durumu araç takımlarını artık adsız bir düğme olarak okumaz. Ana ekranı düzenlerken kaldırma düğmesi de "Widget" yerine araç takımının kendi adını söyler.
 
