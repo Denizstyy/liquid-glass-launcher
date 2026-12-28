@@ -25,7 +25,11 @@ sealed interface PinnedItem {
 }
 
 /** A quick action an app offers for its icon, such as "Yeni gizli sekme". */
-class AppShortcut(val info: ShortcutInfo, val label: String, val icon: ImageBitmap?, val packageKey: String = info.`package`)
+class AppShortcut(val info: ShortcutInfo, val label: String, val icon: ImageBitmap?, val packageKey: String = info.`package`, /** Only for those found by search. */ val app: AppInfo? = null) {
+    internal val searched = label.words()
+}
+
+private fun String.words(): List<String> = AppSearchEngine.normalize(this).split(' ', '-', '_', '.', ',').filter { it.isNotEmpty() }
 
 /**
  * Reads and starts the shortcuts apps publish. Android gives them to the default launcher only;
@@ -41,6 +45,28 @@ class AppShortcuts(context: Context, private val profiles: Profiles) {
             val label = (info.longLabel?.takeIf { it.isNotBlank() } ?: info.shortLabel)?.toString()?.trim()
             if (label.isNullOrEmpty()) null else AppShortcut(info, label, icon(service, info), app.packageKey)
         }.take(MAX)
+    }
+
+    /** What all of [apps] offer, for search; without icons, which [withIcon] adds to the few that are shown. */
+    suspend fun all(apps: Collection<AppInfo>): List<AppShortcut> = withContext(Dispatchers.IO) {
+        try {
+            val service = launcherApps?.takeIf { it.hasShortcutHostPermission() } ?: return@withContext emptyList()
+            val query = LauncherApps.ShortcutQuery().setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC)
+            val byComponent = apps.filter { it.user == 0L }.associateBy { it.componentName }
+            service.getShortcuts(query, Process.myUserHandle()).orEmpty().filter { it.isEnabled }.sortedBy { it.rank }.mapNotNull { info ->
+                val app = byComponent[info.activity] ?: return@mapNotNull null
+                val label = (info.longLabel?.takeIf { it.isNotBlank() } ?: info.shortLabel)?.toString()?.trim()
+                if (label.isNullOrEmpty()) null else AppShortcut(info, label, null, app.packageKey, app)
+            }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "No shortcuts to search in", e)
+            emptyList()
+        }
+    }
+
+    suspend fun withIcon(shortcut: AppShortcut): AppShortcut = withContext(Dispatchers.IO) {
+        val icon = launcherApps?.let { icon(it, shortcut.info) }
+        AppShortcut(shortcut.info, shortcut.label, icon, shortcut.packageKey, shortcut.app)
     }
 
     private fun query(service: LauncherApps, app: AppInfo): List<ShortcutInfo> = try {
@@ -111,10 +137,25 @@ class AppShortcuts(context: Context, private val profiles: Profiles) {
         }
     }
 
-    private companion object {
-        const val TAG = "AppShortcuts"
+    companion object {
+        /**
+         * Those with a word for each word typed: "yeni sek" finds "Yeni sekme". The app's name may stand for some
+         * of them ("chrome gizli"), not for all.
+         */
+        fun matching(query: String, shortcuts: List<AppShortcut>): List<AppShortcut> {
+            val typed = query.words()
+            if (typed.sumOf { it.length } < 2) return emptyList()
+            return shortcuts.filter { shortcut ->
+                val app = shortcut.app?.label?.words().orEmpty()
+                typed.any { t -> shortcut.searched.any { it.startsWith(t) } } &&
+                    typed.all { t -> shortcut.searched.any { it.startsWith(t) } || app.any { it.startsWith(t) } }
+            }.sortedBy { !it.searched.first().startsWith(typed.first()) }.take(MAX_FOUND)
+        }
+
+        private const val MAX_FOUND = 4
+        private const val TAG = "AppShortcuts"
         /** What fits the menu on a small phone; most apps publish four or fewer. */
-        const val MAX = 5
-        const val ICON_PX = 96
+        private const val MAX = 5
+        private const val ICON_PX = 96
     }
 }

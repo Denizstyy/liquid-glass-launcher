@@ -2,9 +2,13 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.38.0 ile gelenler
+## Android 1.39.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Uygulama kısayolları aramada:** "yeni sekme", "yeni not" ya da bir sohbetin adını yazın; simgelerin basılı tutma menüsündeki kısayollar aramada da çıkar ve dokununca doğrudan açılır. Uygulamanın adını da ekleyebilirsiniz ("chrome gizli"). Gizli ve kilitli uygulamaların kısayolları gösterilmez. Ayarlar › Arama'dan kapatılabilir.
+
+### 1.38.0 ile gelmişti
 
 - **Şarkının neresindesiniz:** Kilit ekranındaki müzik kartı ve “Şimdi Çalıyor” widget'ı geçen süreyi ve şarkının uzunluğunu gösterir. Müzik uygulaması izin veriyorsa çizgiye dokunup ya da sürükleyip şarkıda gezebilirsiniz.
 - **Renkli klasörler:** Bir klasörü açın, altındaki renklerden birini seçin; “Renksiz” cam görünüme döndürür.

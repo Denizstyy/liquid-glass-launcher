@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.data.apps.AppShortcuts
 import com.liquidglass.launcher.model.AccentColor
 import android.content.pm.LauncherApps
 import java.time.LocalDateTime
@@ -207,7 +208,7 @@ data class HomeUiState(
         openFolderId = null,
         overlay = Overlay.None,
         library = LibraryState.Empty,
-        settings = settings.copy(searchWeb = true, searchAnswers = true, searchRecents = true, searchPhoneSettings = true),
+        settings = settings.copy(searchWeb = true, searchAnswers = true, searchRecents = true, searchPhoneSettings = true, searchShortcuts = true),
     )
 }
 
@@ -358,6 +359,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private val _suggestions = MutableStateFlow(AppSuggestions())
     val suggestions: StateFlow<AppSuggestions> = _suggestions.asStateFlow()
 
+    /** Read anew each time search opens. */
+    private val searchedShortcuts = MutableStateFlow<List<AppShortcut>>(emptyList())
+    private var searchedShortcutsJob: Job? = null
+
     /** What the App Library, search and code mode show. */
     private val visibleApps: Flow<List<AppInfo>> = combine(
         appRepository.state.map { it.apps }.distinctUntilChanged(),
@@ -376,8 +381,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { for (new in habitWrites) prefs.saveHabits(new) }
         viewModelScope.launch { settingsWrites.debounce(250).collect { prefs.saveSettings(it) } }
         viewModelScope.launch {
-            combine(query, visibleApps) { q, apps -> q to apps }
-                .mapLatest { (q, apps) -> withContext(Dispatchers.Default) { search(q, apps) } }
+            combine(query, visibleApps, searchedShortcuts, ::Triple)
+                .mapLatest { (q, apps, shortcuts) ->
+                    withContext(Dispatchers.Default) {
+                        val found = if (shortcuts.isEmpty()) emptyList() else AppShortcuts.matching(q, shortcuts)
+                        search(q, apps).copy(shortcuts = found.map { container.appShortcuts.withIcon(it) })
+                    }
+                }
                 .collect { results -> _uiState.update { it.copy(searchResults = results) } }
         }
         viewModelScope.launch {
@@ -915,6 +925,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun openFound(shortcut: AppShortcut) {
+        closeSearch()
+        send(LauncherEvent.LaunchShortcut(shortcut))
+    }
+
     fun openShortcut(shortcut: AppShortcut) {
         closeAppMenu()
         send(LauncherEvent.LaunchShortcut(shortcut))
@@ -1198,6 +1213,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             val recent = if (state.settings.searchRecents) recentKeys.mapNotNull(state.apps::get).take(SHOWN_RECENT) else emptyList()
             state.copy(overlay = Overlay.Search, recentApps = recent)
         }
+        val state = _uiState.value
+        searchedShortcutsJob?.cancel()
+        searchedShortcutsJob = viewModelScope.launch {
+            // A chat's name is not shown for an app that only its owner may open.
+            val shown = visible(state.allApps, state.settings.hiddenApps + state.settings.lockedApps)
+            searchedShortcuts.value = if (state.settings.searchShortcuts) container.appShortcuts.all(shown) else emptyList()
+        }
     }
 
     fun closeSearch() {
@@ -1222,6 +1244,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             results.answer != null -> copyAnswer(results.answer)
             results.direct.isNotEmpty() -> openDirect(results.direct.first())
             best != null -> onAppTap(best, null)
+            results.shortcuts.isNotEmpty() -> openFound(results.shortcuts.first())
             results.phoneSettings.isNotEmpty() -> openPhoneSetting(results.phoneSettings.first())
             results.launcherSettings.isNotEmpty() -> openLauncherSetting(results.launcherSettings.first())
             state.searchQuery.isNotBlank() && state.settings.searchWeb -> webSearch()

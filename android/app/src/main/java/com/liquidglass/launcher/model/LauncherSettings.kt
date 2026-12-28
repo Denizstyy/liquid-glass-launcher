@@ -97,6 +97,8 @@ data class LauncherSettings(
     val searchAnswers: Boolean = true,
     /** Pages of the phone's settings among the search results. */
     val searchPhoneSettings: Boolean = true,
+    /** What apps offer in the menu of their icon, such as "Yeni sekme". */
+    val searchShortcuts: Boolean = true,
     /** The apps opened last, shown before anything is typed in search. Off forgets them. */
     val searchRecents: Boolean = true,
     /** "Search the web" and "search the store" under the results. */

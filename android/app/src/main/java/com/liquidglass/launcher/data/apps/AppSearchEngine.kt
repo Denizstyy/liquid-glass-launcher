@@ -20,8 +20,9 @@ data class SearchResults(
     val direct: List<DirectAction> = emptyList(),
     val phoneSettings: List<PhoneSetting> = emptyList(),
     val launcherSettings: List<LauncherSetting> = emptyList(),
+    val shortcuts: List<AppShortcut> = emptyList(),
 ) {
-    val isEmpty: Boolean get() = bestMatch == null && answer == null && direct.isEmpty() && phoneSettings.isEmpty() && launcherSettings.isEmpty()
+    val isEmpty: Boolean get() = bestMatch == null && answer == null && direct.isEmpty() && phoneSettings.isEmpty() && launcherSettings.isEmpty() && shortcuts.isEmpty()
 
     companion object {
         val Empty = SearchResults()

@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.search
 
+import com.liquidglass.launcher.ui.screens.home.ShortcutRow
+import com.liquidglass.launcher.data.apps.AppShortcut
 import com.liquidglass.launcher.ui.components.sheetWidth
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.semantics.semantics
@@ -104,6 +106,7 @@ fun SpotlightSearchOverlay(
     webEnabled: Boolean = true,
     onCopyAnswer: (SearchAnswer) -> Unit = {},
     onDirect: (DirectAction) -> Unit = {},
+    onShortcut: (AppShortcut) -> Unit = {},
     onPhoneSetting: (PhoneSetting) -> Unit = {},
     onLauncherSetting: (LauncherSetting) -> Unit = {},
     assistantEnabled: Boolean = false,
@@ -284,6 +287,13 @@ fun SpotlightSearchOverlay(
                                 }
                                 Text("Aç", style = MaterialTheme.typography.labelLarge, color = style.accent)
                             }
+                        }
+                    }
+                }
+                if (results.shortcuts.isNotEmpty() && query.isNotBlank()) {
+                    item(key = "shortcuts") {
+                        GlassSection(title = "Kısayollar", modifier = Modifier.animateItem()) {
+                            results.shortcuts.forEach { ShortcutRow(it, onClick = { onShortcut(it) }, showApp = true) }
                         }
                     }
                 }
