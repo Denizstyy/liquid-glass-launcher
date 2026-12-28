@@ -35,6 +35,8 @@ data class LauncherSettings(
     val hiddenApps: List<String> = emptyList(),
     /** Names the user gave to apps, by key. */
     val appNames: Map<String, String> = emptyMap(),
+    /** Icons picked for single apps, by app key: see OwnIcon. */
+    val appIcons: Map<String, String> = emptyMap(),
     /** Nothing on the home screen can be moved or removed by touch. */
     val lockLayout: Boolean = false,
     /** Puts a newly installed app on the home screen. */

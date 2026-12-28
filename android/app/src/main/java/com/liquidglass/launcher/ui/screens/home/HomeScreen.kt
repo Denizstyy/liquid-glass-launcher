@@ -1,6 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
 import androidx.compose.foundation.ScrollState
+import com.liquidglass.launcher.data.apps.OwnIcon
 import com.liquidglass.launcher.ui.components.glassTapTarget
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.semantics
@@ -566,7 +567,7 @@ fun HomeScreen(
                 ) {
                     JiggleTopBar(
                         onAddWidget = viewModel::openWidgetPicker,
-                        onPages = if (state.layout.pages.count { it.items.isNotEmpty() } > 1) viewModel::openPages else null,
+                        onPages = if (state.layout.pages.any { it.items.isNotEmpty() }) viewModel::openPages else null,
                         onSettings = { viewModel.openSettings() },
                         onDone = viewModel::exitJiggle,
                     )
@@ -725,6 +726,7 @@ fun HomeScreen(
                                 override fun removeFromHome() { overlay?.itemId?.let(viewModel::removeFromHome) }
                                 override fun editHome() = viewModel.editHome()
                                 override fun rename() { app?.let(viewModel::askNewName) }
+                                override fun changeIcon() { app?.let(viewModel::askNewIcon) }
                                 override fun hide() { app?.let(viewModel::hideApp) }
                                 override fun appDetails() { app?.let(viewModel::openAppDetails) }
                                 override fun uninstall() { app?.let(viewModel::requestUninstall) }
@@ -840,7 +842,25 @@ fun HomeScreen(
                     enter = sheetEnter(motion),
                     exit = sheetExit(motion),
                 ) {
-                    PagesSheet(state.layout, state.grid, viewModel::movePage, viewModel::dismissOverlay)
+                    PagesSheet(state.layout, state.grid, viewModel::movePage, viewModel::tidyPage, viewModel::restorePages, viewModel::dismissOverlay)
+                }
+                AnimatedVisibility(
+                    visible = state.overlay is Overlay.ChangeIcon,
+                    enter = riseEnter(motion),
+                    exit = riseExit(motion),
+                ) {
+                    val asked = (state.overlay as? Overlay.ChangeIcon)?.let { state.apps[it.appKey] }
+                    val app = held(asked, hold = asked == null)
+                    if (app != null) {
+                        IconPickerSheet(
+                            app = app,
+                            chosen = state.settings.appIcons[app.key]?.let(OwnIcon::of),
+                            packs = state.iconPacks,
+                            onPick = { viewModel.changeIcon(app, it) },
+                            onPicture = { viewModel.pickIconPicture(app) },
+                            onDismiss = viewModel::dismissOverlay,
+                        )
+                    }
                 }
                 AnimatedVisibility(
                     visible = state.overlay == Overlay.WidgetPicker,
@@ -1477,7 +1497,7 @@ private fun JiggleTopBar(onAddWidget: () -> Unit, onPages: (() -> Unit)?, onSett
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GlassPillButton(onClick = onAddWidget, glyph = Glyph.Plus, text = "Widget")
-            if (onPages != null) GlassPillButton(onClick = onPages, glyph = Glyph.Grid, contentDescription = "Sayfaların sırası")
+            if (onPages != null) GlassPillButton(onClick = onPages, glyph = Glyph.Grid, contentDescription = "Sayfaları düzenle")
             GlassPillButton(onClick = onSettings, glyph = Glyph.Gear, contentDescription = "Ayarlar")
         }
         GlassPillButton(onClick = onDone, text = "Bitti", accent = true)

@@ -42,7 +42,7 @@ object PhoneBackup {
         "lockShowNotifications", "lockNotificationPrivacy", "lockShowMedia", "lockClockStyle", "lockClockFont", "lockClockSize", "lockClockLayout",
         "lockClockColor", "lockTint", "lockDim", "lockShowDate", "lockShowInfoChips", "lockShowShortcuts", "lockMessage",
         "motionLevel", "assistantEnabled", "tiniKeepLoaded", "autoUpdate",
-        "dockStyle", "dockIconScale", "swipeUpLibrary", "swipeDown", "autoRotate", "appNames", "lockLayout", "addNewApps", "worldCities", "searchAnswers", "searchPhoneSettings", "searchRecents", "searchWeb",
+        "dockStyle", "dockIconScale", "swipeUpLibrary", "swipeDown", "autoRotate", "appNames", "appIcons", "lockLayout", "addNewApps", "worldCities", "searchAnswers", "searchPhoneSettings", "searchRecents", "searchWeb",
     )
     val LEFT_OUT = setOf("codeMode", "wallpaperPermissionAsked", "hiddenApps")
 
@@ -56,7 +56,7 @@ object PhoneBackup {
         platform = BackupPlatform.ANDROID,
         appVersion = appVersion,
         createdAt = now,
-        settings = BackupFormat.pick(LauncherSettings.serializer(), settings.copy(appNames = settings.appNames - settings.hiddenApps.toSet()), KEYS),
+        settings = BackupFormat.pick(LauncherSettings.serializer(), settings.copy(appNames = settings.appNames - settings.hiddenApps.toSet(), appIcons = settings.appIcons - settings.hiddenApps.toSet()), KEYS),
         // Not the list of every installed app: people may pass the file on.
         layout = BackupFormat.json.encodeToJsonElement(LauncherLayout.serializer(), layout.copy(knownAppKeys = emptySet())).jsonObject,
         appNames = LayoutEngine.keysOnHome(layout).mapNotNull { key -> apps[key]?.let { key to it.label } }.toMap(),

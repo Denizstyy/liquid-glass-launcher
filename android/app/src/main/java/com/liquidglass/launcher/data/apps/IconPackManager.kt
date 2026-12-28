@@ -122,17 +122,7 @@ class IconPackManager(context: Context) {
         }
 
         try {
-            @SuppressLint("DiscouragedApi")
-            val xmlId = res.getIdentifier("appfilter", "xml", packageName)
-            if (xmlId != 0) {
-                res.getXml(xmlId).use { handle(it) }
-            } else {
-                openAsset(res, "appfilter.xml")?.use { stream ->
-                    val parser = XmlPullParserFactory.newInstance().newPullParser()
-                    parser.setInput(stream, "UTF-8")
-                    handle(parser)
-                } ?: return null
-            }
+            read(res, packageName, "appfilter", ::handle) || return null
         } catch (e: Exception) {
             Log.w(TAG, "Cannot parse icon pack $packageName", e)
             return null
@@ -147,6 +137,45 @@ class IconPackManager(context: Context) {
             iconMask = mask,
             scale = scale.coerceIn(0.3f, 1.2f),
         )
+    }
+
+    /** Every drawing of a pack by name: its own list for choosing (drawable.xml) first, then those it gives to apps. */
+    suspend fun iconNames(packageName: String): List<String> {
+        val pack = load(packageName) ?: return emptyList()
+        return withContext(Dispatchers.IO) {
+            val names = LinkedHashSet<String>()
+            try {
+                read(pack.resources, packageName, "drawable") { parser ->
+                    var event = parser.eventType
+                    while (event != XmlPullParser.END_DOCUMENT) {
+                        if (event == XmlPullParser.START_TAG && parser.name == "item") {
+                            parser.getAttributeValue(null, "drawable")?.takeIf { it.isNotBlank() }?.let(names::add)
+                        }
+                        event = parser.next()
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Cannot read the icon list of $packageName", e)
+            }
+            names += pack.names.sorted()
+            names.toList()
+        }
+    }
+
+    /** Hands the pack's [name].xml to [handle], from its resources or its assets; false when it has neither. */
+    private fun read(res: Resources, packageName: String, name: String, handle: (XmlPullParser) -> Unit): Boolean {
+        @SuppressLint("DiscouragedApi")
+        val xmlId = res.getIdentifier(name, "xml", packageName)
+        if (xmlId != 0) {
+            res.getXml(xmlId).use { handle(it) }
+            return true
+        }
+        return openAsset(res, "$name.xml")?.use { stream ->
+            val parser = XmlPullParserFactory.newInstance().newPullParser()
+            parser.setInput(stream, "UTF-8")
+            handle(parser)
+            true
+        } ?: false
     }
 
     private fun openAsset(res: Resources, name: String): InputStream? = try {
@@ -177,7 +206,7 @@ class IconPackManager(context: Context) {
 
 class LoadedIconPack(
     val packageName: String,
-    private val resources: Resources,
+    internal val resources: Resources,
     private val componentMap: Map<String, String>,
     private val packageMap: Map<String, String>,
     private val iconBacks: List<String>,
@@ -185,12 +214,15 @@ class LoadedIconPack(
     @Suppress("unused") private val iconMask: String?,
     val scale: Float,
 ) {
+    /** The drawings it gives to apps. */
+    val names: Set<String> get() = componentMap.values.toSet()
+
+    /** The drawing made for an app, or for another entry of the same app. */
+    fun nameFor(component: ComponentName): String? = componentMap[component.flattenToString()] ?: packageMap[component.packageName]
+
     val hasBackgrounds: Boolean get() = iconBacks.isNotEmpty()
 
-    fun drawableFor(component: ComponentName): Drawable? {
-        val name = componentMap[component.flattenToString()] ?: packageMap[component.packageName] ?: return null
-        return drawable(name)
-    }
+    fun drawableFor(component: ComponentName): Drawable? = nameFor(component)?.let(::drawable)
 
     fun backFor(seed: Int): Drawable? {
         if (iconBacks.isEmpty()) return null
@@ -200,7 +232,7 @@ class LoadedIconPack(
     fun upon(): Drawable? = iconUpon?.let(::drawable)
 
     @SuppressLint("DiscouragedApi")
-    private fun drawable(name: String): Drawable? {
+    fun drawable(name: String): Drawable? {
         return try {
             var id = resources.getIdentifier(name, "drawable", packageName)
             if (id == 0) id = resources.getIdentifier(name, "mipmap", packageName)

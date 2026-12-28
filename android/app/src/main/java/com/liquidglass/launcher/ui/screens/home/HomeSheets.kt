@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -286,26 +287,40 @@ fun LocalBackupsSheet(list: List<LocalBackup>, onPick: (LocalBackup) -> Unit, on
 
 /** The home pages in small, to put them in another order. */
 @Composable
-fun PagesSheet(layout: LauncherLayout, grid: GridConfig, onMove: (from: Int, to: Int) -> Unit, onDismiss: () -> Unit) {
+fun PagesSheet(
+    layout: LauncherLayout,
+    grid: GridConfig,
+    onMove: (from: Int, to: Int) -> Unit,
+    onTidy: (index: Int, byName: Boolean) -> Unit,
+    onUndo: (List<HomePage>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val before = remember { layout.pages }
     val style = LocalGlassStyle.current
     // The empty page at the end is only there to drop things on.
     val last = layout.pages.indexOfLast { it.items.isNotEmpty() }
     GlassAlert(onDismiss) {
-        Text("Sayfaların sırası", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        Text("Sayfalar", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
         for (index in 0..last) {
             val page = layout.pages[index]
             key(page.id) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PageMiniature(page, grid)
-                    Column(Modifier.weight(1f)) {
-                        Text("${index + 1}. sayfa", style = MaterialTheme.typography.bodyLarge, color = style.content)
-                        Text("${page.items.size} öğe", style = MaterialTheme.typography.bodySmall, color = style.secondaryContent)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("${index + 1}. sayfa · ${page.items.size} öğe", style = MaterialTheme.typography.bodyMedium, color = style.content)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (index > 0) GlassPillButton(onClick = { onMove(index, index - 1) }, glyph = Glyph.Up, contentDescription = "${index + 1}. sayfayı öne al")
+                            if (index < last) GlassPillButton(onClick = { onMove(index, index + 1) }, glyph = Glyph.Down, contentDescription = "${index + 1}. sayfayı geri al")
+                            if (page.items.count { !it.isWidget } > 1) {
+                                GlassPillButton(onClick = { onTidy(index, false) }, text = "Topla", contentDescription = "${index + 1}. sayfadaki boşlukları kapat")
+                                GlassPillButton(onClick = { onTidy(index, true) }, text = "A-Z", contentDescription = "${index + 1}. sayfayı ada göre sırala")
+                            }
+                        }
                     }
-                    if (index > 0) GlassPillButton(onClick = { onMove(index, index - 1) }, glyph = Glyph.Up, contentDescription = "${index + 1}. sayfayı öne al")
-                    if (index < last) GlassPillButton(onClick = { onMove(index, index + 1) }, glyph = Glyph.Down, contentDescription = "${index + 1}. sayfayı geri al")
                 }
             }
         }
+        if (layout.pages != before) GlassPillButton(onClick = { onUndo(before) }, text = "Değişiklikleri geri al", modifier = Modifier.fillMaxWidth())
         GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
     }
 }
@@ -373,6 +388,7 @@ interface AppActions {
     fun removeFromHome()
     fun editHome()
     fun rename()
+    fun changeIcon()
     fun hide()
     fun appDetails()
     fun uninstall()
@@ -406,6 +422,7 @@ fun AppActionsSheet(app: AppInfo?, place: AppPlace, shortcuts: List<AppShortcut>
             if (place.heldOnHome && !place.inFolder && !place.locked) GlassActionRow("Ana Ekrandan Kaldır", actions::removeFromHome, glyph = Glyph.Minus)
             if (place.heldOnHome && !place.locked) GlassActionRow("Ana Ekranı Düzenle", actions::editHome, glyph = Glyph.Grid)
             GlassActionRow("Yeniden Adlandır", actions::rename, glyph = Glyph.Pencil)
+            GlassActionRow("İkonu Değiştir", actions::changeIcon, glyph = Glyph.Wallpaper)
             GlassActionRow("Gizle", actions::hide, glyph = Glyph.Hidden)
             GlassActionRow("Uygulama Bilgisi", actions::appDetails, glyph = Glyph.List)
             if (!app.isSystemApp) GlassActionRow("Uygulamayı Sil", actions::uninstall, glyph = Glyph.Trash, destructive = true)
