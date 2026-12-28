@@ -38,6 +38,7 @@ import com.liquidglass.launcher.data.apps.turkishOrder
 import com.liquidglass.launcher.model.HomePage
 import com.liquidglass.launcher.data.apps.AppLibraryBuilder
 import com.liquidglass.launcher.data.apps.AppSearchEngine
+import com.liquidglass.launcher.data.search.DirectAction
 import com.liquidglass.launcher.data.search.LauncherSetting
 import com.liquidglass.launcher.data.search.PhoneSetting
 import com.liquidglass.launcher.data.search.SettingsSection
@@ -174,6 +175,7 @@ sealed interface LauncherEvent {
     data class OpenAppDetails(val packageName: String) : LauncherEvent
     data class ScrollToPage(val page: Int, val animate: Boolean) : LauncherEvent
     data class StartWidgetBinding(val provider: ComponentName, val page: Int, /** The widget it is for, when it is on the home screen already. */ val itemId: String? = null) : LauncherEvent
+    data class ConfigureWidget(val appWidgetId: Int) : LauncherEvent
     data class WebSearch(val query: String) : LauncherEvent
     data class StoreSearch(val query: String) : LauncherEvent
     data class CopyText(val text: String) : LauncherEvent
@@ -383,8 +385,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun search(query: String, apps: List<AppInfo>): SearchResults {
         val settings = _uiState.value.settings
+        val answer = if (settings.searchAnswers) SearchAnswers.answer(query) else null
         return AppSearchEngine.search(query, apps).copy(
-            answer = if (settings.searchAnswers) SearchAnswers.answer(query) else null,
+            answer = answer,
+            // "2026-1990" is a sum, not a number to call.
+            direct = if (answer == null) DirectAction.of(query) else emptyList(),
             phoneSettings = if (settings.searchPhoneSettings) PhoneSetting.search(query) else emptyList(),
             launcherSettings = LauncherSetting.search(query),
         )
@@ -972,6 +977,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val best = results.bestMatch
         when {
             results.answer != null -> copyAnswer(results.answer)
+            results.direct.isNotEmpty() -> openDirect(results.direct.first())
             best != null -> onAppTap(best, null)
             results.phoneSettings.isNotEmpty() -> openPhoneSetting(results.phoneSettings.first())
             results.launcherSettings.isNotEmpty() -> openLauncherSetting(results.launcherSettings.first())
@@ -980,6 +986,20 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun copyAnswer(answer: SearchAnswer) = send(LauncherEvent.CopyText(answer.value))
+
+    fun openDirect(action: DirectAction) {
+        closeSearch()
+        send(LauncherEvent.StartIntent(action.intent(), action.failure))
+    }
+
+    /** From edit mode: a widget's own setup screen, or the sheet of one of the launcher's own. */
+    fun setUpAgain(item: HomeItem) {
+        when (item) {
+            is HomeItem.BuiltInWidget -> onWidgetTap(item)
+            is HomeItem.AndroidWidget -> send(LauncherEvent.ConfigureWidget(item.appWidgetId))
+            else -> Unit
+        }
+    }
 
     fun openPhoneSetting(setting: PhoneSetting) {
         closeSearch()

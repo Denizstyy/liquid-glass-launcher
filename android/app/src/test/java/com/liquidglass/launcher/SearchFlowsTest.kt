@@ -1,9 +1,11 @@
 package com.liquidglass.launcher
 
 import android.content.ClipboardManager
+import android.content.Intent
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import com.liquidglass.launcher.data.search.DirectAction
 import com.liquidglass.launcher.data.search.LauncherSetting
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -14,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 /** What search offers besides apps, in the running launcher. */
 @RunWith(RobolectricTestRunner::class)
@@ -81,6 +84,30 @@ class SearchFlowsTest : LauncherFlows() {
         settle()
         val dock = top("DOCK")
         assertEquals("$dock", true, dock in 100f..260f)
+    }
+
+    @Test fun aNumberAnAddressAndASiteAreUsedRightAway() = launcher {
+        generateSequence { shadowOf(app).nextStartedActivity }.count()
+        vm.openSearch()
+        vm.onQueryChange("0532 000 00 00")
+        waitFor("the number") { vm.uiState.value.searchResults.direct.isNotEmpty() }
+        settle()
+        picture("search-direct")
+        rule.onNodeWithText("Mesaj yaz: 05320000000").assertIsDisplayed()
+        rule.onNodeWithText("Ara: 05320000000").performClick()
+        settle()
+        shadowOf(app).nextStartedActivity.let { assertEquals(Intent.ACTION_DIAL to "tel:05320000000", it.action to it.dataString) }
+    }
+
+    @Test fun whatIsUsedRightAway() {
+        fun of(query: String) = DirectAction.of(query)
+        assertEquals(listOf(DirectAction.Dial("+902120000000"), DirectAction.Text("+902120000000")), of("+90 (212) 000 00 00"))
+        assertEquals(listOf(DirectAction.Dial("112")), of("112"))
+        assertEquals("smsto:5550000", DirectAction.Text("5550000").intent().dataString)
+        assertEquals(listOf(DirectAction.Mail("ad@example.com")), of(" ad@example.com "))
+        assertEquals("https://example.com/a?b=1", of("example.com/a?b=1").single().intent().dataString)
+        assertEquals("http://example.museum", of("http://example.museum").single().intent().dataString)
+        for (query in listOf("2026", "12345", "not", "rapor.pdf", "com.whatsapp", "3.5", "a@b", "")) assertEquals(query, emptyList<DirectAction>(), of(query))
     }
 
     @Test fun ownSettingsByOtherNames() {

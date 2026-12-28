@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 enum class Glyph {
     Search, Plus, Minus, Close, Gear, Check, Trash, Grid, Bolt, List, Wallpaper, Home, Widget,
     Play, Pause, Next, Previous, Flashlight, Camera, LockClosed, LockOpen, Alarm, Music, Bell,
-    Sparkle, Send, Stop, Key, Pencil, Hidden, Up, Down, Left, Right,
+    Sparkle, Send, Stop, Key, Pencil, Hidden, Up, Down, Left, Right, Phone, Mail,
 }
 
 @Composable
@@ -50,6 +50,21 @@ fun GlassGlyph(glyph: Glyph, color: Color, modifier: Modifier = Modifier, size: 
                 val tip = w * if (glyph == Glyph.Left) 0.32f else 0.68f
                 val end = w - tip
                 drawPath(Path().apply { moveTo(end, h * 0.18f); lineTo(tip, h / 2); lineTo(end, h * 0.82f) }, color, style = stroke)
+            }
+            Glyph.Phone -> drawPath(
+                Path().apply {
+                    moveTo(w * 0.12f, h * 0.16f)
+                    lineTo(w * 0.34f, h * 0.1f); lineTo(w * 0.44f, h * 0.34f); lineTo(w * 0.33f, h * 0.45f)
+                    quadraticTo(w * 0.4f, h * 0.6f, w * 0.55f, h * 0.67f)
+                    lineTo(w * 0.66f, h * 0.56f); lineTo(w * 0.9f, h * 0.66f); lineTo(w * 0.84f, h * 0.88f)
+                    quadraticTo(w * 0.2f, h * 0.92f, w * 0.12f, h * 0.16f)
+                    close()
+                },
+                color, style = stroke,
+            )
+            Glyph.Mail -> {
+                drawRoundRect(color, Offset(w * 0.08f, h * 0.2f), Size(w * 0.84f, h * 0.6f), CornerRadius(w * 0.1f), style = stroke)
+                drawPath(Path().apply { moveTo(w * 0.14f, h * 0.28f); lineTo(w / 2, h * 0.56f); lineTo(w * 0.86f, h * 0.28f) }, color, style = stroke)
             }
             Glyph.Minus -> drawLine(color, Offset(w * 0.2f, h / 2), Offset(w * 0.8f, h / 2), sw, StrokeCap.Round)
             Glyph.Close -> {

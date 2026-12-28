@@ -143,6 +143,16 @@ class WidgetFlowsTest : LauncherFlows() {
         settle()
         assertEquals("Süt al", widget(BuiltInWidgetType.NOTE).text)
 
+        vm.enterJiggle()
+        settle()
+        picture("note-setup-badge")
+        rule.onNodeWithContentDescription("Widget'ı ayarla").performClick()
+        settle()
+        assertEquals(Overlay.EditWidget(note.id), state.overlay)
+        vm.dismissOverlay()
+        vm.exitJiggle()
+        settle()
+
         vm.addBuiltInWidget(BuiltInWidgetType.COUNTDOWN, 2, 2)
         settle()
         rule.onNodeWithContentDescription("Neye kaldığı").performTextInput("Sınav")
@@ -213,7 +223,10 @@ val activity = ActivityInfo().apply {
     private val appWidgets get() = state.layout.pages.flatMap { it.items }.filterIsInstance<HomeItem.AndroidWidget>()
 
     @Test fun aRestoredWidgetWaitsInItsPlaceForATap() = launcher {
-        val notes = provider("Notes", "Son notlar")
+        val notes = provider("Notes", "Son notlar") {
+            configure = ComponentName("com.example.notes", "com.example.notes.Setup")
+            widgetFeatures = AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE or AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL
+        }
         val manager = shadowOf(AppWidgetManager.getInstance(app))
         manager.setAllowedToBindAppWidgets(false)
         val waiting = HomeItem.AndroidWidget("w", 77, notes.flattenToString(), 0, 3, 4, 2)
@@ -242,6 +255,15 @@ val activity = ActivityInfo().apply {
         appWidgets.single().let { assertEquals(listOf(0, 3, 4, 2), listOf(it.x, it.y, it.spanX, it.spanY)) }
         assertEquals(notes, app.container.widgetHostManager.providerInfo(appWidgets.single().appWidgetId)?.provider)
         rule.onNode(hasText("Kurmak için dokun")).assertDoesNotExist()
+
+        // Its settings open again from edit mode, and the widget stays whatever comes of it.
+        val before = appWidgets
+        vm.enterJiggle()
+        settle()
+        picture("widget-setup-badge")
+        rule.onNodeWithContentDescription("Widget'ı ayarla").performClick()
+        settle()
+        assertEquals(before, appWidgets)
     }
 
     @Test fun widgetsAreFoundByNameAndShownAsTheyLook() = launcher {

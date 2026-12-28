@@ -222,6 +222,8 @@ class MainActivity : ComponentActivity() {
                 "Uygulama bilgisi açılamadı",
             )
             is LauncherEvent.StartWidgetBinding -> startWidgetBinding(event.provider, event.page, event.itemId)
+            is LauncherEvent.ConfigureWidget ->
+                if (!container.widgetHostManager.startConfigure(this, event.appWidgetId, REQUEST_CONFIGURE_AGAIN)) toast("Widget'ın ayarı açılamadı")
             is LauncherEvent.WebSearch -> webSearch(event.query)
             is LauncherEvent.OpenUrl -> safeStart(Intent(Intent.ACTION_VIEW, event.url.toUri()), "Tarayıcı bulunamadı")
             is LauncherEvent.StoreSearch -> storeSearch(event.query)
@@ -594,5 +596,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val TAG = "MainActivity"
         const val REQUEST_CONFIGURE = 0x51
+        /** Its answer changes nothing: the widget is in place already. */
+        const val REQUEST_CONFIGURE_AGAIN = 0x52
     }
 }

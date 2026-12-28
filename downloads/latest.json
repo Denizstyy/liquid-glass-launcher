@@ -1,12 +1,12 @@
 {
-  "versionCode": 25,
-  "versionName": "1.22.0",
+  "versionCode": 26,
+  "versionName": "1.23.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "35c17d1d87558537b4b6949ef93538352138b3812110d0d32123cbd127f441f0",
+  "apkSha256": "0a4319fd80da50e4018e7360649879995cee7e8789c520ebd819d895d8b710c0",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "Yeni widget'lar: ana ekranda not, geri sayım ve telefon durumu (depolama, bellek). 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "Aramaya yazılan numara, e-posta ve site doğrudan kullanılır; widget ayarı düzenleme modundan yeniden açılır. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }
