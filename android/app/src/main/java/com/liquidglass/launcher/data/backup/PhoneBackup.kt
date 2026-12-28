@@ -37,7 +37,7 @@ object PhoneBackup {
      */
     val KEYS = setOf(
         "blurIntensity", "refractionStrength", "glassAlpha", "rimIntensity", "gridPreset", "iconScale", "iconShape", "iconLook",
-        "showLabels", "labelScale", "labelColor", "iconPackPackage", "accentColor", "themeMode", "backdropSource", "enableNoise", "plainGlass", "notificationBadges", "badgeStyle", "doubleTapLock",
+        "showLabels", "labelScale", "labelColor", "iconPackPackage", "accentColor", "themeMode", "backdropSource", "enableNoise", "plainGlass", "notificationBadges", "badgeStyle", "doubleTapLock", "doubleTap",
         "lockScreenEnabled",
         "lockShowNotifications", "lockNotificationPrivacy", "lockShowMedia", "lockClockStyle", "lockClockFont", "lockClockSize", "lockClockLayout",
         "lockClockColor", "lockTint", "lockDim", "lockShowDate", "lockShowInfoChips", "lockShowShortcuts", "lockMessage",

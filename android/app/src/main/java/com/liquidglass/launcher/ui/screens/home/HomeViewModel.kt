@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.model.DoubleTapAction
+import com.liquidglass.launcher.lock.TorchController
 import com.liquidglass.launcher.model.Timetable
 import com.liquidglass.launcher.data.apps.AppShortcuts
 import com.liquidglass.launcher.model.AccentColor
@@ -1663,9 +1665,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     // ------------------------------------------------------------------ double tap to lock
 
-    fun setDoubleTapLock(enabled: Boolean) {
-        updateSettings { it.copy(doubleTapLock = enabled) }
-        if (enabled && !ScreenLockService.isAllowed(container.application)) explainScreenLockAccess()
+    fun setDoubleTap(action: DoubleTapAction) {
+        updateSettings { it.withDoubleTap(action) }
+        if (action == DoubleTapAction.LOCK && !ScreenLockService.isAllowed(container.application)) explainScreenLockAccess()
     }
 
     fun explainScreenLockAccess() = _uiState.update { it.copy(overlay = Overlay.ScreenLockAccess(fromSettings = it.overlay == Overlay.Settings)) }
@@ -1678,9 +1680,32 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     /** Two quick taps on an empty spot of a home page. */
     fun onEmptySpaceDoubleTap() {
         val state = _uiState.value
-        if (!ScreenLockService.SUPPORTED || !state.settings.doubleTapLock) return
         if (state.isJiggleMode || state.isCodeMode || state.overlay != Overlay.None || state.openFolderId != null) return
-        lockNow()
+        when (state.settings.onDoubleTap) {
+            DoubleTapAction.NONE -> Unit
+            DoubleTapAction.LOCK -> if (ScreenLockService.SUPPORTED) lockNow()
+            DoubleTapAction.TORCH -> toggleTorch()
+            DoubleTapAction.TINI -> openAssistant()
+        }
+    }
+
+    private var torch: TorchController? = null
+    private var torchJob: Job? = null
+
+    private fun toggleTorch() {
+        if (torchJob?.isActive == true) return
+        torchJob = viewModelScope.launch {
+            val known = torch ?: withContext(Dispatchers.IO) { TorchController(container.application) }.also {
+                torch = it
+                it.start()
+                // Android tells whether it is lit already only a moment after being asked.
+                delay(TORCH_STATE_MS)
+            }
+            when {
+                !known.isAvailable -> send(LauncherEvent.Message("Bu telefonda fener yok."))
+                !known.toggle() -> send(LauncherEvent.Message("Fener açılamadı; kamera kullanılıyor olabilir."))
+            }
+        }
     }
 
     fun lockNow() {
@@ -1768,11 +1793,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     override fun onCleared() {
+        torch?.stop()
         assistant.dispose()
         super.onCleared()
     }
 
     companion object {
+        const val TORCH_STATE_MS = 150L
         private const val MAX_RECENT = 16
         private const val MAX_SUGGESTED = 18
         private const val REMEMBER_AFTER_MS = 60_000L

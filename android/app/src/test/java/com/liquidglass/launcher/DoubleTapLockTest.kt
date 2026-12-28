@@ -14,6 +14,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.liquidglass.launcher.lock.ScreenLockService
+import com.liquidglass.launcher.model.DoubleTapAction
 import com.liquidglass.launcher.model.HomeItem
 import com.liquidglass.launcher.model.MotionLevel
 import com.liquidglass.launcher.ui.components.DoubleTapDetector
@@ -124,7 +125,8 @@ class DoubleTapLockTest {
                 assertTrue("the home screen never arrived", System.currentTimeMillis() < deadline)
                 pump(40)
             }
-            vm.updateSettings { it.copy(motionLevel = MotionLevel.REDUCED) }
+            // Settings outlive a test.
+            vm.updateSettings { it.copy(motionLevel = MotionLevel.REDUCED).withDoubleTap(DoubleTapAction.NONE) }
             pump(400)
             Home(activity, vm).apply { settle() }.body()
             vm.onHomePressed(alreadyOnHome = true)
@@ -159,7 +161,7 @@ class DoubleTapLockTest {
         doubleTap()
         assertEquals("off by default", 0, locks(service))
 
-        vm.setDoubleTapLock(true)
+        vm.setDoubleTap(DoubleTapAction.LOCK)
         assertEquals("nothing to explain once it is allowed", Overlay.None, vm.uiState.value.overlay)
         pump(400)
         taps(600)
@@ -190,7 +192,7 @@ class DoubleTapLockTest {
 
     @Test fun withoutTheAccessItExplainsAndBreaksNothing() = run {
         vm.openSettings()
-        vm.setDoubleTapLock(true)
+        vm.setDoubleTap(DoubleTapAction.LOCK)
         assertEquals(Overlay.ScreenLockAccess(fromSettings = true), vm.uiState.value.overlay)
         vm.onBack()
         assertEquals("back to where the switch is", Overlay.Settings, vm.uiState.value.overlay)
@@ -217,8 +219,30 @@ class DoubleTapLockTest {
         assertEquals(Overlay.ScreenLockAccess(fromSettings = false), vm.uiState.value.overlay)
     }
 
+    @Test fun aDoubleTapCanLightTheTorchOrOpenTini() {
+        val camera = app.getSystemService(android.hardware.camera2.CameraManager::class.java)
+        val back = org.robolectric.shadows.ShadowCameraCharacteristics.newCameraCharacteristics()
+        shadowOf(back).set(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE, true)
+        shadowOf(camera).addCamera("0", back)
+        run {
+            vm.setDoubleTap(DoubleTapAction.TORCH)
+            pump(400)
+            doubleTap()
+            pump(500)
+            assertTrue(shadowOf(camera).getTorchMode("0"))
+            doubleTap()
+            pump(500)
+            assertFalse(shadowOf(camera).getTorchMode("0"))
+
+            vm.setDoubleTap(DoubleTapAction.TINI)
+            pump(400)
+            doubleTap()
+            assertEquals(Overlay.Assistant, vm.uiState.value.overlay)
+        }
+    }
+
     @Test @Config(sdk = [27]) fun isAbsentBeforeAndroid9() = run {
-        vm.setDoubleTapLock(true)
+        vm.setDoubleTap(DoubleTapAction.LOCK)
         vm.dismissOverlay()
         settle()
         doubleTap()

@@ -29,7 +29,7 @@ private val TIPS: List<Pair<String, List<Tip>>> = listOf(
         Tip("Düzenlerken widget'ın köşesi", "Sağ alttan boyutlanır; kalem varsa ayarı açılır."),
         Tip("Aşağı kaydır", "Arama ya da bildirimler; Ayarlar › Ana Ekran'dan seçilir."),
         Tip("Yukarı kaydır", "Uygulama Kütüphanesi."),
-    ) + if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) listOf(Tip("Boş yere iki kez dokun", "Ekranı kilitler; önce Ayarlar › Ana Ekran'dan açılır.")) else emptyList(),
+    ) + if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) listOf(Tip("Boş yere iki kez dokun", "Ekranı kilitler, feneri ya da Tini'yi açar; hangisi olacağını Ayarlar › Ana Ekran'dan seç.")) else emptyList(),
     "Widget'lar" to listOf(
         Tip("Widget'ı aynı boydaki bir widget'ın üstüne bırak", "Üst üste dururlar; yukarı aşağı kaydırınca değişirler."),
         Tip("Düzenlerken köşesinden çek", "Widget büyür ya da küçülür."),

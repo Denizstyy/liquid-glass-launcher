@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.settings
 
+import com.liquidglass.launcher.model.DoubleTapAction
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
@@ -105,7 +106,7 @@ fun LauncherSettingsScreen(
     onResetSettings: () -> Unit,
     lockPermissions: LockScreenPermissions,
     onLockScreenEnabled: (Boolean) -> Unit,
-    onDoubleTapLock: (Boolean) -> Unit,
+    onDoubleTap: (DoubleTapAction) -> Unit,
     onScreenLockAccess: () -> Unit,
     onOpenOverlayPermission: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
@@ -314,16 +315,23 @@ fun LauncherSettingsScreen(
                     if (settings.notificationBadges && !lockPermissions.notificationAccess) {
                         GlassActionRow("Bildirim erişimi ver", onOpenNotificationAccess, glyph = Glyph.Bell, trailing = "Gerekli")
                     }
-                    if (ScreenLockService.SUPPORTED) {
-                        GlassSwitchRow(
-                            label = "Çift dokunup kilitle",
-                            subtitle = "Boş bir yere iki kez dokununca ekran kilitlenir; parmak iziyle açılır",
-                            checked = settings.doubleTapLock,
-                            onCheckedChange = onDoubleTapLock,
-                        )
-                        if (settings.doubleTapLock && !lockPermissions.screenLock) {
-                            GlassActionRow("Erişilebilirlik izni ver", onScreenLockAccess, glyph = Glyph.LockClosed, trailing = "Gerekli")
-                        }
+                    Text(
+                        "Boş yere çift dokununca",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = style.content,
+                        modifier = Modifier.padding(start = 18.dp, top = 8.dp, bottom = 2.dp),
+                    )
+                    val taps = DoubleTapAction.entries.filter {
+                        (it != DoubleTapAction.LOCK || ScreenLockService.SUPPORTED) && (it != DoubleTapAction.TINI || settings.assistantEnabled)
+                    }
+                    GlassSegmentedControl(
+                        options = taps.map { it.displayName },
+                        // Chosen before it went away: nothing happens then either.
+                        selectedIndex = taps.indexOf(settings.onDoubleTap).coerceAtLeast(0),
+                        onSelect = { i -> onDoubleTap(taps[i]) },
+                    )
+                    if (ScreenLockService.SUPPORTED && settings.doubleTapLock && !lockPermissions.screenLock) {
+                        GlassActionRow("Erişilebilirlik izni ver", onScreenLockAccess, glyph = Glyph.LockClosed, trailing = "Gerekli")
                     }
                     Text(
                         "Aşağı kaydırınca",
