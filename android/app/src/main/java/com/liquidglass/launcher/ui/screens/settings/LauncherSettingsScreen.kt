@@ -651,7 +651,7 @@ fun LauncherSettingsScreen(
                     GlassActionRow("Önceki ana ekranlar", onLocalBackups, glyph = Glyph.Home)
                     Text(
                         text = "Ana ekran düzenin, klasörlerin, kilit ekranın ve görünüm ayarların tek bir dosyaya kaydedilir. " +
-                            "Duvar kağıdı, fotoğraf widget'ındaki resim, bildirimler ve Tini sohbeti dosyaya girmez. " +
+                            "Duvar kağıdı, fotoğraf widget'ındaki resim, Kişiler widget'ındaki numaralar, bildirimler ve Tini sohbeti dosyaya girmez. " +
                             "Ana ekranın son hâlleri ayrıca telefonda kendiliğinden saklanır; uygulama silinince onlar da gider.",
                         style = MaterialTheme.typography.bodySmall,
                         color = style.secondaryContent,

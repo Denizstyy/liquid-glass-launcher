@@ -100,4 +100,15 @@ class NotificationRulesTest {
         assertEquals(setOf("a"), shown.keys)
         assertEquals(listOf("Mehmet" to "Naber", "Ayşe" to "Selam"), shown.getValue("a").map { it.title to it.text })
     }
+
+    /** An app that says nothing about it posts a private notification; the user decides what that means. */
+    @Test fun theUserDecidesWhatTheLockScreenShows() {
+        val nothingSaid = -1000
+        assertEquals(LockVisibility.PUBLIC, NotificationRules.visibility(app = 0, allowed = nothingSaid))
+        assertEquals(LockVisibility.PRIVATE, NotificationRules.visibility(app = 0, allowed = 0))
+        assertEquals(LockVisibility.PRIVATE, NotificationRules.visibility(app = 1, allowed = 0))
+        assertEquals(LockVisibility.SECRET, NotificationRules.visibility(app = -1, allowed = nothingSaid))
+        assertEquals(LockVisibility.SECRET, NotificationRules.visibility(app = 1, allowed = -1))
+        assertEquals(LockVisibility.PUBLIC, NotificationRules.visibility(app = 1, allowed = nothingSaid))
+    }
 }

@@ -4,6 +4,10 @@ import androidx.compose.runtime.Composable
 
 /** What each release brought, newest first. A test keeps the first one at the version being built. */
 internal val NEWS: List<Pair<String, List<Tip>>> = listOf(
+    "1.58.0" to listOf(
+        Tip("Kişiler widget'ı", "Sık aradıklarını ana ekrana koy; dokununca telefon uygulaması numarayla açılır. Adlarını aramaya da yazabilirsin."),
+        Tip("Tini alışkanlıklarını bilir", "“Alışkanlıklarım neler” diye sor ya da “su iç alışkanlığını yaptım” de; bugünü işaretler."),
+    ),
     "1.57.0" to listOf(
         Tip("Arama motorunu seç", "Web araması Google, DuckDuckGo ya da Yandex'te açılabilir: Ayarlar › Arama."),
         Tip("Her gün başka duvar kağıdı", "Ayarlar › Görünüm › Hazır duvar kağıtları › Her gün başka biri."),

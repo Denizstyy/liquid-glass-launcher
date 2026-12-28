@@ -1,5 +1,8 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import androidx.compose.ui.text.style.TextOverflow
+import com.liquidglass.launcher.model.Person
+import com.liquidglass.launcher.model.People
 import com.liquidglass.launcher.model.Habits
 import com.liquidglass.launcher.ui.components.GlassSwitchRow
 import androidx.compose.ui.text.TextRange
@@ -169,6 +172,29 @@ fun HabitsSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDi
                 }
             },
         )
+        GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+fun PeopleSheet(widget: HomeItem.BuiltInWidget, onRemove: (Person) -> Unit, onAdd: () -> Unit, onDismiss: () -> Unit) {
+    val style = LocalGlassStyle.current
+    val people = remember(widget.text) { People.parse(widget.text) }
+    GlassAlert(onDismiss) {
+        Text("Kişiler", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        Text("Numaralar kaydettiğin yedek dosyasına yazılmaz.", style = MaterialTheme.typography.bodySmall, color = style.secondaryContent, textAlign = TextAlign.Center)
+        people.forEach { person ->
+            key(person.number) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(start = 6.dp, end = 10.dp)) {
+                        Text(person.name, style = MaterialTheme.typography.bodyLarge, color = style.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (person.name != person.number) Text(person.number, style = MaterialTheme.typography.bodySmall, color = style.secondaryContent, maxLines = 1)
+                    }
+                    GlassPillButton(onClick = { onRemove(person) }, glyph = Glyph.Trash, contentDescription = "${person.name}: kaldır")
+                }
+            }
+        }
+        if (people.size < People.MAX) GlassPillButton(onClick = onAdd, text = "Kişi ekle", glyph = Glyph.Plus, modifier = Modifier.fillMaxWidth())
         GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
     }
 }

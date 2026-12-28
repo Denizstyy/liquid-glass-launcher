@@ -1,5 +1,6 @@
 package com.liquidglass.launcher
 
+import android.provider.ContactsContract
 import com.liquidglass.launcher.data.search.WebSearch
 import androidx.core.os.BundleCompat
 import android.content.pm.LauncherApps
@@ -107,6 +108,11 @@ class MainActivity : ComponentActivity() {
 
     private val pickIconLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) viewModel.useIconPicture(uri)
+    }
+
+    private val pickPersonLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        if (result.resultCode == RESULT_OK && uri != null) viewModel.usePerson(uri)
     }
 
     private val pickBackupLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -246,6 +252,11 @@ class MainActivity : ComponentActivity() {
             is LauncherEvent.SaveBackupAs -> chooseFile { saveBackupLauncher.launch(event.fileName) }
             // Storage apps disagree on the type of a .json file, so every file is offered; the reader checks.
             LauncherEvent.PickBackup -> chooseFile { pickBackupLauncher.launch(arrayOf("*/*")) }
+            LauncherEvent.PickPerson -> try {
+                pickPersonLauncher.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+            } catch (e: ActivityNotFoundException) {
+                toast("Kişiler uygulaması bulunamadı")
+            }
             LauncherEvent.PickIconPicture -> chooseFile { pickIconLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
             is LauncherEvent.CopyText -> copyText(event.text)
             is LauncherEvent.Message -> toast(event.text)

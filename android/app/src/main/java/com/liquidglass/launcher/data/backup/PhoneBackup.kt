@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.data.backup
 
+import com.liquidglass.launcher.model.BuiltInWidgetType
 import com.liquidglass.backup.Backup
 import com.liquidglass.backup.BackupException
 import com.liquidglass.backup.BackupFormat
@@ -52,15 +53,22 @@ object PhoneBackup {
         apps: Map<String, AppInfo>,
         appVersion: String,
         now: Instant = Instant.now(),
+        /** For a copy that never leaves the phone. */
+        withPeople: Boolean = false,
     ): Backup = Backup(
         platform = BackupPlatform.ANDROID,
         appVersion = appVersion,
         createdAt = now,
         settings = BackupFormat.pick(LauncherSettings.serializer(), settings.withoutHiddenApps(), KEYS),
         // Not the list of every installed app: people may pass the file on.
-        layout = BackupFormat.json.encodeToJsonElement(LauncherLayout.serializer(), layout.copy(knownAppKeys = emptySet())).jsonObject,
+        layout = BackupFormat.json.encodeToJsonElement(LauncherLayout.serializer(), (if (withPeople) layout else withoutPeople(layout)).copy(knownAppKeys = emptySet())).jsonObject,
         appNames = LayoutEngine.keysOnHome(layout).mapNotNull { key -> apps[key]?.let { key to it.label } }.toMap(),
     )
+
+    /** Other people's numbers are not the user's to pass on. */
+    private fun withoutPeople(layout: LauncherLayout): LauncherLayout =
+        LayoutEngine.widgets(layout).filterIsInstance<HomeItem.BuiltInWidget>().filter { it.type == BuiltInWidgetType.PEOPLE }
+            .fold(layout) { rest, widget -> LayoutEngine.changeBuiltIn(rest, widget.id) { it.copy(text = "") } }
 
     private fun LauncherSettings.withoutHiddenApps(): LauncherSettings {
         val hidden = hiddenApps.toSet()

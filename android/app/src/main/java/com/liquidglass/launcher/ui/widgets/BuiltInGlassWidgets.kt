@@ -77,6 +77,7 @@ fun BuiltInGlassWidget(item: HomeItem.BuiltInWidget, onOpenSearch: () -> Unit, m
         BuiltInWidgetType.COUNTDOWN -> CountdownWidget(item.text, item.day, modifier)
         BuiltInWidgetType.PHONE_STATE -> PhoneStateWidget(modifier)
         BuiltInWidgetType.HABITS -> HabitsWidget(item.id, item.text, modifier)
+        BuiltInWidgetType.PEOPLE -> PeopleWidget(item.id, item.text, modifier)
         BuiltInWidgetType.TODO -> TodoWidget(item.id, item.text, modifier)
         BuiltInWidgetType.SUGGESTIONS -> SuggestionsWidget(modifier)
         BuiltInWidgetType.TODAY -> TodayWidget(modifier)

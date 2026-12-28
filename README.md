@@ -2,9 +2,17 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.57.0 ile gelenler
+## Android 1.58.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **"Kişiler" araç takımı:** sık aradığınız sekiz kişiye kadar ana ekrana koyun; dokununca telefon uygulaması numarayla açılır, aramayı siz başlatırsınız. Rehber izni istemez; numaralar kaydettiğiniz yedek dosyasına yazılmaz.
+- **Aramada kişiler:** araç takımındaki bir adı aramaya yazınca "Ara: Ayşe" çıkar.
+- **Tini alışkanlıklarınızı bilir:** "Alışkanlıklarım neler" diye sorun ya da "su iç alışkanlığını yaptım" deyin.
+- **Kilit ekranındaki bildirimler artık telefonunuzun ayarına uyar:** çoğu bildirim, siz Android'de içeriğin görünmesine izin vermiş olsanız bile "İçerik gizli" diye çıkıyordu; düzeltildi. İçerik görünmesin isterseniz Ayarlar › Kilit Ekranı'ndan ya da Android'in kendi bildirim ayarından gizleyebilirsiniz.
+- **Tini "annemi ara" sözünü anlar:** Kişiler araç takımındaki biriyse telefon uygulamasını onun numarasıyla açar.
+
+### 1.57.0 ile gelmişti
 
 - **"Alışkanlıklar" araç takımı:** her gün yapacaklarınızı yazın, yaptıkça ana ekranda dokunun; son yedi günü ve kaç gündür aksatmadığınızı gösterir.
 - **Arama motorunuzu seçin:** web araması telefonunuzun kendi aramasında, Google, DuckDuckGo ya da Yandex'te açılır (Ayarlar › Arama).

@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.data.search
 
+import com.liquidglass.launcher.model.Person
+import com.liquidglass.launcher.model.People
 import com.liquidglass.launcher.data.apps.AppSearchEngine
 import com.liquidglass.launcher.model.BuiltInWidgetType
 import com.liquidglass.launcher.model.HomeItem
@@ -26,6 +28,28 @@ data class HomeNote(val widgetId: String, val text: String, val place: String) {
             return widgets.asSequence().filterIsInstance<HomeItem.BuiltInWidget>().flatMap(::lines)
                 .filter { note -> words(note.text).let { found -> typed.all { t -> found.any { it.startsWith(t) } } } }
                 .take(MAX).toList()
+        }
+
+        /** The people of the widgets with a name for each word typed. */
+        fun people(query: String, widgets: List<HomeItem>): List<Person> {
+            val typed = words(query)
+            if (typed.sumOf { it.length } < 2) return emptyList()
+            return widgets.filterIsInstance<HomeItem.BuiltInWidget>().filter { it.type == BuiltInWidgetType.PEOPLE }.flatMap { People.parse(it.text) }
+                .filter { person -> words(person.name).let { names -> typed.all { t -> names.any { it.startsWith(t) } } } }
+                .distinctBy { it.number }.take(MAX)
+        }
+
+        /** Whoever is meant by "annemi" or "Ali'yi": the whole word before its beginning, that before a word with an ending. */
+        fun called(who: String, widgets: List<HomeItem>): List<Person> {
+            val said = words(who.substringBefore('\'').substringBefore('’'))
+            if (said.isEmpty()) return emptyList()
+            val people = widgets.filterIsInstance<HomeItem.BuiltInWidget>().filter { it.type == BuiltInWidgetType.PEOPLE }.flatMap { People.parse(it.text) }.distinctBy { it.number }
+            val ways = listOf<(String, String) -> Boolean>(
+                { s, name -> s == name },
+                { s, name -> name.startsWith(s) },
+                { s, name -> name.length >= 3 && s.startsWith(name) && s.length - name.length <= 3 },
+            )
+            return ways.firstNotNullOfOrNull { fits -> people.filter { person -> words(person.name).let { names -> said.all { s -> names.any { fits(s, it) } } } }.ifEmpty { null } }.orEmpty()
         }
 
         private fun lines(widget: HomeItem.BuiltInWidget): List<HomeNote> = when (widget.type) {
