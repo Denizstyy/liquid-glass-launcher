@@ -176,6 +176,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         container.wallpaperRepository.refreshIfUnreadable()
+        container.iconCache.refreshDay()
         // Foreground is where Android allows (re)starting the lock screen service.
         container.lockScreenController.refreshPermissions()
         container.updateManager.onReturnToLauncher()

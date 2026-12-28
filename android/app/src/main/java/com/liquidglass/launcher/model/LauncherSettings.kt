@@ -39,6 +39,8 @@ data class LauncherSettings(
     /** Keys of apps that the launcher opens only for whoever can unlock the phone. */
     val lockedApps: List<String> = emptyList(),
     val focusMode: FocusMode = FocusMode.OFF,
+    /** When the time of the study widget is over, in milliseconds since 1970; until then [focusApps] ask as in the focus mode. */
+    val studyUntil: Long = 0,
     /** Keys of the apps that distract: see [FocusMode]. */
     val focusApps: List<String> = emptyList(),
     /** Names the user gave to apps, by key. */

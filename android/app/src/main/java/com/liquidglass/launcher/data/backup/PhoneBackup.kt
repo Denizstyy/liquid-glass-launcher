@@ -44,7 +44,7 @@ object PhoneBackup {
         "motionLevel", "pageTransition", "assistantEnabled", "tiniKeepLoaded", "autoUpdate",
         "dockStyle", "dockIconScale", "swipeUpLibrary", "swipeDown", "autoRotate", "appNames", "appIcons", "appCategories", "lockLayout", "addNewApps", "remindTodos", "worldCities", "searchAnswers", "searchPhoneSettings", "searchShortcuts", "searchRecents", "searchWeb",
     )
-    val LEFT_OUT = setOf("codeMode", "wallpaperPermissionAsked", "hiddenApps", "lockedApps")
+    val LEFT_OUT = setOf("codeMode", "studyUntil", "wallpaperPermissionAsked", "hiddenApps", "lockedApps")
 
     fun create(
         settings: LauncherSettings,

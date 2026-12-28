@@ -192,4 +192,56 @@ class OwnIconsTest : LauncherFlows() {
         assertNull(app.container.photos.load("../ikonlar/x"))
         assertNull(app.container.photos.load("0"))
     }
+
+    @Test
+    fun aCalendarShowsTheDay() = launcher {
+        val calendar = appOf("Oyun 1")
+        val other = appOf("Oyun 2")
+        installPack(
+            "com.example.days", "Günler", mapOf("gun_4" to Color.RED, "gun_5" to Color.BLUE, "takvim" to Color.GREEN),
+            "appfilter" to """<resources><calendar component="ComponentInfo{${calendar.packageName}/${calendar.className}}" prefix="gun_"/>
+                <item component="ComponentInfo{${calendar.packageName}/${calendar.className}}" drawable="takvim"/></resources>""",
+        )
+        cache.refreshDay(4)
+        cache.setIconPack("com.example.days")
+        val plain = middle(other)
+        assertEquals(Color.RED, middle(calendar))
+        val epoch = cache.epoch.value
+        cache.refreshDay(4)
+        assertEquals("the same day", epoch, cache.epoch.value)
+        cache.refreshDay(5)
+        assertTrue(cache.epoch.value > epoch)
+        assertEquals(Color.BLUE, middle(calendar))
+        cache.refreshDay(6)
+        assertEquals("no drawing for the day", Color.GREEN, middle(calendar))
+        assertEquals(plain, middle(other))
+    }
+
+    @Test
+    fun aPackCutsIconsWithItsMask() = launcher {
+        installPack(
+            "com.example.mask", "Maskeli", mapOf("arka" to Color.BLUE, "maske" to Color.BLACK),
+            "appfilter" to """<resources><iconback img1="arka"/><iconmask img1="maske"/></resources>""",
+        )
+        cache.setIconPack("com.example.mask")
+        assertEquals("a mask that is solid all over leaves only the back", Color.BLUE, middle(appOf("Oyun 2")))
+    }
+
+    @Test
+    fun aCalendarAppsOwnIconsFollowTheDay() = launcher {
+        val calendar = appOf("Oyun 1")
+        // Any list of drawables will do; Android has one of plain colours.
+        val list = app.resources.getIdentifier("sim_colors", "array", "android")
+        val info = shadowOf(app.packageManager).getInternalMutablePackageInfo(calendar.packageName).activities!!.single { it.name == calendar.className }
+        info.metaData = android.os.Bundle().apply { putInt("${calendar.packageName}.dynamic_icons", list) }
+        val icons = app.resources.obtainTypedArray(list)
+        for (day in 1..2) {
+            cache.refreshDay(day)
+            cache.invalidatePackage(calendar.packageName)
+            assertEquals("day $day", icons.getColor(day - 1, 0), middle(calendar))
+        }
+        icons.recycle()
+        cache.refreshDay(31)
+        middle(calendar)
+    }
 }

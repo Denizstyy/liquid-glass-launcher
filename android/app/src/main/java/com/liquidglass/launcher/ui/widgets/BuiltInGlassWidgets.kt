@@ -79,6 +79,7 @@ fun BuiltInGlassWidget(item: HomeItem.BuiltInWidget, onOpenSearch: () -> Unit, m
         BuiltInWidgetType.TODO -> TodoWidget(item.id, item.text, modifier)
         BuiltInWidgetType.SUGGESTIONS -> SuggestionsWidget(modifier)
         BuiltInWidgetType.TODAY -> TodayWidget(modifier)
+        BuiltInWidgetType.STUDY -> StudyWidget(modifier)
         BuiltInWidgetType.TIMERS -> TimersWidget(modifier)
         BuiltInWidgetType.CONTROLS -> ControlsWidget(modifier)
         BuiltInWidgetType.TIMETABLE -> TimetableWidget(item.text, modifier)

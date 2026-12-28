@@ -79,4 +79,30 @@ class FocusModeTest : LauncherFlows() {
         assertEquals(Overlay.FocusAsk("Oyun 1", "Şu an Matematik dersindesin"), vm.uiState.value.overlay)
         assertEquals(emptyList<String>(), started())
     }
+
+    @Test fun whileThereIsWorkToDo() = launcher {
+        assertEquals(25, com.liquidglass.launcher.model.StudyTime.minutesLeft(com.liquidglass.launcher.model.StudyTime.endOf(25, 1_000), 1_000))
+        assertEquals(1, com.liquidglass.launcher.model.StudyTime.minutesLeft(1_001, 1_000))
+        assertEquals(0, com.liquidglass.launcher.model.StudyTime.minutesLeft(1_000, 1_000))
+        assertEquals("the clock was set back", 0, com.liquidglass.launcher.model.StudyTime.minutesLeft(1_000L * 60 * 60 * 24, 1_000))
+
+        vm.updateSettings { it.copy(focusApps = listOf(appOf("Oyun 1").key)) }
+        vm.addBuiltInWidget(BuiltInWidgetType.STUDY, 4, 2)
+        settle()
+        picture("study")
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("25 dakika çalış")).performTouchInput { click() }
+        settle()
+        val ring = generateSequence { shadowOf(app).nextStartedActivity }.single { it.action == android.provider.AlarmClock.ACTION_SET_TIMER }
+        assertEquals(1500, ring.getIntExtra(android.provider.AlarmClock.EXTRA_LENGTH, 0))
+        picture("study-on")
+        vm.onAppTap(appOf("Oyun 1"), null)
+        settle()
+        assertEquals(Overlay.FocusAsk("Oyun 1", "Çalışmanın bitmesine 25 dk var"), vm.uiState.value.overlay)
+        vm.dismissOverlay()
+        settle()
+        tap("Bitir")
+        vm.onAppTap(appOf("Oyun 1"), null)
+        settle()
+        assertEquals(listOf("com.example.game1"), started())
+    }
 }

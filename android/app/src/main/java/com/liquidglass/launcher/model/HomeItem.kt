@@ -19,12 +19,13 @@ enum class BuiltInWidgetType(val displayName: String, val description: String) {
     TODO("Yapılacaklar", "Dokununca işaretlenen bir liste"),
     TIMETABLE("Ders Programı", "Günün dersleri; şu anki ders ve kalan süre"),
     TODAY("Bugün", "Dersin, yarına kadar işlerin, alarmın ve geri sayımların bir arada"),
+    STUDY("Çalışma", "Süre tutar; bitene kadar dikkat dağıtan uygulamalar önce sorar"),
     TIMERS("Zamanlayıcı", "5, 10, 25 dakika… tek dokunuşta saat uygulamasında"),
     CONTROLS("Kontroller", "Fener, titreşim, Wi-Fi, ses, ekranı kilitleme ve daha fazlası"),
     ;
 
     /** Has something of its own behind it; the others only have buttons. */
-    val opens: Boolean get() = this != MEDIA && this != SUGGESTIONS && this != CONTROLS && this != TIMERS
+    val opens: Boolean get() = this != MEDIA && this != SUGGESTIONS && this != CONTROLS && this != TIMERS && this != STUDY
 }
 
 /**

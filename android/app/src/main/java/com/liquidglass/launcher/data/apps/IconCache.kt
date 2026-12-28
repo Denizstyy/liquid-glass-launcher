@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.data.apps
 
+import java.util.concurrent.ConcurrentHashMap
+import java.time.LocalDate
 import android.content.ComponentName
 import androidx.core.graphics.get
 import androidx.core.graphics.createBitmap
@@ -79,6 +81,22 @@ class IconCache(
 
     @Volatile
     private var paint = IconPaint()
+
+    /** The day of the month that calendar icons show. */
+    @Volatile
+    private var day = LocalDate.now().dayOfMonth
+
+    /** Keys of the apps whose icon was drawn for [day]. */
+    private val dated = ConcurrentHashMap.newKeySet<String>()
+
+    /** Another day may have begun: calendar icons are drawn anew. */
+    fun refreshDay(today: Int = LocalDate.now().dayOfMonth) {
+        if (today == day) return
+        day = today
+        if (dated.isEmpty()) return
+        memory.snapshot().keys.filter { it.substringBefore('|') in dated }.forEach { memory.remove(it) }
+        _epoch.update { it + 1 }
+    }
 
     private fun keyOf(app: AppInfo, sizePx: Int, shape: IconShape, paint: IconPaint): String =
         "${app.key}|${app.lastUpdateTime}|$sizePx|${shape.name}|${paint.key}|${ownIcons[app.key] ?: iconPack.orEmpty()}"
@@ -215,17 +233,19 @@ class IconCache(
         val canvas = Canvas(bitmap)
         val picture = (chosen as? OwnIcon.Picture)?.let { pictures.load(it.id) }
         // Without its pack or its picture, the app looks like the others again.
-        val packIcon = (chosen as? OwnIcon.FromPack)?.let { iconPackManager.load(it.pack)?.drawable(it.name) } ?: pack?.drawableFor(component)
+        val packIcon = (chosen as? OwnIcon.FromPack)?.let { iconPackManager.load(it.pack)?.drawable(it.name) } 
+            ?: pack?.takeIf { it.hasCalendarFor(component) }?.calendarFor(component, day)?.also { dated += app.key }
+            ?: pack?.drawableFor(component)
         var own: Drawable? = null
         if (picture != null) {
             drawMasked(canvas, picture.toDrawable(appContext.resources), size, shape)
         } else if (packIcon != null) {
             bitmap = drawPackIcon(packIcon, size, shape)
         } else {
-            val original = (if (app.user == 0L) loadActivityIcon(component) else profiles.icon(app)) ?: pm.defaultActivityIcon
-            if (pack != null && pack.hasBackgrounds) {
+            val original = (if (app.user == 0L) loadDayIcon(component)?.also { dated += app.key } ?: loadActivityIcon(component) else profiles.icon(app)) ?: pm.defaultActivityIcon
+            if (pack != null && pack.dressesOthers) {
                 pack.backFor(app.key.hashCode())?.let { drawFull(canvas, it, size) }
-                drawScaled(canvas, original, size, pack.scale)
+                drawInMask(canvas, original, size, pack)
                 pack.upon()?.let { drawFull(canvas, it, size) }
                 bitmap = cutToShape(bitmap, shape)
             } else {
@@ -274,6 +294,26 @@ class IconCache(
         return cutToShape(bitmap, shape)
     }
 
+    /** Calendar apps name a list with an icon for each day of the month, the way Android's own launchers read it. */
+    private fun loadDayIcon(component: ComponentName): Drawable? = try {
+        @Suppress("DEPRECATION") // The call that replaces it only takes the flags in another type.
+        val info = pm.getActivityInfo(component, PackageManager.GET_META_DATA)
+        val list = info.metaData?.getInt("${component.packageName}.dynamic_icons") ?: 0
+        if (list == 0) {
+            null
+        } else {
+            val res = pm.getResourcesForApplication(info.applicationInfo)
+            val icons = res.obtainTypedArray(list)
+            val id = icons.getResourceId(day - 1, 0)
+            icons.recycle()
+            if (id == 0) null else res.getDrawableForDensity(id, DisplayMetrics.DENSITY_XXXHIGH, null)
+        }
+    } catch (e: PackageManager.NameNotFoundException) {
+        null
+    } catch (e: RuntimeException) {
+        null
+    }
+
     private fun loadActivityIcon(component: ComponentName): Drawable? {
         return try {
             val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -304,6 +344,16 @@ class IconCache(
         val d = drawable.mutate()
         d.setBounds(0, 0, size, size)
         d.draw(canvas)
+    }
+
+    /** An icon as large as the pack wants it, without what its mask takes away. */
+    private fun drawInMask(canvas: Canvas, icon: Drawable, size: Int, pack: LoadedIconPack) {
+        val mask = pack.mask() ?: return drawScaled(canvas, icon, size, pack.scale)
+        val whole = canvas.saveLayer(0f, 0f, size.toFloat(), size.toFloat(), null)
+        drawScaled(canvas, icon, size, pack.scale)
+        canvas.saveLayer(0f, 0f, size.toFloat(), size.toFloat(), Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) })
+        drawFull(canvas, mask, size)
+        canvas.restoreToCount(whole)
     }
 
     private fun drawScaled(canvas: Canvas, drawable: Drawable, size: Int, scale: Float) {
