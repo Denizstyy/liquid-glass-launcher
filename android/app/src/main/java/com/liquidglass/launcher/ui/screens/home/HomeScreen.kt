@@ -163,6 +163,7 @@ import com.liquidglass.launcher.ui.screens.settings.UpdateBanner
 import com.liquidglass.launcher.update.UpdateState
 import com.liquidglass.launcher.ui.components.PressOutcome
 import com.liquidglass.launcher.ui.components.RemoveBadge
+import com.liquidglass.launcher.ui.components.SetupBadge
 import com.liquidglass.launcher.ui.components.awaitPressOutcome
 import com.liquidglass.launcher.ui.components.jiggle
 import com.liquidglass.launcher.ui.components.launcherItemGestures
@@ -678,6 +679,7 @@ fun HomeScreen(
                         recentApps = state.recentApps,
                         webEnabled = state.settings.searchWeb,
                         onCopyAnswer = viewModel::copyAnswer,
+                        onDirect = viewModel::openDirect,
                         onPhoneSetting = viewModel::openPhoneSetting,
                         onLauncherSetting = viewModel::openLauncherSetting,
                         assistantEnabled = state.settings.assistantEnabled,
@@ -1268,6 +1270,11 @@ private fun HomePageGrid(
                         key(item.id) {
                             Box(Modifier.fillMaxSize()) {
                                 val info = remember(item.id) { (item as? HomeItem.AndroidWidget)?.let { host.providerInfo(it.appWidgetId) } }
+                                val hasSetup = when (item) {
+                                    is HomeItem.BuiltInWidget -> item.type in SET_UP_BY_TAP
+                                    else -> info != null && host.canConfigureAgain(info)
+                                }
+                                if (hasSetup) SetupBadge(onClick = { viewModel.setUpAgain(item) }, modifier = Modifier.align(Alignment.TopEnd))
                                 val limits = spanLimits(item, info, cellWidth, cellHeight, grid)
                                 if (!limits.isFixed) {
                                     ResizeGrip(item, limits, cellWidth, cellHeight, { x, y -> viewModel.resizeWidget(item.id, x, y) }, Modifier.align(Alignment.BottomEnd))
@@ -1280,6 +1287,9 @@ private fun HomePageGrid(
         }
     }
 }
+
+/** The launcher's own widgets that open a sheet of their own. */
+private val SET_UP_BY_TAP = setOf(BuiltInWidgetType.NOTE, BuiltInWidgetType.COUNTDOWN, BuiltInWidgetType.WORLD_CLOCK)
 
 /** Places each child at its item's cell; children must map 1:1 (in order) to [items]. */
 @Composable

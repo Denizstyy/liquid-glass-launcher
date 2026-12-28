@@ -138,6 +138,10 @@ class LauncherWidgetHostManager(context: Context) {
         return true
     }
 
+    /** The widget has a setup screen that may be opened again at any time. */
+    fun canConfigureAgain(info: AppWidgetProviderInfo): Boolean =
+        info.configure != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE != 0
+
     /** Starts the provider's configure activity; result arrives in Activity.onActivityResult. */
     fun startConfigure(activity: Activity, appWidgetId: Int, requestCode: Int): Boolean = try {
         host.startAppWidgetConfigureActivityForResult(activity, appWidgetId, 0, requestCode, null)

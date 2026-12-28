@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.liquidglass.launcher.data.apps.SearchResults
+import com.liquidglass.launcher.data.search.DirectAction
 import com.liquidglass.launcher.data.search.LauncherSetting
 import com.liquidglass.launcher.data.search.PhoneSetting
 import com.liquidglass.launcher.data.search.SearchAnswer
@@ -102,6 +103,7 @@ fun SpotlightSearchOverlay(
     recentApps: List<AppInfo> = emptyList(),
     webEnabled: Boolean = true,
     onCopyAnswer: (SearchAnswer) -> Unit = {},
+    onDirect: (DirectAction) -> Unit = {},
     onPhoneSetting: (PhoneSetting) -> Unit = {},
     onLauncherSetting: (LauncherSetting) -> Unit = {},
     assistantEnabled: Boolean = false,
@@ -238,6 +240,21 @@ fun SpotlightSearchOverlay(
                 val best = results.bestMatch
                 results.answer?.takeIf { query.isNotBlank() }?.let { answer ->
                     item(key = "answer") { AnswerCard(answer, { onCopyAnswer(answer) }, Modifier.animateItem()) }
+                }
+                if (results.direct.isNotEmpty() && query.isNotBlank()) {
+                    item(key = "direct") {
+                        GlassSection(title = "Hemen", modifier = Modifier.animateItem()) {
+                            results.direct.forEach {
+                                val glyph = when (it) {
+                                    is DirectAction.Dial -> Glyph.Phone
+                                    is DirectAction.Text -> Glyph.Send
+                                    is DirectAction.Mail -> Glyph.Mail
+                                    is DirectAction.Site -> Glyph.Search
+                                }
+                                GlassActionRow(label = it.title, onClick = { onDirect(it) }, glyph = glyph)
+                            }
+                        }
+                    }
                 }
                 if (assistantEnabled && query.isNotBlank() && best == null) {
                     item(key = "ask") { AskAssistantCard(query, onAskAssistant, Modifier.animateItem()) }

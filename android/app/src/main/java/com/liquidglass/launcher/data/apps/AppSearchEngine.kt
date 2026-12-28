@@ -1,6 +1,7 @@
 package com.liquidglass.launcher.data.apps
 
 import androidx.compose.runtime.Immutable
+import com.liquidglass.launcher.data.search.DirectAction
 import com.liquidglass.launcher.data.search.LauncherSetting
 import com.liquidglass.launcher.data.search.PhoneSetting
 import com.liquidglass.launcher.data.search.SearchAnswer
@@ -16,10 +17,11 @@ data class SearchResults(
     val bestMatch: AppInfo? = null,
     val others: List<AppInfo> = emptyList(),
     val answer: SearchAnswer? = null,
+    val direct: List<DirectAction> = emptyList(),
     val phoneSettings: List<PhoneSetting> = emptyList(),
     val launcherSettings: List<LauncherSetting> = emptyList(),
 ) {
-    val isEmpty: Boolean get() = bestMatch == null && answer == null && phoneSettings.isEmpty() && launcherSettings.isEmpty()
+    val isEmpty: Boolean get() = bestMatch == null && answer == null && direct.isEmpty() && phoneSettings.isEmpty() && launcherSettings.isEmpty()
 
     companion object {
         val Empty = SearchResults()

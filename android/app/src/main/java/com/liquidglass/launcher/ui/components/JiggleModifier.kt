@@ -107,6 +107,23 @@ private class JiggleNode(private var enabled: Boolean, private var seed: Int) : 
     }
 }
 
+/** Edit mode's way to the settings of a widget. */
+@Composable
+fun SetupBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val style = LocalGlassStyle.current
+    Box(modifier.size(44.dp).semantics { contentDescription = "Widget'ı ayarla" }.glassTapTarget(onClick), contentAlignment = Alignment.Center) {
+        GlassSurface(
+            modifier = Modifier.size(28.dp),
+            shape = CircleShape,
+            glassTint = if (style.isLight) Color(0xFFE9EAEE) else Color(0xFF2A2C33),
+            glassAlpha = 0.9f,
+            contentAlignment = Alignment.Center,
+        ) {
+            GlassGlyph(Glyph.Pencil, style.content, size = 14.dp)
+        }
+    }
+}
+
 /** Small "–" glass badge shown at the top-left of items in edit mode; [name] is the item it removes. */
 @Composable
 fun RemoveBadge(onClick: () -> Unit, name: String, modifier: Modifier = Modifier) {
