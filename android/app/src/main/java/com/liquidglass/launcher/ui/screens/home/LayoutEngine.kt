@@ -407,7 +407,18 @@ object LayoutEngine {
 
     /** Puts [item] back where it was: on [page], or in the dock when that is null; near it when the place is taken. */
     fun putBack(layout: LauncherLayout, item: HomeItem, page: Int?, grid: GridConfig): LauncherLayout {
-        if (item is HomeItem.App && item.appKey in keysOnHome(layout)) return layout
+        // Apps that came back another way meanwhile stay where they are now.
+        val here = keysOnHome(layout)
+        if (item.appKeys.any { it in here }) {
+            val folder = (item as? HomeItem.Folder)?.folder ?: return layout
+            val left = folder.appKeys - here
+            val rest = when (left.size) {
+                0 -> return layout
+                1 -> HomeItem.App(newId("app"), left[0], item.x, item.y)
+                else -> item.copy(folder = folder.copy(appKeys = left))
+            }
+            return putBack(layout, rest, page, grid)
+        }
         if (page == null && layout.dock.size < grid.dockCapacity) {
             return layout.copy(dock = reindexDock(layout.dock.toMutableList().apply { add(item.x.coerceIn(0, size), item) }))
         }

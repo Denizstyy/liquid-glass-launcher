@@ -44,6 +44,7 @@ enum class LauncherSetting(val title: String, val section: SettingsSection, word
     TINI("Tini AI", SettingsSection.TINI, "asistan,yapay zeka,model"),
     UPDATES("Güncellemeler", SettingsSection.UPDATES, "yeni sürüm,sürüm"),
     DEFAULT_HOME("Varsayılan başlatıcı", SettingsSection.SYSTEM, "launcher,ana ekran uygulaması"),
+    TIPS("İpuçları", SettingsSection.SYSTEM, "nasıl yapılır,yardım,hareketler,özellikler"),
     BACKUP("Yedekle ve geri yükle", SettingsSection.BACKUP, "yedekleme,önceki ana ekranlar,eski düzen"),
     RESET("Sıfırla", SettingsSection.RESET, "varsayılana dön,ayarları sıfırla"),
     ;

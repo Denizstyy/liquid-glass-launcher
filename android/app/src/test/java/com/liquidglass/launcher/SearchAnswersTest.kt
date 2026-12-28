@@ -81,4 +81,20 @@ class SearchAnswersTest {
         assertEquals(emptyList<PhoneSetting>(), PhoneSetting.search("w"))
         assertEquals(emptyList<PhoneSetting>(), PhoneSetting.search("trendyol"))
     }
+
+    @Test fun anythingCanBeTyped() {
+        val parts = listOf("1", "0", "9999999999", "12,5", ".", ",", "+", "-", "*", "/", "^", "%", "(", ")", "!", " ", "mil", "km", "kg", "°", "c", "sin", "log", "kök", "sqrt", "pi", "=", "ş", "😀", "@", "a.com", "x", "in", "\u0000")
+        repeat(30_000) { seed ->
+            val random = kotlin.random.Random(seed)
+            val query = (0..random.nextInt(9)).joinToString("") { parts.random(random) }
+            try {
+                com.liquidglass.launcher.data.search.SearchAnswers.answer(query)
+                com.liquidglass.launcher.data.search.DirectAction.of(query)
+                com.liquidglass.launcher.data.search.PhoneSetting.search(query)
+                com.liquidglass.launcher.data.search.LauncherSetting.search(query)
+            } catch (e: Throwable) {
+                throw AssertionError("“$query”: $e", e)
+            }
+        }
+    }
 }

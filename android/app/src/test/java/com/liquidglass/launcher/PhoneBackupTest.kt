@@ -158,4 +158,34 @@ class PhoneBackupTest {
         assertTrue(LayoutEngine.widgetIds(without).isEmpty())
         assertNotNull(without.pages[1].items.single())
     }
+
+    /** A file cut short, or with some of its characters changed, is refused or read; it never ends the launcher. */
+    @Test fun randomDamageIsSurvived() {
+        val whole = text()
+        val values = listOf("null", "-1", "99999999999", "\"\"", "[]", "{}", "true", "1.5", "\"x\"", "")
+        repeat(4_000) { seed ->
+            val random = kotlin.random.Random(seed)
+            var damaged = whole
+            repeat(random.nextInt(1, 4)) {
+                val at = random.nextInt(damaged.length)
+                damaged = when (random.nextInt(4)) {
+                    0 -> damaged.removeRange(at, (at + random.nextInt(1, 12)).coerceAtMost(damaged.length))
+                    1 -> damaged.replaceRange(at, at + 1, "{}[],:\"0-9ax".random(random).toString())
+                    else -> {
+                        // One value for another: still JSON, and wrong.
+                        val value = Regex(":\\s*(\"[^\"]*\"|[-0-9.]+|true|false|null)").findAll(damaged).toList().randomOrNull(random)?.groups?.get(1)
+                        if (value == null) damaged else damaged.replaceRange(value.range, values.random(random))
+                    }
+                }
+            }
+            try {
+                val made = plan(read(damaged))
+                made.layout?.pages?.flatMap { it.items }?.forEach { assertTrue("seed $seed: $it", it.x >= 0 && it.y >= 0 && it.x + it.spanX <= 6 && it.y + it.spanY <= 7) }
+            } catch (e: BackupException) {
+                assertTrue(e.message.orEmpty().isNotBlank())
+            } catch (e: RuntimeException) {
+                throw AssertionError("seed $seed: $e", e)
+            }
+        }
+    }
 }
