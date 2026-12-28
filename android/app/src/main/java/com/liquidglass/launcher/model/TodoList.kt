@@ -18,6 +18,8 @@ object TodoList {
         return text.lines().mapIndexed { i, line -> if (i != index) line else if (todo.done) todo.text else DONE + todo.text }.joinToString("\n")
     }
 
+    fun with(text: String, new: String): String = (text.lines().dropLastWhile { it.isBlank() } + new).joinToString("\n")
+
     fun withoutDone(text: String): String {
         val done = parse(text).filter { it.done }.map { it.index }.toSet()
         return text.lines().filterIndexed { i, _ -> i !in done }.joinToString("\n")

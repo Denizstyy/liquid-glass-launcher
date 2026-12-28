@@ -2,9 +2,15 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.46.0 ile gelenler
+## Android 1.47.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Tini derslerinizi bilir:** "yarın hangi derslerim var", "şu an hangi ders", "dersin bitmesine kaç dakika kaldı" diye sorun; ana ekrandaki Ders Programı widget'ından yanıtlar.
+- **Tini listenizi tutar:** "yapılacaklarım ne" deyince okur, "listeme süt al ekle" deyince Yapılacaklar widget'ına yazar.
+- **"Ekranı kilitle"** demek de yeter (çift dokunmayla kilitleme izni açıksa). Bunların hepsi dil modeli inmeden çalışır; hiçbir şey telefondan çıkmaz.
+
+### 1.46.0 ile gelmişti
 
 - **Tini'nin modeli mobil veriyi sormadan harcamaz:** 1,3 GB'lık dil modelini mobil verideyken indirmeye kalkarsanız önce sorulur: "Wi-Fi'yi bekle" ya da "Yine de indir". Wi-Fi'yi seçerseniz indirme bağlantı gelince kendiliğinden başlar; Wi-Fi yarıda kesilirse mobil veriye geçmez, bekler.
 
