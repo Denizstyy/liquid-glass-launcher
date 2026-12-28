@@ -37,6 +37,7 @@ enum class LauncherSetting(val title: String, val section: SettingsSection, word
     LOCK_LAYOUT("Düzeni kilitle", SettingsSection.HOME, "simgeleri kilitle,taşımayı engelle"),
     ROTATE("Ekranı döndür", SettingsSection.HOME, "yan ekran,yatay"),
     LOCKED_APPS("Kilitli uygulamalar", SettingsSection.HOME, "uygulama kilidi,parmak izi iste"),
+    FOCUS("Odak modu", SettingsSection.HOME, "ders modu,çalışma modu,dikkat dağıtan uygulamalar,ders saatinde engelle"),
     HIDDEN("Gizli uygulamalar", SettingsSection.HOME, "uygulama gizle"),
     WIDGETS("Widget ekle", SettingsSection.HOME, "araç ekle"),
     DOCK("Dock", SettingsSection.DOCK, "alt çubuk,dock ikon boyutu"),

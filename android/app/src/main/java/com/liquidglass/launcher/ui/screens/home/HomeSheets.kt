@@ -1,5 +1,10 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.dismiss
@@ -316,6 +321,43 @@ fun HiddenAppsSheet(apps: List<AppInfo>, onShow: (AppInfo) -> Unit, onDismiss: (
     onButton = onShow,
     onDismiss = onDismiss,
 )
+
+/** Which apps the focus mode asks about. */
+@Composable
+fun FocusAppsSheet(apps: List<AppInfo>, chosen: List<String>, onToggle: (AppInfo) -> Unit, onDismiss: () -> Unit) {
+    val style = LocalGlassStyle.current
+    // The chosen ones first; nothing moves while the sheet is open.
+    val shown = remember { apps.sortedByDescending { it.key in chosen } }
+    GlassAlert(onDismiss) {
+        Text("Odakta sorulacak uygulamalar", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+            items(shown, key = { it.key }) { app -> GlassSwitchRow(app.label, checked = app.key in chosen, onCheckedChange = { onToggle(app) }) }
+        }
+        GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** In the way of an app that distracts, for a few seconds at least. */
+@Composable
+fun FocusAskSheet(ask: Overlay.FocusAsk, onOpen: () -> Unit, onDismiss: () -> Unit) {
+    val style = LocalGlassStyle.current
+    var left by remember(ask) { mutableIntStateOf(FOCUS_WAIT_S) }
+    LaunchedEffect(ask) {
+        while (left > 0) {
+            delay(1000)
+            left--
+        }
+    }
+    GlassAlert(onDismiss) {
+        Text(ask.why, style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        Text("${ask.app} şimdi gerçekten gerekli mi?", style = MaterialTheme.typography.bodyMedium, color = style.secondaryContent, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        GlassPillButton(onClick = onDismiss, text = "Vazgeç", accent = true, modifier = Modifier.fillMaxWidth())
+        GlassPillButton(onClick = { if (left == 0) onOpen() }, text = if (left > 0) "Yine de aç ($left)" else "Yine de aç", modifier = Modifier.fillMaxWidth())
+    }
+}
+
+private const val FOCUS_WAIT_S = 5
 
 @Composable
 fun LockedAppsSheet(apps: List<AppInfo>, onUnlock: (AppInfo) -> Unit, onDismiss: () -> Unit) = AppsSheet(

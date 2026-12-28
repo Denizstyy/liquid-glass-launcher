@@ -37,7 +37,7 @@ object PhoneBackup {
      */
     val KEYS = setOf(
         "blurIntensity", "refractionStrength", "glassAlpha", "rimIntensity", "gridPreset", "iconScale", "iconShape", "iconLook",
-        "showLabels", "labelScale", "labelColor", "iconPackPackage", "accentColor", "themeMode", "backdropSource", "enableNoise", "plainGlass", "notificationBadges", "badgeStyle", "doubleTapLock", "doubleTap",
+        "showLabels", "labelScale", "labelColor", "iconPackPackage", "accentColor", "themeMode", "backdropSource", "enableNoise", "plainGlass", "notificationBadges", "badgeStyle", "doubleTapLock", "focusMode", "focusApps", "doubleTap",
         "lockScreenEnabled",
         "lockShowNotifications", "lockNotificationPrivacy", "lockShowMedia", "lockClockStyle", "lockClockFont", "lockClockSize", "lockClockLayout",
         "lockClockColor", "lockTint", "lockDim", "lockShowDate", "lockShowInfoChips", "lockShowShortcuts", "lockMessage",
@@ -64,7 +64,7 @@ object PhoneBackup {
 
     private fun LauncherSettings.withoutHiddenApps(): LauncherSettings {
         val hidden = hiddenApps.toSet()
-        return copy(appNames = appNames - hidden, appIcons = appIcons - hidden, appCategories = appCategories - hidden)
+        return copy(appNames = appNames - hidden, appIcons = appIcons - hidden, appCategories = appCategories - hidden, focusApps = focusApps - hidden)
     }
 
     /** @throws BackupException when the backup's layout is damaged beyond single items. */

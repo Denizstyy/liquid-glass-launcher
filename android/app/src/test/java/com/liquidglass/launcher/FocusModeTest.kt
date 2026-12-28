@@ -1,0 +1,82 @@
+package com.liquidglass.launcher
+
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import com.liquidglass.launcher.model.BuiltInWidgetType
+import com.liquidglass.launcher.model.FocusMode
+import com.liquidglass.launcher.model.HomeItem
+import com.liquidglass.launcher.ui.screens.home.LayoutEngine
+import com.liquidglass.launcher.ui.screens.home.Overlay
+import org.junit.Assert.assertEquals
+
+
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import java.time.LocalDate
+
+/** Apps that distract open only after a question. */
+@RunWith(RobolectricTestRunner::class)
+class FocusModeTest : LauncherFlows() {
+
+    private fun started() = generateSequence { shadowOf(app).nextStartedActivity }.mapNotNull { it.component?.packageName }.filter { "example" in it }.toList()
+
+    private fun tap(label: String) {
+        rule.onNode(hasText(label)).performTouchInput { click() }
+        settle()
+    }
+
+    @Test fun aChosenAppWaitsForAnAnswer() = launcher {
+        vm.updateSettings { it.copy(focusMode = FocusMode.ON) }
+        vm.openFocusApps()
+        settle()
+        picture("focus-apps")
+        tap("Oyun 1")
+        assertEquals(listOf(appOf("Oyun 1").key), vm.uiState.value.settings.focusApps)
+        vm.dismissOverlay()
+        assertEquals(Overlay.Settings, vm.uiState.value.overlay)
+        vm.dismissOverlay()
+        settle()
+        started()
+
+        vm.onAppTap(appOf("Notlar"), null)
+        settle()
+        assertEquals(listOf("com.example.notes"), started())
+
+        vm.onAppTap(appOf("Oyun 1"), null)
+        assertEquals(Overlay.FocusAsk("Oyun 1", "Odak modu açık"), vm.uiState.value.overlay)
+        rule.mainClock.advanceTimeBy(600)
+        picture("focus-ask")
+        assertEquals(emptyList<String>(), started())
+        tap("Vazgeç")
+        assertEquals(Overlay.None, vm.uiState.value.overlay)
+        assertEquals(emptyList<String>(), started())
+
+        vm.onAppTap(appOf("Oyun 1"), null)
+        repeat(4) { settle() }
+        tap("Yine de aç")
+        assertEquals(listOf("com.example.game1"), started())
+        // Not asked again right after.
+        vm.onAppTap(appOf("Oyun 1"), null)
+        settle()
+        assertEquals(listOf("com.example.game1"), started())
+    }
+
+    @Test fun onlyInLessons() = launcher {
+        vm.updateSettings { it.copy(focusMode = FocusMode.LESSONS, focusApps = listOf(appOf("Oyun 1").key)) }
+        vm.onAppTap(appOf("Oyun 1"), null)
+        settle()
+        assertEquals(listOf("com.example.game1"), started())
+
+        vm.addBuiltInWidget(BuiltInWidgetType.TIMETABLE, 4, 2)
+        settle()
+        val widget = LayoutEngine.widgets(vm.uiState.value.layout).filterIsInstance<HomeItem.BuiltInWidget>().single { it.type == BuiltInWidgetType.TIMETABLE }
+        vm.setLessons(widget.id, LocalDate.now().dayOfWeek, "00.00-23.59 Matematik")
+        vm.onAppTap(appOf("Oyun 1"), null)
+        settle()
+        assertEquals(Overlay.FocusAsk("Oyun 1", "Şu an Matematik dersindesin"), vm.uiState.value.overlay)
+        assertEquals(emptyList<String>(), started())
+    }
+}

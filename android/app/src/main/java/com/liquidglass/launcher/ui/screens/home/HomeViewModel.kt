@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.model.FocusMode
+import android.os.SystemClock
 import java.time.ZonedDateTime
 import com.liquidglass.tini.DeviceControls
 import com.liquidglass.tini.DeviceCommand
@@ -144,6 +146,9 @@ sealed interface Overlay {
     /** The hidden apps, to bring them back. */
     data object HiddenApps : Overlay
     data object LockedApps : Overlay
+    data object FocusApps : Overlay
+    /** The focus mode holds back [app]. */
+    data class FocusAsk(val app: String, val why: String) : Overlay
     data object Tips : Overlay
     data class WhatsNew(val fromSettings: Boolean) : Overlay
     /** The order of the home pages. */
@@ -323,6 +328,17 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         }
 
         override fun answer(text: String): ControlResult? {
+            HomeLists.focusAsked(text)?.let { mode ->
+                updateSettings { it.copy(focusMode = mode) }
+                return ControlResult(
+                    when {
+                        mode == FocusMode.OFF -> "Odak modunu kapattım."
+                        _uiState.value.settings.focusApps.isEmpty() -> "Odak modunu açtım, ama hangi uygulamalar için soracağımı seçmemişsin: Ayarlar › Ana Ekran › Odakta sorulacak uygulamalar."
+                        mode == FocusMode.LESSONS -> "Tamam, ders saatlerinde soracağım."
+                        else -> "Odak modunu açtım. Kapatmak için \"odak modunu kapat\" de."
+                    },
+                )
+            }
             val answer = HomeLists.answer(text, LayoutEngine.widgets(_uiState.value.layout), ZonedDateTime.now()) ?: return null
             if (answer.listId != null && answer.added != null) {
                 // The engine runs elsewhere; the layout is changed on the main thread only.
@@ -534,12 +550,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private suspend fun onAppsChanged(snapshot: AppsSnapshot) {
         // An app stays hidden, and keeps the name it was given, when its launcher entry is renamed.
         val own = _uiState.value.settings
-        val heirs = LayoutEngine.heirsOf(own.hiddenApps + own.lockedApps + own.appNames.keys + own.appIcons.keys + own.appCategories.keys, _uiState.value.layout.knownAppKeys, snapshot.byKey.keys)
+        val heirs = LayoutEngine.heirsOf(own.hiddenApps + own.lockedApps + own.focusApps + own.appNames.keys + own.appIcons.keys + own.appCategories.keys, _uiState.value.layout.knownAppKeys, snapshot.byKey.keys)
         if (heirs.isNotEmpty()) {
             updateSettings {
                 it.copy(
                     hiddenApps = it.hiddenApps.map { key -> heirs[key] ?: key },
                     lockedApps = it.lockedApps.map { key -> heirs[key] ?: key },
+                    focusApps = it.focusApps.map { key -> heirs[key] ?: key },
                     appNames = it.appNames.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, name) -> (heirs[key] ?: key) to name },
                     appCategories = it.appCategories.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, category) -> (heirs[key] ?: key) to category },
                     appIcons = it.appIcons.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, icon) -> (heirs[key] ?: key) to icon },
@@ -592,17 +609,53 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         _uiState.value.apps[appKey]?.category?.displayName ?: "Klasör"
 
     private fun send(event: LauncherEvent) {
-        val locked = lockedBy(event)
+        if (heldBack(event)) return
+        val locked = appOpenedBy(event, _uiState.value.settings.lockedApps)
         if (locked == null) _events.trySend(event) else askOwner("$locked kilitli") { _events.trySend(event) }
     }
 
-    /** The name of the locked app that [event] would open. */
-    private fun lockedBy(event: LauncherEvent): String? {
-        val locked = _uiState.value.settings.lockedApps
-        if (locked.isEmpty()) return null
-        fun of(packageKey: String) = locked.firstOrNull { AppInfo.packageKeyOf(it) == packageKey }?.let { _uiState.value.apps[it]?.label ?: "Uygulama" }
+    /** What the focus mode holds back until [openDespiteFocus]; a later app replaces it. */
+    private var afterFocus: (() -> Unit)? = null
+
+    /** The app let through last, and until when it is not asked about again. */
+    private var focusPass: Pair<String, Long>? = null
+
+    private fun heldBack(event: LauncherEvent): Boolean {
+        val settings = _uiState.value.settings
+        if (settings.focusMode == FocusMode.OFF) return false
+        val app = appOpenedBy(event, settings.focusApps) ?: return false
+        if (focusPass?.let { (name, until) -> name == app && SystemClock.elapsedRealtime() < until } == true) return false
+        val why = if (settings.focusMode == FocusMode.ON) "Odak modu açık" else "Şu an ${lessonNow() ?: return false} dersindesin"
+        afterFocus = {
+            focusPass = app to SystemClock.elapsedRealtime() + FOCUS_PASS_MS
+            send(event)
+        }
+        closeSearch()
+        _uiState.update { it.copy(overlay = Overlay.FocusAsk(app, why)) }
+        return true
+    }
+
+    private fun lessonNow(): String? {
+        val now = LocalDateTime.now()
+        return LayoutEngine.widgets(_uiState.value.layout).filterIsInstance<HomeItem.BuiltInWidget>().filter { it.type == BuiltInWidgetType.TIMETABLE }
+            .firstNotNullOfOrNull { Timetable.current(it.text, now.dayOfWeek, now.hour * 60 + now.minute) }?.name
+    }
+
+    fun openDespiteFocus() {
+        val then = afterFocus
+        afterFocus = null
+        _uiState.update { it.copy(overlay = Overlay.None) }
+        then?.invoke()
+    }
+
+    fun toggleFocusApp(app: AppInfo) = updateSettings { it.copy(focusApps = if (app.key in it.focusApps) it.focusApps - app.key else it.focusApps + app.key) }
+
+    /** The name of the app among [keys] that [event] would open. */
+    private fun appOpenedBy(event: LauncherEvent, keys: List<String>): String? {
+        if (keys.isEmpty()) return null
+        fun of(packageKey: String) = keys.firstOrNull { AppInfo.packageKeyOf(it) == packageKey }?.let { _uiState.value.apps[it]?.label ?: "Uygulama" }
         return when (event) {
-            is LauncherEvent.LaunchApp -> event.app.label.takeIf { event.app.key in locked }
+            is LauncherEvent.LaunchApp -> event.app.label.takeIf { event.app.key in keys }
             is LauncherEvent.LaunchPinned -> of(event.item.packageName)
             is LauncherEvent.LaunchShortcut -> of(event.shortcut.packageKey)
             else -> null
@@ -1130,6 +1183,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun openHiddenApps() = _uiState.update { it.copy(overlay = Overlay.HiddenApps) }
 
+    fun openFocusApps() = _uiState.update { it.copy(overlay = Overlay.FocusApps) }
+
     fun openLockedApps() = _uiState.update { it.copy(overlay = Overlay.LockedApps) }
 
     fun editHome() {
@@ -1397,7 +1452,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 send(LauncherEvent.HideKeyboard)
             }
             // Asked from the settings, so "no" goes back there.
-            Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm, Overlay.HiddenApps, Overlay.LockedApps, Overlay.Tips, is Overlay.LocalBackups -> _uiState.update { it.copy(overlay = Overlay.Settings) }
+            Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm, Overlay.HiddenApps, Overlay.LockedApps, Overlay.FocusApps, Overlay.Tips, is Overlay.LocalBackups -> _uiState.update { it.copy(overlay = Overlay.Settings) }
             is Overlay.WhatsNew -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
             is Overlay.ScreenLockAccess -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
             is Overlay.AppActions -> _uiState.update { it.copy(overlay = if (overlay.fromSearch) Overlay.Search else Overlay.None) }
@@ -1533,7 +1588,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val before = _uiState.value
         viewModelScope.launch { remember(always = true, before) }
         // Hidden and renamed apps are the user's own work, like the folders; a reset must not show what was hidden.
-        updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked, hiddenApps = it.hiddenApps, lockedApps = it.lockedApps, appNames = it.appNames, appIcons = it.appIcons, appCategories = it.appCategories) }
+        updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked, hiddenApps = it.hiddenApps, lockedApps = it.lockedApps, focusApps = it.focusApps, appNames = it.appNames, appIcons = it.appIcons, appCategories = it.appCategories) }
         _uiState.update { it.copy(overlay = Overlay.Settings) }
         send(LauncherEvent.Message("Ayarlar varsayılana döndürüldü"))
     }
@@ -1836,6 +1891,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     companion object {
+        /** An app let through the focus mode opens without a question for this long. */
+        const val FOCUS_PASS_MS = 5 * 60 * 1000L
         const val TORCH_STATE_MS = 150L
         private const val MAX_RECENT = 16
         private const val MAX_SUGGESTED = 18
