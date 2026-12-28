@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.text.style.TextOverflow
 import com.liquidglass.launcher.model.Person
 import com.liquidglass.launcher.model.People
@@ -113,7 +114,8 @@ fun NoteSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDism
         if (list) {
             // For the line that is being written.
             val today = remember { LocalDate.now() }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Large letters need a second line of buttons.
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Bugün" to 0L, "Yarın" to 1L, "Haftaya" to 7L).forEach { (name, days) ->
                     GlassPillButton(
                         onClick = {

@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.widgets
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -58,52 +60,57 @@ internal fun StudyWidget(modifier: Modifier) {
         }
     }
     GlassSurface(modifier = modifier, shape = RoundedCornerShape(26.dp), pressScaleFactor = 1f) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceEvenly) {
-            val summary = StudyTime.summary(study.studied, left, java.time.LocalDate.now().toEpochDay())
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (left > 0) "Çalışıyorsun" else if (summary != null) "Çalışma" else "Çalışma · dakika", color = style.accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                summary?.let {
-                    Text(it, Modifier.weight(1f).padding(start = 10.dp), color = style.secondaryContent, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+            val wide = maxWidth >= 210.dp * LocalDensity.current.fontScale
+            val roomy = maxWidth >= 120.dp * LocalDensity.current.fontScale
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
+                val summary = StudyTime.summary(study.studied, left, java.time.LocalDate.now().toEpochDay())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (left > 0) "Çalışıyorsun" else if (summary != null) "Çalışma" else "Çalışma · dakika", color = style.accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    summary?.takeIf { wide || roomy && left <= 0 }?.let {
+                        // A small one only has room for today.
+                        Text(if (wide) it else it.substringBefore(',').substringAfter(' '), Modifier.weight(1f).padding(start = 10.dp), color = style.secondaryContent, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+                    }
                 }
-            }
-            if (left > 0) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("$left dk", Modifier.weight(1f), color = style.content, style = MaterialTheme.typography.headlineMedium, maxLines = 1, softWrap = false)
-                    Box(
-                        Modifier
-                            .pressBounce(0.92f)
-                            .clip(CircleShape)
-                            .background(style.content.copy(alpha = 0.14f))
-                            .glassTapTarget { if (works) study.onStop() }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                    ) { Text("Bitir", color = style.content, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
-                }
-            } else {
-                Row(Modifier.fillMaxWidth()) {
-                    StudyTime.LENGTHS.forEach { minutes ->
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            Box(
-                                Modifier
-                                    .size(40.dp)
-                                    .pressBounce(0.88f)
-                                    .clip(CircleShape)
-                                    .background(style.content.copy(alpha = 0.14f))
-                                    .semantics { contentDescription = "$minutes dakika çalış" }
-                                    .glassTapTarget { if (works) study.onStart(minutes) },
-                                contentAlignment = Alignment.Center,
-                            ) { Text("$minutes", color = style.content, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false) }
+                if (left > 0) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("$left dk", Modifier.weight(1f), color = style.content, style = MaterialTheme.typography.headlineMedium, maxLines = 1, softWrap = false)
+                        Box(
+                            Modifier
+                                .pressBounce(0.92f)
+                                .clip(CircleShape)
+                                .background(style.content.copy(alpha = 0.14f))
+                                .glassTapTarget { if (works) study.onStop() }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        ) { Text("Bitir", color = style.content, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth()) {
+                        StudyTime.LENGTHS.forEach { minutes ->
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                Box(
+                                    Modifier
+                                        .size(40.dp)
+                                        .pressBounce(0.88f)
+                                        .clip(CircleShape)
+                                        .background(style.content.copy(alpha = 0.14f))
+                                        .semantics { contentDescription = "$minutes dakika çalış" }
+                                        .glassTapTarget { if (works) study.onStart(minutes) },
+                                    contentAlignment = Alignment.Center,
+                                ) { Text("$minutes", color = style.content, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false) }
+                            }
                         }
                     }
                 }
+                Text(
+                    if (study.apps == 0) "Dikkat dağıtanları seç ›" else "${study.apps} uygulama açılmadan sorar",
+                    color = style.secondaryContent,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.glassTapTarget { if (works) study.onApps() },
+                )
             }
-            Text(
-                if (study.apps == 0) "Dikkat dağıtanları seç ›" else "${study.apps} uygulama açılmadan sorar",
-                color = style.secondaryContent,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.glassTapTarget { if (works) study.onApps() },
-            )
         }
     }
 }

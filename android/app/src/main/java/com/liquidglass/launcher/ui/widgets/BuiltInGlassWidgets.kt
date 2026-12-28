@@ -141,7 +141,7 @@ private fun ClockDateWidget(modifier: Modifier) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
             val compact = maxWidth < 220.dp
             // The widget has a fixed place on the grid, so its clock follows that and not the font size.
-            val roomForTime = if (compact) maxWidth.value - (if (amPm != null) 26f else 0f) else maxWidth.value * 0.58f
+            val roomForTime = if (compact) maxWidth.value - (if (amPm != null) 26f else 0f) else maxWidth.value * 0.58f / LocalDensity.current.fontScale.coerceIn(1f, 1.25f)
             val fitting = roomForTime / 2.6f
             val byHeight = if (compact) (maxHeight.value * 0.36f).coerceIn(26f, 48f) else (maxHeight.value * 0.5f).coerceIn(34f, 72f)
             val timeSize = with(LocalDensity.current) { minOf(byHeight, fitting).dp.toSp() }

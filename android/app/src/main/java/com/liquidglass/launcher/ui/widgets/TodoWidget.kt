@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.widgets
 
+import androidx.compose.ui.unit.Dp
 import java.time.ZoneId
 import java.time.LocalDate
 import java.time.Instant
@@ -53,6 +54,10 @@ internal fun TodoWidget(id: String, text: String, modifier: Modifier) {
     TodoCard(id, text, today, modifier)
 }
 
+/** The line above the rows of a widget grows with the font size too. */
+@Composable
+internal fun headingHeight(): Dp = maxOf(24.dp, with(LocalDensity.current) { MaterialTheme.typography.labelLarge.fontSize.toDp() } * 1.5f)
+
 @Composable
 internal fun TodoCard(id: String, text: String, today: LocalDate, modifier: Modifier) {
     val style = LocalGlassStyle.current
@@ -67,8 +72,9 @@ internal fun TodoCard(id: String, text: String, today: LocalDate, modifier: Modi
             }
             // Rows grow with the font size, and always leave room for a finger.
             val row = maxOf(32.dp, with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.fontSize.toDp() } * 1.4f + 8.dp)
+            val top = headingHeight()
             val heading = maxHeight >= row * 3
-            val room = ((maxHeight - if (heading) 24.dp else 0.dp) / row).toInt().coerceAtLeast(1)
+            val room = ((maxHeight - if (heading) top else 0.dp) / row).toInt().coerceAtLeast(1)
             Column(Modifier.fillMaxSize()) {
                 if (heading) {
                     val hidden = todos.size - room
@@ -79,7 +85,7 @@ internal fun TodoCard(id: String, text: String, today: LocalDate, modifier: Modi
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.height(24.dp),
+                        modifier = Modifier.height(top),
                     )
                 }
                 todos.take(room).forEach { todo ->

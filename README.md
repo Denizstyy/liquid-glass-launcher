@@ -2,9 +2,13 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.59.0 ile gelenler
+## Android 1.60.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Büyük yazıda ve küçük araç takımlarında kesilen yazılar düzeltildi:** Android'de yazı boyutunu büyüttüğünüzde ya da araç takımını 2×2 yaptığınızda başlıklar yarım görünmez; Bugün, Alışkanlıklar ve Çalışma dar yerde süre yerine ada yer verir, Yapılacaklar sayfasındaki gün düğmeleri okunur. Çok uzun adlar küçük boyda yine kısaltılır.
+
+### 1.59.0 ile gelmişti
 
 - **Bazı uygulamalar kilit ekranında sussun:** bildirimler tam görünürken bile seçtiğiniz uygulamaların (ör. banka, mesajlaşma) ne yazdığı gizlenir (Ayarlar › Kilit Ekranı › İçeriği gizlenecek uygulamalar).
 - **Ne kadar çalıştığınızı görün:** Çalışma araç takımı bugünkü ve son yedi gündeki süreyi yazar; Tini'ye "bugün ne kadar çalıştım" diye de sorabilirsiniz.
