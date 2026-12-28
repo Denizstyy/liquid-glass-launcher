@@ -1,5 +1,6 @@
 package com.liquidglass.launcher
 
+import androidx.compose.ui.graphics.toArgb
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.util.Log
@@ -154,6 +155,10 @@ class AppContainer(val application: Application) {
                 .map { it.iconShape }
                 .distinctUntilChanged()
                 .collect(iconCache::setIconShape)
+        }
+        appScope.launch { preferences.settings.map { it.iconLook }.distinctUntilChanged().collect(iconCache::setIconLook) }
+        appScope.launch {
+            wallpaperRepository.state.map { it.palette }.distinctUntilChanged().collect { iconCache.setWallpaper(it.dominant.toArgb(), it.isLight) }
         }
         appScope.launch {
             preferences.settings

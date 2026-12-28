@@ -181,7 +181,9 @@ class AssistantTest {
         fun ask(q: String) = engine.send(q, apps, {}, { it }, { true }) as AiReply.Answer
         assertEquals("Tamam.", ask("Yarın 7'ye alarm kurar mısın?").text)
         assertEquals("Tamam.", ask("youtube'da kedi videosu aç").text)
-        assertEquals(listOf(DeviceCommand.Alarm(7, 0, inDays = 1), DeviceCommand.Search(DeviceCommand.Site.YOUTUBE, "kedi videosu")), done)
+        // Until four in the morning, "tomorrow at seven" is the morning about to come.
+        val days = if (java.time.LocalTime.now().hour < 4) 0 else 1
+        assertEquals(listOf(DeviceCommand.Alarm(7, 0, inDays = days), DeviceCommand.Search(DeviceCommand.Site.YOUTUBE, "kedi videosu")), done)
         // Only the owner can turn a phone off.
         assertEquals(PhoneTini.cannotDo, ask("telefonu kapat").text)
         assertEquals("12 × 7 = 84", ask("12*7 kaç eder?").text)

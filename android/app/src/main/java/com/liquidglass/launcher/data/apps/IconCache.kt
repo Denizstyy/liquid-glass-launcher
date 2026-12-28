@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.liquidglass.launcher.model.AppInfo
 import com.liquidglass.launcher.model.HomeItem
+import com.liquidglass.launcher.model.IconLook
 import com.liquidglass.launcher.model.IconShape
 import com.liquidglass.launcher.ui.glass.iconPath
 import kotlinx.coroutines.CoroutineScope
@@ -65,20 +66,24 @@ class IconCache(context: Context, private val iconPackManager: IconPackManager, 
     /** Outline of the icons; folder tiles and placeholders follow it. */
     val shape: StateFlow<IconShape> = _shape.asStateFlow()
 
-    private fun keyOf(app: AppInfo, sizePx: Int, shape: IconShape): String =
-        "${app.key}|${app.lastUpdateTime}|$sizePx|${shape.name}|${iconPack.orEmpty()}"
+    @Volatile
+    private var paint = IconPaint()
 
-    fun peek(app: AppInfo, sizePx: Int): ImageBitmap? = if (sizePx > 0) memory.get(keyOf(app, sizePx, _shape.value)) else null
+    private fun keyOf(app: AppInfo, sizePx: Int, shape: IconShape, paint: IconPaint): String =
+        "${app.key}|${app.lastUpdateTime}|$sizePx|${shape.name}|${paint.key}|${iconPack.orEmpty()}"
+
+    fun peek(app: AppInfo, sizePx: Int): ImageBitmap? = if (sizePx > 0) memory.get(keyOf(app, sizePx, _shape.value, paint)) else null
 
     suspend fun load(app: AppInfo, sizePx: Int): ImageBitmap? {
         if (sizePx <= 0) return null
         val shape = _shape.value
-        val key = keyOf(app, sizePx, shape)
+        val paint = paint
+        val key = keyOf(app, sizePx, shape, paint)
         memory.get(key)?.let { return it }
         val job = synchronized(inFlight) {
             inFlight[key] ?: scope.async {
                 try {
-                    render(app, sizePx, shape)?.also { memory.put(key, it) }
+                    render(app, sizePx, shape, paint)?.also { memory.put(key, it) }
                 } catch (oom: OutOfMemoryError) {
                     memory.evictAll()
                     Log.w(TAG, "OOM rendering icon ${app.key}")
@@ -98,15 +103,17 @@ class IconCache(context: Context, private val iconPackManager: IconPackManager, 
     suspend fun shortcutIcon(item: HomeItem.Shortcut, sizePx: Int): ImageBitmap? {
         if (sizePx <= 0) return null
         val shape = _shape.value
-        val key = "${item.packageName}/#${item.shortcutId}|$sizePx|${shape.name}"
+        val paint = paint
+        val key = "${item.packageName}/#${item.shortcutId}|$sizePx|${shape.name}|${paint.key}"
         memory.get(key)?.let { return it }
         val drawable = shortcuts.pinnedIcon(item.packageName, item.shortcutId) ?: return null
         return withContext(decodeDispatcher) {
             try {
                 val bitmap = createBitmap(sizePx, sizePx)
                 drawMasked(Canvas(bitmap), drawable, sizePx, shape)
-                bitmap.prepareToDraw()
-                bitmap.asImageBitmap().also { memory.put(key, it) }
+                val painted = IconLooks.paint(bitmap, drawable, shape, paint)
+                painted.prepareToDraw()
+                painted.asImageBitmap().also { memory.put(key, it) }
             } catch (e: RuntimeException) {
                 Log.w(TAG, "Failed to render a shortcut of ${item.packageName}", e)
                 null
@@ -128,6 +135,21 @@ class IconCache(context: Context, private val iconPackManager: IconPackManager, 
         _epoch.update { it + 1 }
     }
 
+    @Synchronized
+    fun setIconLook(look: IconLook) = repaint(paint.copy(look = look))
+
+    /** The colours of the wallpaper; the looks that take after it follow. */
+    @Synchronized
+    fun setWallpaper(colour: Int, light: Boolean) = repaint(paint.copy(tint = colour, onLight = light))
+
+    private fun repaint(new: IconPaint) {
+        val same = new.key == paint.key
+        paint = new
+        if (same) return
+        memory.evictAll()
+        _epoch.update { it + 1 }
+    }
+
     fun invalidatePackage(packageName: String) {
         val prefix = "$packageName/"
         memory.snapshot().keys.filter { it.startsWith(prefix) }.forEach { memory.remove(it) }
@@ -142,12 +164,13 @@ class IconCache(context: Context, private val iconPackManager: IconPackManager, 
         }
     }
 
-    private suspend fun render(app: AppInfo, size: Int, shape: IconShape): ImageBitmap? {
+    private suspend fun render(app: AppInfo, size: Int, shape: IconShape, paint: IconPaint): ImageBitmap? {
         val pack = iconPack?.let { iconPackManager.load(it) }
         val component = app.componentName
         var bitmap = createBitmap(size, size)
         val canvas = Canvas(bitmap)
         val packIcon = pack?.drawableFor(component)
+        var own: Drawable? = null
         if (packIcon != null) {
             if (packIcon is AdaptiveIconDrawable && shape != IconShape.SQUIRCLE) {
                 drawMasked(canvas, packIcon, size, shape)
@@ -164,8 +187,10 @@ class IconCache(context: Context, private val iconPackManager: IconPackManager, 
                 bitmap = cutToShape(bitmap, shape)
             } else {
                 drawMasked(canvas, original, size, shape)
+                own = original
             }
         }
+        bitmap = IconLooks.paint(bitmap, own, shape, paint)
         bitmap.prepareToDraw()
         return bitmap.asImageBitmap()
     }

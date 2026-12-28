@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import androidx.compose.foundation.ScrollState
 import com.liquidglass.launcher.ui.components.glassTapTarget
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.semantics
@@ -267,6 +268,8 @@ fun HomeScreen(
             animationSpec = glide(motion, Timing.OVERVIEW),
             label = "modalDim",
         )
+        // Outside the sheet, so that a question asked in between does not lose the place.
+        val settingsScroll = remember(state.settingsVisit) { ScrollState(0) }
         val folderBounds = remember { HashMap<String, Rect>() }
         val iconSize: Dp = BaseIconSize * state.settings.iconScale
         val gridFit = remember { mutableStateOf<CellFit?>(null) }
@@ -564,7 +567,7 @@ fun HomeScreen(
                     JiggleTopBar(
                         onAddWidget = viewModel::openWidgetPicker,
                         onPages = if (state.layout.pages.count { it.items.isNotEmpty() } > 1) viewModel::openPages else null,
-                        onSettings = viewModel::openSettings,
+                        onSettings = { viewModel.openSettings() },
                         onDone = viewModel::exitJiggle,
                     )
                 }
@@ -658,6 +661,7 @@ fun HomeScreen(
                         webEnabled = state.settings.searchWeb,
                         onCopyAnswer = viewModel::copyAnswer,
                         onPhoneSetting = viewModel::openPhoneSetting,
+                        onLauncherSetting = viewModel::openLauncherSetting,
                         assistantEnabled = state.settings.assistantEnabled,
                         onAskAssistant = viewModel::askAssistantFromSearch,
                         onOpenAssistant = { viewModel.openAssistant() },
@@ -866,6 +870,8 @@ fun HomeScreen(
                 ) {
                     LauncherSettingsScreen(
                         settings = state.settings,
+                        scroll = settingsScroll,
+                        startAt = state.settingsVisit.section,
                         iconPacks = state.iconPacks,
                         wallpaper = wallpaper,
                         onUpdate = viewModel::updateSettings,

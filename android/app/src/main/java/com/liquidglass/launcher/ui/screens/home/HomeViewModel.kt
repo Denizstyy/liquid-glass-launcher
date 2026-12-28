@@ -36,7 +36,9 @@ import com.liquidglass.launcher.lock.LockScreenCustomizer
 import com.liquidglass.launcher.lock.ScreenLockService
 import com.liquidglass.launcher.data.apps.AppLibraryBuilder
 import com.liquidglass.launcher.data.apps.AppSearchEngine
+import com.liquidglass.launcher.data.search.LauncherSetting
 import com.liquidglass.launcher.data.search.PhoneSetting
+import com.liquidglass.launcher.data.search.SettingsSection
 import com.liquidglass.launcher.data.search.SearchAnswer
 import com.liquidglass.launcher.data.search.SearchAnswers
 import com.liquidglass.launcher.data.apps.AppShortcut
@@ -118,6 +120,10 @@ sealed interface Overlay {
     ) : Overlay
 }
 
+/** Each opening of the settings, and where it starts. */
+@Immutable
+data class SettingsVisit(val number: Int = 0, val section: SettingsSection? = null)
+
 @Immutable
 data class HomeUiState(
     val isReady: Boolean = false,
@@ -137,6 +143,8 @@ data class HomeUiState(
     val appShortcuts: List<AppShortcut> = emptyList(),
     /** What was just taken off the home screen, while it can still be put back. */
     val removed: String? = null,
+    /** Coming back to the settings from a question they asked is the same visit. */
+    val settingsVisit: SettingsVisit = SettingsVisit(),
     val iconPacks: List<IconPackInfo> = emptyList(),
     val widgetProviders: List<WidgetProviderEntry> = emptyList(),
     /** What code mode shows, kept ready so the mode opens at once. */
@@ -366,6 +374,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         return AppSearchEngine.search(query, apps).copy(
             answer = if (settings.searchAnswers) SearchAnswers.answer(query) else null,
             phoneSettings = if (settings.searchPhoneSettings) PhoneSetting.search(query) else emptyList(),
+            launcherSettings = LauncherSetting.search(query),
         )
     }
 
@@ -374,6 +383,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val settings = prefs.settings.first()
         container.keepTiniLoaded = settings.tiniKeepLoaded
         container.iconCache.setIconShape(settings.iconShape)
+        container.iconCache.setIconLook(settings.iconLook)
         _uiState.update { it.copy(settings = settings) }
         if (settings.codeMode) prepareCodeWallpaper()
         val snapshot = appRepository.state.first { it.loaded }
@@ -820,6 +830,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             results.answer != null -> copyAnswer(results.answer)
             best != null -> onAppTap(best, null)
             results.phoneSettings.isNotEmpty() -> openPhoneSetting(results.phoneSettings.first())
+            results.launcherSettings.isNotEmpty() -> openLauncherSetting(results.launcherSettings.first())
             state.searchQuery.isNotBlank() && state.settings.searchWeb -> webSearch()
         }
     }
@@ -829,6 +840,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun openPhoneSetting(setting: PhoneSetting) {
         closeSearch()
         if (setting.action == null) openSettings() else send(LauncherEvent.StartIntent(Intent(setting.action), "${setting.title} ayarı açılamadı"))
+    }
+
+    fun openLauncherSetting(setting: LauncherSetting) {
+        closeSearch()
+        openSettings(setting.section)
     }
 
     fun webSearch() {
@@ -868,10 +884,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     // ------------------------------------------------------------------ overlays
 
-    fun openSettings() {
+    /** Opens the settings at the top, or at [section]. */
+    fun openSettings(section: SettingsSection? = null) {
         closeFolder()
         refreshIconPacks()
-        _uiState.update { it.copy(overlay = Overlay.Settings) }
+        _uiState.update { it.copy(overlay = Overlay.Settings, settingsVisit = SettingsVisit(it.settingsVisit.number + 1, section)) }
     }
 
     fun openWidgetPicker() {
@@ -1006,6 +1023,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         if (new.lockLayout && !old.lockLayout) exitJiggle()
         if (new.iconPackPackage != old.iconPackPackage) container.iconCache.setIconPack(new.iconPackPackage)
         container.iconCache.setIconShape(new.iconShape)
+        container.iconCache.setIconLook(new.iconLook)
         if (new.backdropSource != old.backdropSource) container.wallpaperRepository.setSource(new.backdropSource)
         if (new.blurIntensity != old.blurIntensity) container.wallpaperRepository.setFallbackBlur(new.blurIntensity)
     }

@@ -3,6 +3,8 @@ package com.liquidglass.launcher
 import android.content.ClipboardManager
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import com.liquidglass.launcher.data.search.LauncherSetting
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -43,6 +45,51 @@ class SearchFlowsTest : LauncherFlows() {
         rule.onNodeWithText("Liquid Glass ayarları").performClick()
         settle()
         assertEquals(Overlay.Settings, vm.uiState.value.overlay)
+    }
+
+    private fun top(heading: String) = rule.onNodeWithText(heading).getUnclippedBoundsInRoot().top.value
+
+    @Test fun theLaunchersOwnSettingsAreFoundAndOpenedAtTheirPlace() = launcher {
+        vm.openSearch()
+        vm.onQueryChange("yedek")
+        waitFor("the settings") { vm.uiState.value.searchResults.launcherSettings.isNotEmpty() }
+        settle()
+        picture("search-own-settings")
+        rule.onNodeWithText("Yedekle ve geri yükle").performClick()
+        settle()
+        assertEquals(Overlay.Settings, vm.uiState.value.overlay)
+        rule.onNodeWithText("Yedek al").assertIsDisplayed()
+        picture("settings-jumped")
+        // A question asked in between keeps the place.
+        vm.openLocalBackups()
+        waitFor("the list") { vm.uiState.value.overlay is Overlay.LocalBackups }
+        settle()
+        vm.dismissOverlay()
+        settle()
+        rule.onNodeWithText("Yedek al").assertIsDisplayed()
+        // The names at the top lead to the other parts.
+        rule.onNodeWithText("Güncellemeler").performClick()
+        settle()
+        assertEquals(true, top("GÜNCELLEMELER") > 0)
+        vm.dismissOverlay()
+        settle()
+        vm.openSettings()
+        settle()
+        rule.onNodeWithText("CAM EFEKTİ").assertIsDisplayed()
+        picture("settings-top")
+        rule.onNodeWithText("Dock").performClick()
+        settle()
+        val dock = top("DOCK")
+        assertEquals("$dock", true, dock in 100f..260f)
+    }
+
+    @Test fun ownSettingsByOtherNames() {
+        fun first(query: String) = LauncherSetting.search(query).firstOrNull()
+        assertEquals(LauncherSetting.GRID, first("ızgara"))
+        assertEquals(LauncherSetting.THEME, first("karanlık mod"))
+        assertEquals(LauncherSetting.ICON_LOOK, first("saydam ikon"))
+        assertEquals(LauncherSetting.HIDDEN, first("gizli"))
+        assertEquals(null, first("trendyol"))
     }
 
     @Test fun everyPartCanBeTurnedOff() = launcher {

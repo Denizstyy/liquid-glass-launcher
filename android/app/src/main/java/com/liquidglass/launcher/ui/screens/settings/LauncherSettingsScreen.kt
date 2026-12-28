@@ -1,5 +1,29 @@
 package com.liquidglass.launcher.ui.screens.settings
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
+import com.liquidglass.launcher.ui.components.glassTapTarget
+import com.liquidglass.launcher.data.search.SettingsSection
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.background
+import androidx.compose.foundation.ScrollState
 import com.liquidglass.launcher.model.SwipeDownAction
 import com.liquidglass.launcher.ui.components.sheetWidth
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -34,6 +58,7 @@ import com.liquidglass.launcher.model.BackdropSource
 import com.liquidglass.launcher.model.DockStyle
 import com.liquidglass.launcher.model.GlassThemeMode
 import com.liquidglass.launcher.model.GridPreset
+import com.liquidglass.launcher.model.IconLook
 import com.liquidglass.launcher.model.IconShape
 import com.liquidglass.launcher.model.LauncherSettings
 import com.liquidglass.launcher.model.LockNotificationPrivacy
@@ -89,7 +114,19 @@ fun LauncherSettingsScreen(
     onLocalBackups: () -> Unit = {},
     update: com.liquidglass.launcher.update.UpdateState = com.liquidglass.launcher.update.UpdateState.Idle,
     updateActions: UpdateActions? = null,
+    scroll: ScrollState = rememberScrollState(),
+    /** Where to start a visit that has not been scrolled yet. */
+    startAt: SettingsSection? = null,
 ) {
+    val tops = remember { mutableStateMapOf<SettingsSection, Int>() }
+    fun place(section: SettingsSection) = Modifier.onPlaced { tops[section] = it.positionInParent().y.roundToInt() }
+    val scope = rememberCoroutineScope()
+    val gap = with(LocalDensity.current) { 10.dp.roundToPx() }
+    suspend fun goTo(section: SettingsSection) {
+        val top = snapshotFlow { tops[section] }.filterNotNull().first()
+        scroll.animateScrollTo((top - gap).coerceAtLeast(0))
+    }
+    LaunchedEffect(scroll) { if (startAt != null && scroll.value == 0) goTo(startAt) }
     val style = LocalGlassStyle.current
     val mode = resolveGlassMode(LocalGlassBackdrop.current)
     GlassSurface(
@@ -112,18 +149,26 @@ fun LauncherSettingsScreen(
                 Text("Ayarlar", style = MaterialTheme.typography.headlineMedium, color = style.content, modifier = Modifier.weight(1f))
                 GlassPillButton(onClick = onClose, text = "Bitti", accent = true)
             }
+            val shown by remember(scroll) {
+                derivedStateOf {
+                    // At the very end the last one counts, though it cannot reach the top.
+                    val end = scroll.value > 0 && scroll.value == scroll.maxValue
+                    SettingsSection.entries.lastOrNull { s -> tops[s]?.let { end || it <= scroll.value + 3 * gap } == true } ?: SettingsSection.GLASS
+                }
+            }
+            SectionBar(SettingsSection.entries.filter { it != SettingsSection.UPDATES || updateActions != null }, shown) { scope.launch { goTo(it) } }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     // Ends the list above the keyboard, so the text field being typed in scrolls into view.
                     .imePadding()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
                     .padding(horizontal = 14.dp)
                     .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 Spacer(Modifier.height(2.dp))
-                GlassSection(title = "Cam Efekti") {
+                GlassSection(title = SettingsSection.GLASS.title, modifier = place(SettingsSection.GLASS)) {
                     GlassSliderRow("Bulanıklık", settings.blurIntensity, { v -> onUpdate { it.copy(blurIntensity = v) } })
                     GlassSliderRow("Kırılma şiddeti", settings.refractionStrength, { v -> onUpdate { it.copy(refractionStrength = v) } })
                     GlassSliderRow("Cam yoğunluğu", settings.glassAlpha, { v -> onUpdate { it.copy(glassAlpha = v) } })
@@ -136,7 +181,7 @@ fun LauncherSettingsScreen(
                     )
                 }
 
-                GlassSection(title = "Görünüm") {
+                GlassSection(title = SettingsSection.LOOK.title, modifier = place(SettingsSection.LOOK)) {
                     val themes = GlassThemeMode.entries
                     GlassSegmentedControl(
                         options = themes.map { it.displayName },
@@ -167,7 +212,7 @@ fun LauncherSettingsScreen(
                     GlassActionRow("Duvar kağıdını değiştir", onChangeWallpaper, glyph = Glyph.Wallpaper)
                 }
 
-                GlassSection(title = "Ana Ekran") {
+                GlassSection(title = SettingsSection.HOME.title, modifier = place(SettingsSection.HOME)) {
                     val grids = GridPreset.entries
                     GlassSegmentedControl(
                         options = grids.map { it.label },
@@ -180,6 +225,18 @@ fun LauncherSettingsScreen(
                         onValueChange = { v -> onUpdate { it.copy(iconScale = v) } },
                         valueRange = LauncherSettings.MIN_ICON_SCALE..LauncherSettings.MAX_ICON_SCALE,
                         valueText = "%${(settings.iconScale * 100).roundToInt()}",
+                    )
+                    Text(
+                        "İkon görünümü",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = style.content,
+                        modifier = Modifier.padding(start = 18.dp, top = 8.dp, bottom = 2.dp),
+                    )
+                    val looks = IconLook.entries
+                    GlassSegmentedControl(
+                        options = looks.map { it.displayName },
+                        selectedIndex = looks.indexOf(settings.iconLook),
+                        onSelect = { i -> onUpdate { it.copy(iconLook = looks[i]) } },
                     )
                     IconShapePicker(settings.iconShape, onSelect = { v -> onUpdate { it.copy(iconShape = v) } })
                     if (settings.iconPackPackage != null && settings.iconShape != IconShape.SQUIRCLE) {
@@ -253,7 +310,7 @@ fun LauncherSettingsScreen(
                     GlassActionRow("Widget ekle", onAddWidget, glyph = Glyph.Widget)
                 }
 
-                GlassSection(title = "Dock") {
+                GlassSection(title = SettingsSection.DOCK.title, modifier = place(SettingsSection.DOCK)) {
                     val docks = DockStyle.entries
                     GlassSegmentedControl(
                         options = docks.map { it.displayName },
@@ -269,7 +326,7 @@ fun LauncherSettingsScreen(
                     )
                 }
 
-                GlassSection(title = "Arama") {
+                GlassSection(title = SettingsSection.SEARCH.title, modifier = place(SettingsSection.SEARCH)) {
                     GlassSwitchRow(
                         label = "Hesap ve birim çevirme",
                         subtitle = "12*7, karekök 144, 5 mil, 100 f",
@@ -295,7 +352,7 @@ fun LauncherSettingsScreen(
                     )
                 }
 
-                GlassSection(title = "Kilit Ekranı") {
+                GlassSection(title = SettingsSection.LOCK.title, modifier = place(SettingsSection.LOCK)) {
                     GlassSwitchRow(
                         label = "Liquid Glass kilit ekranı",
                         subtitle = "Sistem kilidinin üstünde gösterilir. PIN, desen ve parmak izi sistemde kalır.",
@@ -375,7 +432,7 @@ fun LauncherSettingsScreen(
                     )
                 }
 
-                GlassSection(title = "İkon Paketi") {
+                GlassSection(title = SettingsSection.ICON_PACK.title, modifier = place(SettingsSection.ICON_PACK)) {
                     GlassActionRow(
                         label = "Sistem ikonları",
                         onClick = { onUpdate { it.copy(iconPackPackage = null) } },
@@ -398,7 +455,7 @@ fun LauncherSettingsScreen(
                     }
                 }
 
-                GlassSection(title = "Hareket") {
+                GlassSection(title = SettingsSection.MOTION.title, modifier = place(SettingsSection.MOTION)) {
                     val levels = MotionLevel.entries
                     GlassSegmentedControl(
                         options = levels.map { it.displayName },
@@ -414,7 +471,7 @@ fun LauncherSettingsScreen(
                     )
                 }
 
-                GlassSection(title = "Tini AI") {
+                GlassSection(title = SettingsSection.TINI.title, modifier = place(SettingsSection.TINI)) {
                     GlassSwitchRow(
                         label = "Tini AI",
                         subtitle = "Ana ekranda sayfa noktalarının yanında ve Spotlight'ta",
@@ -458,14 +515,14 @@ fun LauncherSettingsScreen(
                 }
 
                 if (updateActions != null) {
-                    UpdateSection(update, settings.autoUpdate, { v -> onUpdate { it.copy(autoUpdate = v) } }, updateActions)
+                    UpdateSection(update, settings.autoUpdate, { v -> onUpdate { it.copy(autoUpdate = v) } }, updateActions, place(SettingsSection.UPDATES))
                 }
 
-                GlassSection(title = "Sistem") {
+                GlassSection(title = SettingsSection.SYSTEM.title, modifier = place(SettingsSection.SYSTEM)) {
                     GlassActionRow("Varsayılan başlatıcı olarak ayarla", onSetDefaultLauncher, glyph = Glyph.Home)
                 }
 
-                GlassSection(title = "Yedekleme") {
+                GlassSection(title = SettingsSection.BACKUP.title, modifier = place(SettingsSection.BACKUP)) {
                     GlassActionRow("Yedek al", onSaveBackup, glyph = Glyph.Check)
                     GlassActionRow("Yedekten geri yükle", onPickBackup, glyph = Glyph.List)
                     GlassActionRow("Önceki ana ekranlar", onLocalBackups, glyph = Glyph.Home)
@@ -479,7 +536,7 @@ fun LauncherSettingsScreen(
                     )
                 }
 
-                GlassSection(title = "Sıfırlama") {
+                GlassSection(title = SettingsSection.RESET.title, modifier = place(SettingsSection.RESET)) {
                     GlassActionRow("Ana ekran düzenini sıfırla", onResetLayout, glyph = Glyph.Grid, destructive = true)
                     GlassActionRow("Tüm ayarları sıfırla", onResetSettings, glyph = Glyph.Trash, destructive = true)
                 }
@@ -492,6 +549,34 @@ fun LauncherSettingsScreen(
                 )
                 Spacer(Modifier.height(24.dp))
             }
+        }
+    }
+}
+
+/** The names of the parts, to get to one without scrolling there. */
+@Composable
+private fun SectionBar(sections: List<SettingsSection>, shown: SettingsSection, onSelect: (SettingsSection) -> Unit) {
+    val style = LocalGlassStyle.current
+    val state = rememberLazyListState()
+    LaunchedEffect(shown) { state.animateScrollToItem((sections.indexOf(shown) - 1).coerceAtLeast(0)) }
+    LazyRow(
+        state = state,
+        contentPadding = PaddingValues(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+    ) {
+        items(sections) { section ->
+            Text(
+                section.title,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (section == shown) style.content else style.secondaryContent,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(style.content.copy(alpha = if (section == shown) 0.20f else 0.08f))
+                    .semantics { selected = section == shown }
+                    .glassTapTarget { onSelect(section) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            )
         }
     }
 }

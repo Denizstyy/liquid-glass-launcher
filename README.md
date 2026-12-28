@@ -2,9 +2,15 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.17.0 ile gelenler
+## Android 1.18.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **İkonlara yeni görünümler: Koyu, Saydam ve Tonlu.** Ayarlar › Ana Ekran › İkon görünümü'nden seçilir. Saydam ikonlar cam bir zeminde beyaz durur, tonlu ikonlar rengini duvar kağıdınızdan alır.
+- **Ayarlarda daha hızlı gezinin.** Üstteki bölüm adlarından istediğiniz bölüme atlayabilirsiniz; bir soru penceresinden dönünce kaldığınız yer korunur.
+- **Aramada başlatıcının ayarları.** "ızgara", "yedek" ya da "koyu tema" yazın, ilgili bölüm açılsın.
+
+### 1.17.0 ile gelmişti
 
 - **Widget listesinde arama ve önizleme.** Widget eklerken adını ya da uygulamasını yazıp bulabilirsiniz; uygulama widget'ları kendi görünüşleriyle ve ana ekranda kaplayacakları boyutla gösterilir.
 - **Yedekten dönen widget'lar yerinde kalır.** İzninizi isteyen uygulama widget'ları artık kaybolmaz; yerinde bekler, üstüne dokunup kurarsınız.
