@@ -1,12 +1,12 @@
 {
-  "versionCode": 36,
-  "versionName": "1.33.0",
+  "versionCode": 37,
+  "versionName": "1.34.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "b965f0e6b6a5fe5d2804e7140e5d172eb2d531c94ef56b1a9306bbe1d372a13c",
+  "apkSha256": "4b1fa901fad55fae235b24b8c38171b46b06d8556406fb8a9bf609e7f93f9ce1",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "Bildirimlerin düğmeleri (Okundu, Yanıtla) kilit ekranında ve uygulama menüsünde; uzun bildirimler kilit ekranında genişler. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "Güncellemeden sonra ne değiştiğini gösteren Yenilikler sayfası; güncelleme kartının görünümü düzeltildi. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }

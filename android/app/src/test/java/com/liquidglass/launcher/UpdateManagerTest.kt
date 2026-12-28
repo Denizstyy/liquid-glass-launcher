@@ -197,4 +197,28 @@ class UpdateManagerTest {
         assertEquals(7, m.dismissedVersion.value)
         assertEquals(7, manager().dismissedVersion.value)
     }
+
+    /** Shown once after an update, never after a fresh install, and again after the next one. */
+    @Test fun newsComesWithAnUpdate() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        fun started(code: Long, updated: Boolean) =
+            UpdateManager(app, kotlinx.coroutines.MainScope(), kotlinx.serialization.json.Json, installedCode = code, wasUpdated = { updated })
+        app.getSharedPreferences("updates", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        assertEquals(false, started(37, updated = false).hasNews.value)
+        assertEquals("the same version again", false, started(37, updated = false).hasNews.value)
+        val next = started(38, updated = true)
+        assertEquals(true, next.hasNews.value)
+        assertEquals("until it is seen", true, started(38, updated = true).hasNews.value)
+        next.newsSeen()
+        assertEquals(false, next.hasNews.value)
+        assertEquals(false, started(38, updated = true).hasNews.value)
+        app.getSharedPreferences("updates", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        assertEquals("from a version that did not count", true, started(38, updated = true).hasNews.value)
+    }
+
+    /** A release without its own entry would announce the news of the one before. */
+    @Test fun theNewestNewsIsThisVersion() {
+        assertEquals(BuildConfig.VERSION_NAME, com.liquidglass.launcher.ui.screens.settings.NEWS.first().first)
+        assertEquals(com.liquidglass.launcher.ui.screens.settings.NEWS.size, com.liquidglass.launcher.ui.screens.settings.NEWS.distinctBy { it.first }.size)
+    }
 }

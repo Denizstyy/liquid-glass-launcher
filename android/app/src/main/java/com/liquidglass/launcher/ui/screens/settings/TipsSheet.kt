@@ -16,7 +16,7 @@ import com.liquidglass.launcher.ui.components.GlassPillButton
 import com.liquidglass.launcher.ui.screens.home.GlassAlert
 import com.liquidglass.launcher.ui.theme.LocalGlassStyle
 
-private class Tip(val how: String, val what: String)
+internal class Tip(val how: String, val what: String)
 
 private val TIPS: List<Pair<String, List<Tip>>> = listOf(
     "Ana ekran" to listOf(
@@ -58,11 +58,14 @@ private val TIPS: List<Pair<String, List<Tip>>> = listOf(
 
 /** What can be done by touch and is written nowhere on the screen. */
 @Composable
-fun TipsSheet(onDismiss: () -> Unit) {
+fun TipsSheet(onDismiss: () -> Unit) = TipList("İpuçları", TIPS, onDismiss)
+
+@Composable
+internal fun TipList(name: String, groups: List<Pair<String, List<Tip>>>, onDismiss: () -> Unit) {
     val style = LocalGlassStyle.current
     GlassAlert(onDismiss) {
-        Text("İpuçları", style = MaterialTheme.typography.titleLarge, color = style.content, textAlign = TextAlign.Center)
-        TIPS.forEach { (title, tips) ->
+        Text(name, style = MaterialTheme.typography.titleLarge, color = style.content, textAlign = TextAlign.Center)
+        groups.forEach { (title, tips) ->
             Text(
                 title,
                 style = MaterialTheme.typography.labelLarge,

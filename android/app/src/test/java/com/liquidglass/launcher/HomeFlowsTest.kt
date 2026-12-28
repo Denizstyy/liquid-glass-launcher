@@ -250,4 +250,25 @@ class HomeFlowsTest : LauncherFlows() {
         assertEquals(com.liquidglass.launcher.model.AccentColor.WALLPAPER, vm.uiState.value.settings.accentColor)
         picture("accent-wallpaper")
     }
+
+    @Test fun newsIsReadFromTheBannerAndTheSettings() {
+        val prefs = app.getSharedPreferences("updates", android.content.Context.MODE_PRIVATE)
+        prefs.edit().putLong("news_seen", 1).commit()
+        app.container.updateManager.recheckNews()
+        launcher {
+            picture("news-banner")
+            rule.onNodeWithText("Yenilikler").performTouchInput { down(center); up() }
+            settle()
+            assertEquals(Overlay.WhatsNew(fromSettings = false), vm.uiState.value.overlay)
+            rule.onNodeWithText(BuildConfig.VERSION_NAME).assertIsDisplayed()
+            picture("news")
+            vm.dismissOverlay()
+            settle()
+            assertEquals(Overlay.None, vm.uiState.value.overlay)
+            rule.onNodeWithText("Yenilikler").assertDoesNotExist()
+            vm.openNews(fromSettings = true)
+            vm.dismissOverlay()
+            assertEquals(Overlay.Settings, vm.uiState.value.overlay)
+        }
+    }
 }

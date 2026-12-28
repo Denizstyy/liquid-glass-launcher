@@ -1,0 +1,51 @@
+package com.liquidglass.launcher.ui.screens.settings
+
+import androidx.compose.runtime.Composable
+
+/** What each release brought, newest first. A test keeps the first one at the version being built. */
+internal val NEWS: List<Pair<String, List<Tip>>> = listOf(
+    "1.34.0" to listOf(
+        Tip("Yenilikler sayfası", "Güncellemeden sonra ana ekrandan, her zaman Ayarlar › Sistem'den açılır."),
+        Tip("Düzeltme", "Ana ekrandaki güncelleme kartının yazıları artık ortada duruyor."),
+    ),
+    "1.33.0" to listOf(
+        Tip("Bildirim düğmeleri", "“Okundu”, “Yanıtla” gibi düğmeler kilit ekranında ve uygulama menüsünde. Kilit ekranında kartı okla genişlet."),
+    ),
+    "1.32.0" to listOf(
+        Tip("Vurgu rengi", "Sekiz renk ya da duvar kağıdının rengi: Ayarlar › Görünüm."),
+        Tip("Sayfa geçişleri", "Küp, derinlik, solma: Ayarlar › Animasyonlar."),
+        Tip("Düzeltme", "Düzenlemeyi bitirdikten sonra da taşıma geri alınabilir."),
+    ),
+    "1.31.0" to listOf(
+        Tip("Zamanlayıcı, alarm, tarih", "Aramaya “10 dk”, “alarm 7.30” ya da “1 haziran” yaz."),
+        Tip("Etiketlerin boyutu ve rengi", "Ayarlar › Ana Ekran."),
+    ),
+    "1.30.0" to listOf(
+        Tip("İkinci uygulamalar", "Telefonun klonladığı uygulamalar ve iş uygulamaları mavi 2 işaretiyle görünür."),
+        Tip("Sade cam", "Pil tasarrufunda cam sadeleşir, telefon daha az yorulur."),
+        Tip("Hatayı affeden arama", "Bir harf yanlış yazılsa da uygulama bulunur."),
+    ),
+    "1.29.0" to listOf(
+        Tip("Uygulama kilidi", "Simgeye uzun bas, Kişiselleştir, Kilitle."),
+        Tip("Kategoriye göre klasörle", "Düzenlerken Sayfalar'dan."),
+    ),
+    "1.28.0" to listOf(Tip("Widget yığını", "Widget'ı aynı boydaki bir widget'ın üstüne bırak; kaydırınca değişirler.")),
+    "1.27.0" to listOf(Tip("Düzeltme", "Başka uygulamaların widget'larındaki düğmeler artık çalışıyor.")),
+    "1.26.0" to listOf(Tip("Büyük klasör", "İçindekiler ana ekrandan tek dokunuşla açılır.")),
+    "1.25.0" to listOf(Tip("İpuçları", "Ayarlar › Sistem › İpuçları.")),
+    "1.24.0" to listOf(
+        Tip("Kategorini kendin seç", "Kütüphanede yanlış yerde duran uygulamaya uzun bas."),
+        Tip("Son Yüklenenler", "Kütüphanenin en başında."),
+    ),
+    "1.23.0" to listOf(Tip("Numara, e-posta, site", "Aramaya yazınca hemen kullanılır.")),
+    "1.22.0" to listOf(Tip("Not, Geri Sayım, Telefon Durumu", "Üç yeni widget.")),
+    "1.20.0" to listOf(Tip("Birkaç simge birden", "Düzenlerken simgelere dokunup hepsini taşı.")),
+    "1.19.0" to listOf(Tip("Kendi ikonun", "Simgeye uzun bas, Kişiselleştir, İkonu Değiştir.")),
+    "1.18.0" to listOf(Tip("İkon görünümleri", "Koyu, saydam ve tonlu: Ayarlar › Ana Ekran.")),
+    "1.16.0" to listOf(Tip("Önceki ana ekranlar", "Ana ekranının eski hâllerine Ayarlar › Yedekleme'den dön.")),
+    "1.13.0" to listOf(Tip("Gizle ve yeniden adlandır", "Uygulamanın menüsünden.")),
+    "1.12.0" to listOf(Tip("Uygulama menüsü", "Simgeye uzun basınca kısayolları açılır.")),
+)
+
+@Composable
+fun WhatsNewSheet(onDismiss: () -> Unit) = TipList("Yenilikler", NEWS, onDismiss)

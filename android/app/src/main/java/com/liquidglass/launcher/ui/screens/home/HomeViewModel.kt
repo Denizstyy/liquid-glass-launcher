@@ -128,6 +128,7 @@ sealed interface Overlay {
     data object HiddenApps : Overlay
     data object LockedApps : Overlay
     data object Tips : Overlay
+    data class WhatsNew(val fromSettings: Boolean) : Overlay
     /** The order of the home pages. */
     data object Pages : Overlay
     /** The home screens the launcher remembered by itself, newest first. */
@@ -277,6 +278,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun checkForUpdate() = container.updateManager.checkNow()
     fun downloadUpdate() = container.updateManager.download()
+    val hasNews: StateFlow<Boolean> = container.updateManager.hasNews
+    fun closeNews() = container.updateManager.newsSeen()
     fun dismissUpdateBanner() = container.updateManager.dismissBanner()
     fun installUpdate() {
         val permission = container.updateManager.install() ?: return
@@ -1020,6 +1023,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     /** Back to how the pages were when their sheet was opened. */
     fun restorePages(pages: List<HomePage>) = mutateLayout { it.copy(pages = pages) }
 
+    fun openNews(fromSettings: Boolean) {
+        container.updateManager.newsSeen()
+        _uiState.update { it.copy(overlay = Overlay.WhatsNew(fromSettings)) }
+    }
+
     fun openTips() = _uiState.update { it.copy(overlay = Overlay.Tips) }
 
     fun openHiddenApps() = _uiState.update { it.copy(overlay = Overlay.HiddenApps) }
@@ -1271,6 +1279,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             }
             // Asked from the settings, so "no" goes back there.
             Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm, Overlay.HiddenApps, Overlay.LockedApps, Overlay.Tips, is Overlay.LocalBackups -> _uiState.update { it.copy(overlay = Overlay.Settings) }
+            is Overlay.WhatsNew -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
             is Overlay.ScreenLockAccess -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
             is Overlay.AppActions -> _uiState.update { it.copy(overlay = if (overlay.fromSearch) Overlay.Search else Overlay.None) }
             else -> _uiState.update { it.copy(overlay = Overlay.None) }
