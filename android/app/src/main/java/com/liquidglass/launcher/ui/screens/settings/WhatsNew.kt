@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 
 /** What each release brought, newest first. A test keeps the first one at the version being built. */
 internal val NEWS: List<Pair<String, List<Tip>>> = listOf(
+    "1.35.0" to listOf(
+        Tip("Öneriler widget'ı", "O saatlerde en çok açtığın uygulamaları gösterir. Hepsi telefonunda kalır."),
+    ),
     "1.34.0" to listOf(
         Tip("Yenilikler sayfası", "Güncellemeden sonra ana ekrandan, her zaman Ayarlar › Sistem'den açılır."),
         Tip("Düzeltme", "Ana ekrandaki güncelleme kartının yazıları artık ortada duruyor."),

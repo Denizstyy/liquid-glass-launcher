@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.liquidglass.launcher.ui.widgets.LocalAppSuggestions
 import com.liquidglass.launcher.ui.screens.settings.WhatsNewSheet
 import com.liquidglass.launcher.ui.screens.settings.NewsBanner
 import com.liquidglass.launcher.data.notifications.LockNotification
@@ -206,7 +208,7 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /** Unread notification counts per package, for icon badges. */
-private val LocalNotificationBadges = staticCompositionLocalOf<Map<String, Int>> { emptyMap() }
+internal val LocalNotificationBadges = staticCompositionLocalOf<Map<String, Int>> { emptyMap() }
 
 @Composable
 fun HomeScreen(
@@ -234,6 +236,11 @@ fun HomeScreen(
             override fun openNews() = viewModel.openNews(fromSettings = false)
             override fun closeNews() = viewModel.closeNews()
         }
+    }
+    val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshSuggestions()
+        onPauseOrDispose { }
     }
     val hasNews by viewModel.hasNews.collectAsStateWithLifecycle()
     val lockStatus by viewModel.lockStatus.collectAsStateWithLifecycle()
@@ -442,6 +449,7 @@ fun HomeScreen(
             LocalIconCache provides iconCache,
             LocalWidgetHost provides widgetHost,
             LocalWorldCities provides state.settings.worldCities,
+            LocalAppSuggestions provides suggestions,
             LocalNotificationHub provides viewModel.notificationHub,
             LocalBadgeStyle provides state.settings.badgeStyle,
             LocalNotificationBadges provides if (state.settings.notificationBadges) notifications.badges else emptyMap(),
@@ -1499,7 +1507,7 @@ private fun HomeItemCell(
                     if (isJiggleState.value) viewModel.onDragStarted(payload)
                 },
                 pass = if (item.singleWidgets.any { it is HomeItem.AndroidWidget }) PointerEventPass.Initial else PointerEventPass.Main,
-                opens = item is HomeItem.App || item is HomeItem.Shortcut || item is HomeItem.Folder || (item is HomeItem.BuiltInWidget && item.type != BuiltInWidgetType.MEDIA),
+                opens = item is HomeItem.App || item is HomeItem.Shortcut || item is HomeItem.Folder || (item is HomeItem.BuiltInWidget && item.type.opens),
                 onMenu = { if (!isJiggleState.value) viewModel.onHeldInPlace(DragPayload(item, source)) },
                 // A long press that starts on a widget's button is still for the widget.
                 overButtons = item.isWidget || item is HomeItem.Folder && item.big,
@@ -1604,7 +1612,7 @@ private fun ItemVisual(
         is HomeItem.WidgetStack -> Box(Modifier.fillMaxSize().stackTarget(isMergeTarget)) {
             WidgetStackView(item, swipes = !state.isJiggleMode, onShown = { onShown(item.id, it) }) { widget ->
                 // The cell is not a button for screen readers here, so each widget is its own.
-                val opens = onOpenWidget != null && !state.isJiggleMode && widget is HomeItem.BuiltInWidget && widget.type != BuiltInWidgetType.MEDIA
+                val opens = onOpenWidget != null && !state.isJiggleMode && widget is HomeItem.BuiltInWidget && widget.type.opens
                 Box(if (opens) Modifier.semantics(mergeDescendants = true) { role = Role.Button; onClick("Aç") { onOpenWidget?.invoke(widget); true } } else Modifier) {
                     ItemVisual(widget, state, iconSize, isMergeTarget = false, badge = null, onOpenSearch = onOpenSearch, onSetUpWidget = onSetUpWidget)
                 }
