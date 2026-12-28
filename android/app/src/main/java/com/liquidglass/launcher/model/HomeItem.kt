@@ -72,9 +72,11 @@ sealed interface HomeItem {
         val folder: FolderItem,
         override val x: Int = 0,
         override val y: Int = 0,
+        /** Two cells wide and high, with its apps open to a tap; never in the dock. */
+        val big: Boolean = false,
     ) : HomeItem {
-        override val spanX: Int get() = 1
-        override val spanY: Int get() = 1
+        override val spanX: Int get() = if (big) 2 else 1
+        override val spanY: Int get() = spanX
         override fun moveTo(x: Int, y: Int): HomeItem = copy(x = x, y = y)
     }
 

@@ -1,5 +1,8 @@
 package com.liquidglass.launcher.ui.components
 
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -128,6 +131,94 @@ fun FolderIconView(
     }
 }
 
+/** A folder over 2×2 cells: its first apps open from here, a tap anywhere else opens the folder. */
+@Composable
+fun BigFolderView(
+    folder: FolderItem,
+    apps: Map<String, AppInfo>,
+    showLabel: Boolean,
+    /** Null while the folder is only looked at or moved. */
+    onAppTap: ((AppInfo, Rect?) -> Unit)?,
+    /** Unread notifications by package. */
+    counts: Map<String, Int>,
+    modifier: Modifier = Modifier,
+    isMergeTarget: Boolean = false,
+    badge: (@Composable () -> Unit)? = null,
+) {
+    val style = LocalGlassStyle.current
+    val scale = animateFloatAsState(
+        targetValue = if (isMergeTarget) 1.06f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
+        label = "bigFolderMerge",
+    )
+    val inside = remember(folder.appKeys, apps) { folder.appKeys.mapNotNull { apps[it] } }
+    BoxWithConstraints(modifier.fillMaxSize().semantics { contentDescription = "${folder.name} klasörü, ${inside.size} uygulama" }, contentAlignment = Alignment.Center) {
+        val label = if (showLabel) IconLabelGap + 18.dp else 0.dp
+        val side = minOf(maxWidth, maxHeight - label) - 12.dp
+        val padding = side * 0.09f
+        val gap = side * 0.06f
+        // Up to four of them get larger places.
+        val rows = if (inside.size <= 4) 2 else 3
+        val cell = (side - padding * 2 - gap * (rows - 1)) / rows
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box {
+                GlassSurface(
+                    modifier = Modifier.size(side).graphicsLayer {
+                        scaleX = scale.value
+                        scaleY = scale.value
+                    },
+                    shape = RoundedCornerShape(side * 0.2f),
+                    borderHighlightWidth = 1.dp,
+                ) {
+                    Column(Modifier.padding(padding), verticalArrangement = Arrangement.spacedBy(gap)) {
+                        for (row in 0 until rows) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                for (col in 0 until rows) {
+                                    val index = row * rows + col
+                                    val app = inside.getOrNull(index)
+                                    when {
+                                        app == null -> Spacer(Modifier.size(cell))
+                                        index == 8 && inside.size > 9 -> MiniIcons(inside.drop(8).take(4), cell)
+                                        else -> Box(if (onAppTap == null) Modifier else Modifier.opensApp(app, onAppTap)) {
+                                            AppIconImage(app, cell)
+                                            val count = counts[app.packageName] ?: 0
+                                            if (count > 0 && badge == null) NotificationBadge(count, Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (badge != null) Box(Modifier.align(Alignment.TopStart).offset(x = (-6).dp, y = (-6).dp)) { badge() }
+            }
+            if (showLabel) {
+                Spacer(Modifier.height(IconLabelGap))
+                LauncherLabel(folder.name, maxWidth = side)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Modifier.opensApp(app: AppInfo, onAppTap: (AppInfo, Rect?) -> Unit): Modifier {
+    val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    return this
+        .onGloballyPositioned { coordinates[0] = it }
+        .semantics { contentDescription = app.label }
+        .glassTapTarget { onAppTap(app, coordinates[0]?.takeIf { it.isAttached }?.boundsInWindow()) }
+}
+
+/** What did not fit, small in the last place. */
+@Composable
+private fun MiniIcons(apps: List<AppInfo>, size: Dp) {
+    val gap = size * 0.1f
+    val mini = (size - gap) / 2
+    Column(Modifier.size(size), verticalArrangement = Arrangement.spacedBy(gap)) {
+        apps.chunked(2).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(gap)) { row.forEach { AppIconImage(it, mini) } } }
+    }
+}
+
 @Composable
 fun FolderPreviewGrid(folder: FolderItem, apps: Map<String, AppInfo>, iconSize: Dp, shape: IconShape) {
     // Round tiles have no corners to put icons in.
@@ -175,6 +266,9 @@ fun FolderOverlay(
     /** What holding an app does, for those who can't hold it. */
     onAppMenu: (AppInfo) -> Unit,
     modifier: Modifier = Modifier,
+    isBig: Boolean = false,
+    /** Null where the folder's size is fixed. */
+    onResize: ((big: Boolean) -> Unit)? = null,
 ) {
     val style = LocalGlassStyle.current
     val focusManager = LocalFocusManager.current
@@ -324,6 +418,10 @@ fun FolderOverlay(
                         }
                     }
                 }
+            }
+            if (onResize != null) {
+                Spacer(Modifier.height(16.dp))
+                GlassPillButton(onClick = { onResize(!isBig) }, text = if (isBig) "Küçük klasör yap" else "Büyük klasör yap")
             }
         }
     }

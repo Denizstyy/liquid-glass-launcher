@@ -1,12 +1,12 @@
 {
-  "versionCode": 28,
-  "versionName": "1.25.0",
+  "versionCode": 29,
+  "versionName": "1.26.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "76b394ed0bd760e889617150fababb5e311d0f2f4721076359b8cfefbdab1629",
+  "apkSha256": "cf77980bc77107239b39b4eed6a8e33b04a1420610a82da87e92cc61b3d5fc28",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "Ayarlar'da İpuçları sayfası; klasör geri alınınca bir uygulamanın iki kez görünmesi düzeltildi. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "Büyük klasör: 2×2 yer kaplar, içindeki uygulamalar tek dokunuşla açılır. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }

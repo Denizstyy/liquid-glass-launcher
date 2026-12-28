@@ -342,7 +342,7 @@ object LayoutEngine {
             }
             page.copy(items = placed)
         }
-        val dockCandidates = layout.dock.filterNot { it.isWidget }
+        val dockCandidates = layout.dock.filterNot { it.isWidget }.map(::small)
         overflow += layout.dock.filter { it.isWidget }
         overflow += dockCandidates.drop(grid.dockCapacity)
         var result = layout.copy(pages = pages, dock = reindexDock(dockCandidates.take(grid.dockCapacity)))
@@ -445,7 +445,7 @@ object LayoutEngine {
      */
     fun tidyPage(layout: LauncherLayout, index: Int, grid: GridConfig, order: Comparator<HomeItem>? = null): LauncherLayout {
         val page = layout.pages.getOrNull(index) ?: return layout
-        val (widgets, icons) = page.items.partition { it.isWidget }
+        val (widgets, icons) = page.items.partition { it.isWidget || it.spanX > 1 }
         val taken = occupancy(widgets, grid)
         val free = (0 until grid.rows).flatMap { y -> (0 until grid.columns).map { x -> x to y } }.filter { (x, y) -> fits(taken, x, y, 1, 1, grid) }
         if (free.size < icons.size) return layout
@@ -503,6 +503,24 @@ object LayoutEngine {
             layout.dock
         }
         return layout.copy(pages = pages, dock = dock)
+    }
+
+    private fun small(item: HomeItem): HomeItem = if (item is HomeItem.Folder && item.big) item.copy(big = false) else item
+
+    /**
+     * Shows a folder of a page over 2×2 cells or one. It grows where it stands when it can, else at the
+     * nearest place with room on its page; null when there is none.
+     */
+    fun resizeFolder(layout: LauncherLayout, id: String, big: Boolean, grid: GridConfig): LauncherLayout? {
+        val page = layout.pages.getOrNull(pageIndexOf(layout, id)) ?: return null
+        val folder = page.items.first { it.id == id } as? HomeItem.Folder ?: return null
+        if (!big) return replaceItem(layout, id) { small(folder) }
+        val occ = occupancy(page.items, grid, exclude = setOf(id))
+        val (x, y) = listOf(0 to 0, 1 to 0, 0 to 1, 1 to 1).map { (dx, dy) -> folder.x - dx to folder.y - dy }
+            .firstOrNull { (x, y) -> fits(occ, x, y, 2, 2, grid) }
+            ?: findFreeCell(page.items, grid, 2, 2, folder.x, folder.y, exclude = setOf(id))
+            ?: return null
+        return replaceItem(layout, id) { folder.copy(big = true, x = x, y = y) }
     }
 
     /** Removes [appKey] from a folder; a folder left with one app turns back into that app. */
@@ -697,7 +715,7 @@ object LayoutEngine {
         grid: GridConfig,
         folderNameFor: (String) -> String,
     ): DropOutcome {
-        val item = payload.item
+        val item = small(payload.item)
         if (item.isWidget) return DropOutcome(original, accepted = false)
         val dock = base.dock.toMutableList()
         if (target.mergeWithId != null && item is HomeItem.App) {

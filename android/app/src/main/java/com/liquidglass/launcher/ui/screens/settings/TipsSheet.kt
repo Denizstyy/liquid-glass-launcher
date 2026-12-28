@@ -22,6 +22,7 @@ private val TIPS: List<Pair<String, List<Tip>>> = listOf(
     "Ana ekran" to listOf(
         Tip("Simgeye uzun bas", "Uygulamanın kısayolları ve bildirimleri; adını, ikonunu, kategorisini değiştirme, gizleme."),
         Tip("Simgeyi basılı tutup sürükle", "Taşır. Başka bir simgenin üstüne bırakınca klasör olur."),
+        Tip("Klasörü aç, “Büyük klasör yap”", "Klasör 2×2 yer kaplar; içindekiler ana ekrandan tek dokunuşla açılır."),
         Tip("Boş yere uzun bas", "Düzenleme modu: widget ekleme, sayfaları sıralama, ayarlar."),
         Tip("Düzenlerken simgelere dokun", "Birkaçını seçer; biri sürüklenince hepsi gider."),
         Tip("Düzenlerken widget'ın köşesi", "Sağ alttan boyutlanır; kalem varsa ayarı açılır."),

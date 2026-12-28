@@ -957,6 +957,14 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         mutateLayout { LayoutEngine.renameFolder(it, folderId, name.trim().ifEmpty { "Klasör" }.take(40)) }
     }
 
+    fun resizeFolder(folderId: String, big: Boolean) {
+        val state = _uiState.value
+        val resized = LayoutEngine.resizeFolder(state.layout, folderId, big, state.grid)
+            ?: return send(LauncherEvent.Message("Bu sayfada 2×2 boş yer yok; önce yer aç"))
+        closeFolder()
+        commitLayout(resized)
+    }
+
     /** Edit-mode "–" inside a folder: the app moves back onto the home screen. */
     fun moveOutOfFolder(folderId: String, appKey: String) {
         val state = _uiState.value
