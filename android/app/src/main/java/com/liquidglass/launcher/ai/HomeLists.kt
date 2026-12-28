@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ai
 
+import com.liquidglass.launcher.model.FocusMode
 import com.liquidglass.launcher.model.BuiltInWidgetType
 import com.liquidglass.launcher.model.HomeItem
 import com.liquidglass.launcher.model.Lesson
@@ -23,6 +24,20 @@ object HomeLists {
         Regex("$PLEASE(.+?)\\s+(?:$LIST|listeme|listeye)\\s+(?:ekle|yaz)\\p{L}*(?:\\s+m[ıi]s[ıi]n)?[?.! ]*$", RegexOption.IGNORE_CASE),
     )
     private val ASKS_LIST = Regex("^(?:tini )?(?:bugun )?(?:yapilacak(?:lar|larim|larimi|lari)?(?: listem?| listemi| listesi| listesini)?(?: ne(?:ler)?(?: var)?| oku| goster| soyle)?|(?:bugun )?ne(?:ler)? yapmam (?:lazim|gerek\\w*)|ne(?:ler)? yapacaktim)$")
+
+    private val FOCUS = Regex("^(?:(?:tini|lutfen) )*(?:odak|ders|calisma) modu(?:nu|na)? (ac|kapat|gec|baslat|bitir)\\w*(?: misin)?$")
+    private val FOCUS_IN_LESSONS = Regex("^(?:(?:tini|lutfen) )*(?:ders(?:te|lerde|lerimde)|ders saatlerinde) odak modu(?:nu|na)? (?:ac|gec)\\w*(?: misin)?$")
+
+    /** The focus mode that was asked for; null when [said] is about something else. */
+    fun focusAsked(said: String): FocusMode? {
+        val folded = Words.fold(said)
+        if (FOCUS_IN_LESSONS.matches(folded)) return FocusMode.LESSONS
+        return when (FOCUS.matchEntire(folded)?.groupValues?.get(1)) {
+            null -> null
+            "kapat", "bitir" -> FocusMode.OFF
+            else -> FocusMode.ON
+        }
+    }
 
     private val DAYS = listOf("pazartesi", "sali", "carsamba", "persembe", "cuma", "cumartesi", "pazar")
     private val DAY = "bugun|yarin|(?:${DAYS.joinToString("|")})(?: gunu)?"

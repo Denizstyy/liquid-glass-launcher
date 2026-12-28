@@ -1,5 +1,6 @@
 package com.liquidglass.launcher
 
+import com.liquidglass.launcher.model.FocusMode
 import com.liquidglass.launcher.ai.HomeLists
 import com.liquidglass.launcher.model.BuiltInWidgetType
 import com.liquidglass.launcher.model.HomeItem
@@ -54,5 +55,11 @@ class HomeListsTest {
     @Test fun leavesTheRestAlone() {
         listOf("ders çalışmam lazım ne yapayım", "matematik dersinden kaldım", "ders çalışırken müzik aç", "notlara ekle", "yapılacak bir şey bulamıyorum", "merhaba", "bana bir ders ver", "ne yapıyorsun", "takvime ekle")
             .forEach { assertNull(it, ask(it)) }
+    }
+
+    @Test fun focusModeByWord() {
+        mapOf("odak modunu aç" to FocusMode.ON, "Tini, ders moduna geç" to FocusMode.ON, "odak modunu kapatır mısın" to FocusMode.OFF, "derste odak modunu aç" to FocusMode.LESSONS)
+            .forEach { (said, mode) -> assertEquals(said, mode, HomeLists.focusAsked(said)) }
+        listOf("odaklanamıyorum", "yazılım modunu aç", "odak modu nedir").forEach { assertNull(it, HomeLists.focusAsked(it)) }
     }
 }

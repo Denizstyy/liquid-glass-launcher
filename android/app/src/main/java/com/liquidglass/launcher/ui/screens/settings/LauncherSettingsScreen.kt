@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.settings
 
+import com.liquidglass.launcher.model.FocusMode
 import com.liquidglass.launcher.model.DoubleTapAction
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
@@ -100,6 +101,7 @@ fun LauncherSettingsScreen(
     onAddWidget: () -> Unit,
     onHiddenApps: () -> Unit = {},
     onLockedApps: () -> Unit = {},
+    onFocusApps: () -> Unit = {},
     onTips: () -> Unit = {},
     onNews: () -> Unit = {},
     onResetLayout: () -> Unit,
@@ -367,6 +369,28 @@ fun LauncherSettingsScreen(
                         checked = settings.autoRotate,
                         onCheckedChange = { v -> onUpdate { it.copy(autoRotate = v) } },
                     )
+                    Text(
+                        "Odak modu",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = style.content,
+                        modifier = Modifier.padding(start = 18.dp, top = 8.dp, bottom = 2.dp),
+                    )
+                    val focus = FocusMode.entries
+                    GlassSegmentedControl(
+                        options = focus.map { it.displayName },
+                        selectedIndex = focus.indexOf(settings.focusMode),
+                        onSelect = { i -> onUpdate { it.copy(focusMode = focus[i]) } },
+                    )
+                    Text(
+                        when (settings.focusMode) {
+                            FocusMode.LESSONS -> "Ders Programı widget'ındaki ders saatlerinde, seçtiğin uygulamalar açılmadan önce sorar."
+                            else -> "Açıkken, seçtiğin uygulamalar buradan açılmadan önce beş saniye düşündürür."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = style.secondaryContent,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                    )
+                    GlassActionRow("Odakta sorulacak uygulamalar", onFocusApps, glyph = Glyph.List, trailing = settings.focusApps.size.takeIf { it > 0 }?.toString() ?: "Seç")
                     GlassActionRow("Gizli uygulamalar", onHiddenApps, glyph = Glyph.Hidden, trailing = settings.hiddenApps.size.takeIf { it > 0 }?.toString())
                     GlassActionRow("Kilitli uygulamalar", onLockedApps, glyph = Glyph.LockClosed, trailing = settings.lockedApps.size.takeIf { it > 0 }?.toString())
                     GlassActionRow("Widget ekle", onAddWidget, glyph = Glyph.Widget)

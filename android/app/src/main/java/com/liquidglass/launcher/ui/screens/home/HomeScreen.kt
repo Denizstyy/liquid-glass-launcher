@@ -965,6 +965,13 @@ fun HomeScreen(
                 ) {
                     HiddenAppsSheet(state.settings.hiddenApps.mapNotNull(state.apps::get), viewModel::unhideApp, viewModel::dismissOverlay)
                 }
+                AnimatedVisibility(visible = state.overlay == Overlay.FocusApps, enter = sheetEnter(motion), exit = sheetExit(motion)) {
+                    FocusAppsSheet(state.allApps, state.settings.focusApps, viewModel::toggleFocusApp, viewModel::dismissOverlay)
+                }
+                AnimatedVisibility(visible = state.overlay is Overlay.FocusAsk, enter = sheetEnter(motion), exit = sheetExit(motion)) {
+                    val ask = held(state.overlay as? Overlay.FocusAsk, hold = state.overlay !is Overlay.FocusAsk)
+                    if (ask != null) FocusAskSheet(ask, viewModel::openDespiteFocus, viewModel::dismissOverlay)
+                }
                 AnimatedVisibility(visible = state.overlay == Overlay.LockedApps, enter = sheetEnter(motion), exit = sheetExit(motion)) {
                     LockedAppsSheet(state.settings.lockedApps.mapNotNull(state.apps::get), viewModel::unlockListed, viewModel::dismissOverlay)
                 }
@@ -1043,6 +1050,7 @@ fun HomeScreen(
                         onAddWidget = { viewModel.openWidgetPicker() },
                         onHiddenApps = viewModel::openHiddenApps,
                         onLockedApps = viewModel::openLockedApps,
+                        onFocusApps = viewModel::openFocusApps,
                         onTips = viewModel::openTips,
                         onNews = { viewModel.openNews(fromSettings = true) },
                         onResetLayout = viewModel::requestReset,

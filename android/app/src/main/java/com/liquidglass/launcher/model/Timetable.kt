@@ -54,6 +54,12 @@ object Timetable {
         return lesson.end ?: lessons.drop(index + 1).firstOrNull { it.start != null && it.start > start }?.start ?: minOf(start + USUAL_MINUTES, 24 * 60)
     }
 
+    /** The lesson that is on at [minute] of [day]. */
+    fun current(text: String, day: DayOfWeek, minute: Int): Lesson? {
+        val lessons = lessons(text, day)
+        return lessons.withIndex().lastOrNull { (i, lesson) -> lesson.start != null && lesson.start <= minute && (endOf(lessons, i) ?: 0) > minute }?.value
+    }
+
     /** What to show at [minute] of [today]: that day until its last lesson is over, then the next day that has any. */
     fun shownDay(text: String, today: DayOfWeek, minute: Int): DayOfWeek? {
         val now = lessons(text, today)
