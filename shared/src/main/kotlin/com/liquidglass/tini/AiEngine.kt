@@ -164,6 +164,8 @@ class AiEngine(
         val turn = Turn()
         val folded = fold(text)
         if (UNDO.matches(folded)) return AiReply.Answer(undo(null).text, emptyList(), truncated = false)
+        // Before the looks: "yapılacaklara duvar kağıdı ekle" is about the list.
+        ownAnswer(text)?.let { return AiReply.Answer(it.text, emptyList(), truncated = false, offer = it.offer) }
         val target = when {
             lockScreen != null && device.aboutLock(folded) -> TiniDevice.Look.LOCK to lockScreen
             look != null && device.aboutLook(folded) && !Commands.isCommand(text) -> TiniDevice.Look.LOOK to look
@@ -405,6 +407,12 @@ class AiEngine(
         if (command is DeviceCommand.UndoLook) undo(command.change) else controls?.run(command)
     } catch (e: RuntimeException) {
         ControlResult("Bunu yaparken bir sorun çıktı. Biraz sonra yeniden dene.")
+    }
+
+    private fun ownAnswer(text: String): ControlResult? = try {
+        controls?.answer(text)
+    } catch (e: RuntimeException) {
+        null
     }
 
     private fun notInstalled(wanted: String, apps: List<AiApp>): String {

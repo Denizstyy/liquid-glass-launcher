@@ -1,5 +1,11 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import java.time.ZonedDateTime
+import com.liquidglass.tini.DeviceControls
+import com.liquidglass.tini.DeviceCommand
+import com.liquidglass.tini.ControlResult
+import com.liquidglass.launcher.model.TodoList
+import com.liquidglass.launcher.ai.HomeLists
 import com.liquidglass.launcher.update.isMetered
 import com.liquidglass.launcher.ui.screens.assistant.ModelDownload
 import com.liquidglass.launcher.model.DoubleTapAction
@@ -308,6 +314,26 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private val habitWrites = Channel<AppHabits>(Channel.CONFLATED)
     private val query = MutableStateFlow("")
 
+    /** What the phone lets Tini do, and what the home screen adds to it. */
+    private val homeControls = object : DeviceControls {
+        override fun run(command: DeviceCommand): ControlResult? = when {
+            command != DeviceCommand.LockScreen || !ScreenLockService.SUPPORTED -> container.phoneControls.run(command)
+            ScreenLockService.lock() -> ControlResult("Ekranı kilitledim.")
+            else -> ControlResult("Ekranı kilitleyebilmem için izin gerekiyor: Ayarlar › Ana ekran › Çift dokununca bölümünde Kilitle'yi bir kez seçip izni ver.")
+        }
+
+        override fun answer(text: String): ControlResult? {
+            val answer = HomeLists.answer(text, LayoutEngine.widgets(_uiState.value.layout), ZonedDateTime.now()) ?: return null
+            if (answer.listId != null && answer.added != null) {
+                // The engine runs elsewhere; the layout is changed on the main thread only.
+                viewModelScope.launch {
+                    mutateLayout { LayoutEngine.changeBuiltIn(it, answer.listId) { widget -> widget.copy(text = TodoList.with(widget.text, answer.added)) } }
+                }
+            }
+            return ControlResult(answer.text)
+        }
+    }
+
     /** Tini, on the phone; launches it asks for go through the same LaunchApp event as a tap. */
     val assistant = AssistantViewModel(
         scope = viewModelScope,
@@ -330,7 +356,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         },
         engine = AiEngine(
             device = PhoneTini,
-            controls = container.phoneControls,
+            controls = homeControls,
             endpoint = { isActive ->
                 val file = container.tiniModel.file ?: throw TiniServerException("Model dosyası bulunamadı. Modeli yeniden indir.")
                 container.tiniServer.ensureRunning(file, isActive)

@@ -1,12 +1,12 @@
 {
-  "versionCode": 49,
-  "versionName": "1.46.0",
+  "versionCode": 50,
+  "versionName": "1.47.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "5b6acaa56175c76dddda52e9cd4c02c0b1a74a32eded1adf4341f0dacfa921a4",
+  "apkSha256": "11073710d2c11af83cd5da310f9cfbdcc69c663063be2b7a622056b3dc5585b0",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "Tini'nin 1,3 GB'lık dil modeli artık mobil veriyle sormadan inmez; isterseniz Wi-Fi'yi bekler. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "Tini artık ders programınızı ve yapılacaklarınızı okur, listenize yazar ve ekranı kilitler. Dil modeli gerekmez. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }

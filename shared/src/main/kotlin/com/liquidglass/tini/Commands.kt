@@ -78,6 +78,9 @@ data class ControlResult(val text: String, val offer: Offer? = null)
 fun interface DeviceControls {
     /** What to say afterwards; null when this device cannot do it at all. */
     fun run(command: DeviceCommand): ControlResult?
+
+    /** An answer to what only this device knows, such as its own lists; null for anything else. */
+    fun answer(text: String): ControlResult? = null
 }
 
 /** Finds a [DeviceCommand] in what the user typed. */
