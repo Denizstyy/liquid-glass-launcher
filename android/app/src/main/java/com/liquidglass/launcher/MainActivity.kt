@@ -95,6 +95,8 @@ class MainActivity : ComponentActivity() {
         continueLockScreenSetup()
     }
 
+    private val reminderLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { yes -> viewModel.onMayNotify(yes) }
+
     private val ownerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         viewModel.ownerConfirmed(result.resultCode == RESULT_OK)
     }
@@ -261,6 +263,7 @@ class MainActivity : ComponentActivity() {
             LauncherEvent.OpenNotificationAccess -> openNotificationAccess()
             LauncherEvent.OpenScreenLockAccess -> safeStart(ScreenLockService.settingsIntent(this), "Erişilebilirlik ayarları açılamadı")
             LauncherEvent.PreviewLockScreen -> container.lockScreenController.showLockScreen(preview = true)
+            LauncherEvent.AskToNotify -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) reminderLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) else viewModel.onMayNotify(true)
             // Handled inside the composition.
             is LauncherEvent.ScrollToPage, LauncherEvent.HideKeyboard -> Unit
         }

@@ -188,6 +188,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".reminder.TodoReminderReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".lock.BootReceiver"
             android:exported="true">
             <intent-filter>

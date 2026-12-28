@@ -49,7 +49,7 @@ class NotificationHub(private val ownPackage: String) {
         actions = newActions
         _state.value = NotificationsState(
             connected = true,
-            lockItems = NotificationRules.lockItems(items, ownPackage),
+            lockItems = NotificationRules.lockItems(items),
             byPackage = NotificationRules.byPackage(items, ownPackage),
             badges = NotificationRules.badges(items, ownPackage),
         )

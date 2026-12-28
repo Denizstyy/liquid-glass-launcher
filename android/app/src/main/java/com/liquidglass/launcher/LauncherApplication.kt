@@ -1,5 +1,6 @@
 package com.liquidglass.launcher
 
+import com.liquidglass.launcher.reminder.TodoReminder
 import androidx.compose.ui.graphics.toArgb
 import android.app.Application
 import android.content.ComponentCallbacks2
@@ -181,6 +182,13 @@ class AppContainer(val application: Application) {
         appScope.launch { preferences.settings.map { it.iconLook }.distinctUntilChanged().collect(iconCache::setIconLook) }
         appScope.launch {
             wallpaperRepository.state.map { it.palette }.distinctUntilChanged().collect { iconCache.setWallpaper(it.dominant.toArgb(), it.isLight) }
+        }
+        appScope.launch {
+            preferences.settings
+                .map { it.remindTodos }
+                .distinctUntilChanged()
+                // Also what sets it again after a restart: that starts the launcher.
+                .collect { on -> TodoReminder.schedule(appContext, on) }
         }
         appScope.launch {
             preferences.settings

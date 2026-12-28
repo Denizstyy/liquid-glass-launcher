@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.ui.components.GlassSwitchRow
 import androidx.compose.ui.text.TextRange
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -80,7 +81,7 @@ private fun KeepTyped(state: TextFieldState, onChange: (String) -> Unit) {
 private const val SAVE_AFTER_MS = 600L
 
 @Composable
-fun NoteSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDismiss: () -> Unit) {
+fun NoteSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDismiss: () -> Unit, reminds: Boolean = false, onRemind: (Boolean) -> Unit = {}) {
     val style = LocalGlassStyle.current
     val text = rememberTextFieldState(widget.text)
     val focus = remember { FocusRequester() }
@@ -126,6 +127,7 @@ fun NoteSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDism
                 }
             }
         }
+        if (list) GlassSwitchRow("Yarını hatırlat", reminds, onRemind, subtitle = "Günü yarın olanlar akşam 19.00'da bildirilir")
         if (list && TodoList.DONE.trim() in text.text) {
             GlassPillButton(onClick = { text.setTextAndPlaceCursorAtEnd(TodoList.withoutDone(text.text.toString())) }, text = "Bitenleri sil", modifier = Modifier.fillMaxWidth())
         }

@@ -52,7 +52,7 @@ class NotificationRulesTest {
 
     @Test fun lockItemsSortedNewestFirstAndLimited() {
         val items = (1..40).map { raw("k$it", time = it.toLong()) }
-        val result = NotificationRules.lockItems(items, own, limit = 5)
+        val result = NotificationRules.lockItems(items, limit = 5)
         assertEquals(listOf("k40", "k39", "k38", "k37", "k36"), result.map { it.key })
     }
 
@@ -62,7 +62,7 @@ class NotificationRulesTest {
             raw("p", vis = LockVisibility.PRIVATE, time = 2),
             raw("pp", vis = LockVisibility.PRIVATE, publicTitle = "1 yeni mesaj", time = 3),
         )
-        val result = NotificationRules.lockItems(items, own)
+        val result = NotificationRules.lockItems(items)
         assertEquals(listOf("pp", "p"), result.map { it.key })
         assertEquals("1 yeni mesaj", result[0].title)
         assertTrue(!result[0].redacted)
@@ -73,9 +73,9 @@ class NotificationRulesTest {
 
     @Test fun summaryHiddenOnlyWhenChildrenPresent() {
         val withChildren = listOf(raw("sum", summary = true, group = "g"), raw("c1", group = "g"))
-        assertEquals(listOf("c1"), NotificationRules.lockItems(withChildren, own).map { it.key })
+        assertEquals(listOf("c1"), NotificationRules.lockItems(withChildren).map { it.key })
         val lonely = listOf(raw("sum", summary = true, group = "g"))
-        assertEquals(listOf("sum"), NotificationRules.lockItems(lonely, own).map { it.key })
+        assertEquals(listOf("sum"), NotificationRules.lockItems(lonely).map { it.key })
     }
 
     @Test fun blankOngoingMediaAndOwnExcluded() {
@@ -86,7 +86,7 @@ class NotificationRulesTest {
             raw("own", pkg = own),
             raw("ok"),
         )
-        assertEquals(listOf("ok"), NotificationRules.lockItems(items, own).map { it.key })
+        assertEquals(setOf("ok", "own"), NotificationRules.lockItems(items).map { it.key }.toSet())
     }
 
     @Test fun theUnlockedHomeScreenShowsThemInFull() {
