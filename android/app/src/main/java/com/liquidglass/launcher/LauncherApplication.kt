@@ -1,5 +1,6 @@
 package com.liquidglass.launcher
 
+import com.liquidglass.launcher.data.Photos
 import com.liquidglass.launcher.reminder.TodoReminder
 import androidx.compose.ui.graphics.toArgb
 import android.app.Application
@@ -104,6 +105,7 @@ class AppContainer(val application: Application) {
     val iconPackManager = IconPackManager(application)
     val localBackups = LocalBackups(File(application.filesDir, "ana-ekranlar"))
     val ownPictures = OwnPictures(File(application.filesDir, "ikonlar"))
+    val photos = Photos(File(application.filesDir, "fotograflar"))
     val profiles = Profiles(application)
     val appShortcuts = AppShortcuts(application, profiles)
     val iconCache = IconCache(application, iconPackManager, appShortcuts, ownPictures, profiles)

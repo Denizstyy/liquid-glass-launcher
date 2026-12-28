@@ -2,9 +2,14 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.54.0 ile gelenler
+## Android 1.55.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Aramada okul hesapları:** "ortalama 70 85 90", "ebob 12 18", "ekok 4 6", "çarpanlar 360", "97 asal mı" ve "3x+5=20" yazınca yanıt aramada çıkar. "zar at", "yazı tura" ve "kura Ali, Ayşe" de çalışır.
+- **"Fotoğraf" araç takımı:** galerinizden seçtiğiniz bir resim ana ekranda cam çerçevede durur. Resim telefonda kalır, yedek dosyasına girmez.
+
+### 1.54.0 ile gelmişti
 
 - **Kilit ekranında ders:** şimdiki ya da sıradaki dersiniz ve bugün bitmesi gereken iş sayısı saatin altında durabilir. Kapalı gelir; Ayarlar › Kilit Ekranı › Ders ve bugünün işleri'nden açılır.
 - **Klasöre toplu ekleme:** açık klasörde "Uygulama ekle"ye dokunup istediğiniz kadar uygulamayı bir kerede seçebilirsiniz.

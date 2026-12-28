@@ -106,4 +106,19 @@ class MonkeyTest : LauncherFlows() {
 
     @Test fun withEverythingAndCubes() = run(4, 120, everything(PageTransition.CUBE))
     @Test fun withEverythingAndDepth() = run(5, 120, everything(PageTransition.DEPTH))
+
+    /** The widgets that are written in, controls, focus mode and a backdrop of its own. */
+    private val written: () -> Unit = {
+        vm.updateSettings { it.copy(focusMode = com.liquidglass.launcher.model.FocusMode.ON, focusApps = listOf(appOf("Oyun 2").key), swipeUpLibrary = true, doubleTap = com.liquidglass.launcher.model.DoubleTapAction.TINI, assistantEnabled = true) }
+        listOf(BuiltInWidgetType.TODO, BuiltInWidgetType.TIMETABLE, BuiltInWidgetType.TODAY, BuiltInWidgetType.CONTROLS, BuiltInWidgetType.TIMERS, BuiltInWidgetType.NOTE, BuiltInWidgetType.COUNTDOWN, BuiltInWidgetType.MEDIA)
+            .forEach { vm.addBuiltInWidget(it, 4, 2) }
+        fun write(type: BuiltInWidgetType, text: String) =
+            vm.setWidgetText(LayoutEngine.widgets(vm.uiState.value.layout).first { it is HomeItem.BuiltInWidget && it.type == type }.id, text)
+        write(BuiltInWidgetType.TODO, "Fizik ödevi 29 aralık\n✓ Çöpü at\nSüt al")
+        write(BuiltInWidgetType.TIMETABLE, "#1\n08.30 Matematik\n09.20-10.00 Fizik\n#4\n09.20 Fizik")
+        write(BuiltInWidgetType.NOTE, "not")
+    }
+
+    @Test fun withWhatIsWritten() = run(6, 120, written)
+    @Test fun withWhatIsWrittenAgain() = run(7, 120, written)
 }

@@ -8,7 +8,7 @@ import com.liquidglass.tini.Calculator
 data class SearchAnswer(val question: String, val value: String)
 
 object SearchAnswers {
-    fun answer(query: String): SearchAnswer? = DateAnswers.answer(query) ?: UnitConverter.answer(query) ?: sum(query)
+    fun answer(query: String): SearchAnswer? = DateAnswers.answer(query) ?: UnitConverter.answer(query) ?: SchoolAnswers.answer(query) ?: sum(query)
 
     private fun sum(query: String): SearchAnswer? {
         val text = Calculator.answer(query) ?: return null

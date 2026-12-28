@@ -126,4 +126,36 @@ class SearchAnswersTest {
         assertEquals("Alarm kur: 06.00", of("6 alarm"))
         for (query in listOf("7.30", "7", "25:00", "alarm", "alarm 7.75", "0 dk", "30 sa", "saat", "10 dk km", "112")) assertEquals(query, null, of(query))
     }
+
+    @Test fun schoolSumsAreWorkedOut() {
+        fun of(query: String) = com.liquidglass.launcher.data.search.SearchAnswers.answer(query)?.value
+        assertEquals("81,67", of("ortalama 70 85 90"))
+        assertEquals("81,67", of("70, 85, 90 ortalaması"))
+        assertEquals("79", of("not ortalaması 70x2 85x3"))
+        assertEquals("72,75", of("ortalama 70,5 75"))
+        assertEquals("6", of("ebob 12 18"))
+        assertEquals("36", of("12 ve 18 ekok"))
+        assertEquals("2³ × 3² × 5", of("çarpanlar 360"))
+        assertEquals("2³ × 3² × 5", of("360 asal çarpanları"))
+        assertEquals("Evet, asal", of("97 asal mı?"))
+        assertEquals("Hayır, 7 ile bölünür", of("91 asal mı"))
+        assertEquals("x = 5", of("3x + 5 = 20"))
+        assertEquals("x = −1,5", of("2x=-3"))
+        assertEquals("x = 5", of("5x-3=2x+12"))
+        assertEquals("x = 2 veya x = 3", of("x²-5x+6=0"))
+        assertEquals("x = 2", of("x^2 - 4x + 4 = 0"))
+        assertEquals("x ≈ −1,4142 veya x ≈ 1,4142", of("x²=2"))
+        assertEquals("Gerçek kökü yok", of("x²+1=0"))
+        for (query in listOf("ortalama", "ortalama 5", "ebob", "ebob 12", "ebob 0 5", "çarpanlar", "x=x", "3x=", "=3x", "x+=3", "2x3=6", "xbox", "x", "rastgele 9-3", "kura Ali", "zarf", "ekok 999999999999 999999999998 999999999997")) {
+            assertEquals(query, null, com.liquidglass.launcher.data.search.SchoolAnswers.answer(query))
+        }
+    }
+
+    @Test fun chanceIsFair() {
+        fun of(query: String, seed: Int) = com.liquidglass.launcher.data.search.SchoolAnswers.answer(query, kotlin.random.Random(seed))?.value
+        assertEquals((1..6).map { "$it" }.toSet(), (1..200).map { of("zar at", it) }.toSet())
+        assertEquals(setOf("Yazı", "Tura"), (1..50).map { of("yazı tura", it) }.toSet())
+        assertEquals(setOf("3", "4", "5"), (1..100).map { of("rastgele 3-5", it) }.toSet())
+        assertEquals(setOf("Ali", "Ayşe", "İpek"), (1..100).map { of("kura Ali, Ayşe, İpek", it) }.toSet())
+    }
 }

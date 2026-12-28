@@ -1,12 +1,12 @@
 {
-  "versionCode": 57,
-  "versionName": "1.54.0",
+  "versionCode": 58,
+  "versionName": "1.55.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "8f9b9ccfd2eb11961cb36c84e3149dd0facd948de8b406d118ed8ea115946404",
+  "apkSha256": "c95f37112e0ea99e4720d0fc0810f1edcc6b988d944dd8f42a93ac2e7a1dc529",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "Kilit ekranı isterseniz dersinizi ve bugünkü iş sayısını gösterir (Ayarlar › Kilit Ekranı). Klasörlere uygulamalar artık toplu eklenir. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "Arama okul hesapları yapar: ortalama, ebob, ekok, asal çarpanlar ve denklem. Ana ekrana fotoğraf araç takımı eklenebilir. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }
