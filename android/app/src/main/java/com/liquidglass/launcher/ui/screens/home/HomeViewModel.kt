@@ -139,6 +139,8 @@ data class HomeUiState(
     val allApps: List<AppInfo> = emptyList(),
     val settings: LauncherSettings = LauncherSettings(),
     val isJiggleMode: Boolean = false,
+    /** Ids of the icons picked to be handled together in edit mode, in the order they were picked. */
+    val selected: List<String> = emptyList(),
     val openFolderId: String? = null,
     val overlay: Overlay = Overlay.None,
     val searchQuery: String = "",
@@ -148,7 +150,7 @@ data class HomeUiState(
     val recentApps: List<AppInfo> = emptyList(),
     /** Quick actions of the app whose menu is open; they arrive just after the menu does. */
     val appShortcuts: List<AppShortcut> = emptyList(),
-    /** What was just taken off the home screen, while it can still be put back. */
+    /** Tells what was just done to the home screen, while it can still be undone. */
     val removed: String? = null,
     /** Coming back to the settings from a question they asked is the same visit. */
     val settingsVisit: SettingsVisit = SettingsVisit(),
@@ -445,7 +447,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private fun commitLayout(layout: LauncherLayout, release: Boolean = true) {
         if (layout == _uiState.value.layout) return
         if (release) releaseShortcuts(_uiState.value.layout, layout)
-        _uiState.update { it.copy(layout = layout) }
+        _uiState.update { state -> state.copy(layout = layout, selected = state.selected.filter { LayoutEngine.findItem(layout, it) != null }) }
         layoutWrites.tryEmit(layout)
         // The page in view is gone: the pager would be left standing on the App Library.
         if (!isLibraryVisible && currentPage > layout.pages.lastIndex) {
@@ -484,7 +486,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val state = _uiState.value
         when (item) {
             is HomeItem.App -> {
-                if (state.isJiggleMode) return
+                if (state.isJiggleMode) return toggleSelected(item)
                 val app = state.apps[item.appKey] ?: return
                 send(LauncherEvent.LaunchApp(app, bounds))
                 rememberOpened(app)
@@ -492,7 +494,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             is HomeItem.Folder -> {
                 _uiState.update { it.copy(openFolderId = item.id) }
             }
-            is HomeItem.Shortcut -> if (!state.isJiggleMode) send(LauncherEvent.LaunchPinned(item, bounds))
+            is HomeItem.Shortcut -> if (state.isJiggleMode) toggleSelected(item) else send(LauncherEvent.LaunchPinned(item, bounds))
             is HomeItem.BuiltInWidget -> if (!state.isJiggleMode) onWidgetTap(item.type)
             is HomeItem.AndroidWidget -> if (!state.isJiggleMode && widgetHost.providerInfo(item.appWidgetId) == null) setUpWidget(item)
         }
@@ -546,8 +548,47 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun exitJiggle() {
         if (!_uiState.value.isJiggleMode) return
-        _uiState.update { it.copy(isJiggleMode = false) }
+        _uiState.update { it.copy(isJiggleMode = false, selected = emptyList()) }
         mutateLayout { LayoutEngine.removeEmptyPages(it) }
+    }
+
+    private fun toggleSelected(item: HomeItem) {
+        // A new page to bring them to, as when dragging.
+        mutateLayout { LayoutEngine.ensureTrailingEmptyPage(it) }
+        _uiState.update { it.copy(selected = if (item.id in it.selected) it.selected - item.id else it.selected + item.id) }
+    }
+
+    fun clearSelection() = _uiState.update { it.copy(selected = emptyList()) }
+
+    /** A tap next to the icons in edit mode: a near miss must not end a selection and the mode at once. */
+    fun onEditSpaceTap() = if (_uiState.value.selected.isNotEmpty()) clearSelection() else exitJiggle()
+
+    fun folderFromSelected() {
+        val state = _uiState.value
+        val grouped = LayoutEngine.groupIntoFolder(state.layout, state.selected, ::folderNameFor)
+            ?: return send(LauncherEvent.Message("Klasör için en az iki uygulama seç"))
+        finishSelection(state, grouped, "Klasör oluşturuldu")
+    }
+
+    /** Brings the selected icons to the page in view. */
+    fun gatherSelected() {
+        val state = _uiState.value
+        val gathered = LayoutEngine.gatherOnPage(state.layout, state.selected, homePage(), state.grid)
+        if (gathered == state.layout) return send(LauncherEvent.Message("Seçilenler zaten bu sayfada; önce başka bir sayfaya geç"))
+        finishSelection(state, gathered, "${state.selected.size} öğe taşındı")
+    }
+
+    fun removeSelected() {
+        val state = _uiState.value
+        val items = state.selected.mapNotNull { LayoutEngine.findItem(state.layout, it) }
+        val without = items.fold(state.layout) { rest, item -> LayoutEngine.removeItem(rest, item.id) }
+        finishSelection(state, without, if (items.size == 1) removedText(items[0]) else "${items.size} öğe kaldırıldı", items)
+    }
+
+    private fun finishSelection(state: HomeUiState, layout: LauncherLayout, done: String, removed: List<HomeItem> = emptyList()) {
+        commitLayout(LayoutEngine.ensureTrailingEmptyPage(layout), release = false)
+        clearSelection()
+        offerUndo(removed, state.layout, done)
     }
 
     /** An item was held and let go where it was: an app shows its menu, anything else is there to be arranged. */
@@ -575,7 +616,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         layout = if (state.isJiggleMode) LayoutEngine.ensureTrailingEmptyPage(layout) else LayoutEngine.removeEmptyPages(layout)
         val removed = target == DropTarget.RemoveFromHome && outcome.accepted
         commitLayout(layout, release = !removed)
-        if (removed) offerUndo(payload.item, state.layout)
+        if (removed) offerUndo(listOf(payload.item), state.layout, removedText(payload.item))
         (outcome.effect as? DropEffect.Uninstall)?.let { state.apps[it.appKey] }?.let(::requestUninstall)
     }
 
@@ -604,18 +645,27 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val before = _uiState.value.layout
         val item = LayoutEngine.findItem(before, itemId)
         commitLayout(LayoutEngine.removeItem(before, itemId), release = false)
-        if (item != null) offerUndo(item, before)
+        if (item != null) offerUndo(listOf(item), before, removedText(item))
         dismissOverlay()
     }
 
-    private class Removal(val item: HomeItem, val before: LauncherLayout, val after: LauncherLayout)
+    /** [items] were taken off; none when they were only moved. */
+    private class Removal(val items: List<HomeItem>, val before: LauncherLayout, val after: LauncherLayout)
     private var removal: Removal? = null
     private var removalJob: Job? = null
 
     /** Android gets a removed widget or shortcut back only once it can't be put back any more. */
-    private fun offerUndo(item: HomeItem, before: LauncherLayout) {
+    private fun offerUndo(items: List<HomeItem>, before: LauncherLayout, done: String) {
         endUndo()
-        removal = Removal(item, before, _uiState.value.layout)
+        removal = Removal(items, before, _uiState.value.layout)
+        _uiState.update { it.copy(removed = done) }
+        removalJob = viewModelScope.launch {
+            delay(UNDO_MS)
+            endUndo()
+        }
+    }
+
+    private fun removedText(item: HomeItem): String {
         val name = when (item) {
             is HomeItem.App -> _uiState.value.apps[item.appKey]?.label ?: "Uygulama"
             is HomeItem.Folder -> item.folder.name
@@ -623,11 +673,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             is HomeItem.BuiltInWidget -> item.type.displayName
             is HomeItem.AndroidWidget -> "Widget"
         }
-        _uiState.update { it.copy(removed = name) }
-        removalJob = viewModelScope.launch {
-            delay(UNDO_MS)
-            endUndo()
-        }
+        return "“$name” kaldırıldı"
     }
 
     private fun endUndo() {
@@ -637,16 +683,23 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         _uiState.update { it.copy(removed = null) }
         val now = _uiState.value.layout
         releaseShortcuts(done.before, now)
-        val widget = (done.item as? HomeItem.AndroidWidget)?.appWidgetId
-        if (widget != null && widget !in LayoutEngine.widgetIds(now)) viewModelScope.launch(Dispatchers.IO) { widgetHost.deleteId(widget) }
+        val widgets = done.items.filterIsInstance<HomeItem.AndroidWidget>().map { it.appWidgetId } - LayoutEngine.widgetIds(now)
+        if (widgets.isNotEmpty()) viewModelScope.launch(Dispatchers.IO) { widgets.forEach(widgetHost::deleteId) }
     }
 
     fun undoRemoval() {
         val undone = removal ?: return
         val now = _uiState.value.layout
-        val inDock = undone.before.dock.any { it.id == undone.item.id }
-        val page = if (inDock) null else LayoutEngine.pageIndexOf(undone.before, undone.item.id).let { if (it < 0) homePage() else it }
-        commitLayout(if (now == undone.after) undone.before else LayoutEngine.putBack(now, undone.item, page, _uiState.value.grid))
+        fun pageOf(item: HomeItem): Int? =
+            if (undone.before.dock.any { it.id == item.id }) null else LayoutEngine.pageIndexOf(undone.before, item.id).let { if (it < 0) homePage() else it }
+        if (now == undone.after) {
+            commitLayout(undone.before)
+        } else {
+            // Something else changed meanwhile, and stays. What was only moved can't be told apart from it.
+            if (undone.items.isEmpty()) send(LauncherEvent.Message("Ana ekran bu arada değişti; geri alınamadı"))
+            commitLayout(undone.items.fold(now) { layout, item -> LayoutEngine.putBack(layout, item, pageOf(item), _uiState.value.grid) })
+        }
+        val page = undone.items.firstNotNullOfOrNull(::pageOf)
         if (page != null) send(LauncherEvent.ScrollToPage(page.coerceAtMost(_uiState.value.layout.pages.lastIndex), animate = true))
         endUndo()
     }
@@ -840,7 +893,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         mutateLayout { LayoutEngine.addApp(it, appKey, state.grid, homePage()) }
         val page = _uiState.value.layout.pages.indexOfFirst { p -> p.items.any { appKey in it.appKeys } }.coerceAtLeast(0)
         query.value = ""
-        _uiState.update { it.copy(overlay = Overlay.None, searchQuery = "", isJiggleMode = false) }
+        _uiState.update { it.copy(overlay = Overlay.None, searchQuery = "", isJiggleMode = false, selected = emptyList()) }
         send(LauncherEvent.HideKeyboard)
         send(LauncherEvent.ScrollToPage(page, animate = true))
         send(LauncherEvent.Message("“$label” ana ekrana eklendi"))
@@ -1123,7 +1176,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             }
             withContext(Dispatchers.IO) { LayoutEngine.widgetIds(state.layout).forEach(widgetHost::deleteId) }
             commitLayout(fresh)
-            _uiState.update { it.copy(overlay = Overlay.None, isJiggleMode = false, openFolderId = null) }
+            _uiState.update { it.copy(overlay = Overlay.None, isJiggleMode = false, selected = emptyList(), openFolderId = null) }
             send(LauncherEvent.ScrollToPage(0, animate = true))
             send(LauncherEvent.Message("Ana ekran sıfırlandı. Eski hâli Ayarlar › Önceki ana ekranlar'da duruyor."))
         }
@@ -1397,6 +1450,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             state.overlay != Overlay.None -> dismissOverlay()
             state.openFolderId != null -> closeFolder()
             isLibraryVisible -> send(LauncherEvent.ScrollToPage((state.layout.pages.size - 1).coerceAtLeast(0), animate = true))
+            state.selected.isNotEmpty() -> clearSelection()
             state.isJiggleMode -> exitJiggle()
         }
     }

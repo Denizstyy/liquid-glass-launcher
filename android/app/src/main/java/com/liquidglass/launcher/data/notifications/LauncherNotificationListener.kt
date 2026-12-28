@@ -3,6 +3,7 @@ package com.liquidglass.launcher.data.notifications
 import android.app.Notification
 import android.content.ComponentName
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -190,7 +191,20 @@ class LauncherNotificationListener : NotificationListenerService() {
         )
     }
 
-    private fun labelFor(packageName: String): String = labelCache.getOrPut(packageName) {
+    /** The phone's language may have changed, and with it the names. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        labelCache.clear()
+        scheduleRefresh()
+    }
+
+    /** The name the user gave the app, when all of the app goes by it. */
+    private fun givenName(packageName: String): String? {
+        val container = (application as? LauncherApplication)?.takeIf { it.isContainerReady }?.container ?: return null
+        return container.appRepository.state.value.apps.filter { it.packageName == packageName }.singleOrNull()?.takeIf { it.label != it.ownLabel }?.label
+    }
+
+    private fun labelFor(packageName: String): String = givenName(packageName) ?: labelCache.getOrPut(packageName) {
         try {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
         } catch (e: PackageManager.NameNotFoundException) {

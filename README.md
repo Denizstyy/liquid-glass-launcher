@@ -2,9 +2,15 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.19.0 ile gelenler
+## Android 1.20.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Birden çok ikonu birlikte taşıyın.** Ana ekranı düzenlerken ikonlara dokunup seçin; hepsini tek seferde klasöre koyun, açık olan sayfaya taşıyın ya da kaldırın. "Geri al" altı saniye ekranda kalır.
+- **Bildirimler uygulama menüsünde.** Bir ikona uzun basınca o uygulamanın son üç bildirimi görünür; dokununca açılır, çarpıyla temizlenir (bildirim erişimi açıksa).
+- Yeniden adlandırdığınız uygulamalar kilit ekranındaki bildirimlerde de verdiğiniz adla görünür.
+
+### 1.19.0 ile gelmişti
 
 - **Tek bir uygulamanın ikonunu değiştirin.** İkona uzun basıp "İkonu Değiştir"i seçin: fotoğraflarınızdan bir resim ya da yüklü ikon paketlerinin herhangi bir ikonu. "Kendi ikonuna dön" ile geri alınır.
 - **Sayfaları toplayın.** Ana ekranı düzenlerken sayfalar düğmesinden bir sayfadaki boşlukları kapatın ("Topla") ya da ikonları ada göre sıralayın ("A-Z"). Widget'lar yerinde kalır, sonuç beğenilmezse tek dokunuşla geri alınır.

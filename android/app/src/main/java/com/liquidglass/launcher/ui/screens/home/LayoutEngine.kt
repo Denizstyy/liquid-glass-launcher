@@ -463,6 +463,22 @@ object LayoutEngine {
         return layout.copy(pages = pages, dock = dock)
     }
 
+    /** The apps among [ids] go into one new folder, in the place of the first of them; null when they are fewer than two. */
+    fun groupIntoFolder(layout: LauncherLayout, ids: List<String>, nameFor: (String) -> String): LauncherLayout? {
+        val apps = ids.mapNotNull { findItem(layout, it) as? HomeItem.App }.distinctBy { it.appKey }
+        if (apps.size < 2) return null
+        val first = apps.first()
+        val folderId = newId("folder")
+        val folder = HomeItem.Folder(folderId, FolderItem(folderId, nameFor(first.appKey), apps.map { it.appKey }))
+        return apps.drop(1).fold(replaceItem(layout, first.id) { folder.moveTo(it.x, it.y) }) { rest, app -> removeItem(rest, app.id) }
+    }
+
+    /** Brings [ids] to a page, each to its first free cell; those that find no room there go to the next with some. */
+    fun gatherOnPage(layout: LauncherLayout, ids: List<String>, page: Int, grid: GridConfig): LauncherLayout {
+        val coming = ids.filter { pageIndexOf(layout, it) != page }.mapNotNull { findItem(layout, it) }
+        return coming.fold(layout) { rest, item -> placeAnywhere(removeItem(rest, item.id), item, grid, page) }
+    }
+
     fun replaceItem(layout: LauncherLayout, id: String, transform: (HomeItem) -> HomeItem?): LauncherLayout {
         val pages = layout.pages.map { page ->
             if (page.items.none { it.id == id }) page else page.copy(items = page.items.mapNotNull { if (it.id == id) transform(it) else it })
