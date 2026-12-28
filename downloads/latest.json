@@ -1,12 +1,12 @@
 {
-  "versionCode": 47,
-  "versionName": "1.44.0",
+  "versionCode": 48,
+  "versionName": "1.45.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "c15a640832c5f6dffc8c86b3723b97ef28cd0fade73ffff86c85cd0edfc98fae",
+  "apkSha256": "3e0054b5ff3c0bf5b4c8d2873988792e5d10727359b5030f7628e167b525fa7b",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "Yeni \"Zamanlayıcı\" widget'ı: 5 dakikadan 90 dakikaya kadar süreler ana ekranda tek dokunuşta. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "Tini artık simge şeklini ve boyasını, vurgu rengini, dock'u, sayfa geçişini ve sade camı da sözle değiştirir. \"Sıfırla\" yanıtı düzeltildi. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }
