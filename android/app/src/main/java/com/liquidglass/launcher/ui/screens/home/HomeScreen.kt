@@ -1,5 +1,12 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.ui.components.GlassGlyph
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
 import androidx.compose.foundation.ScrollState
 import com.liquidglass.launcher.data.apps.OwnIcon
 import com.liquidglass.launcher.ui.components.glassTapTarget
@@ -565,6 +572,16 @@ fun HomeScreen(
                     exit = fadeOut(glide(motion, Timing.FOLDER)) + slideOutVertically(glide(motion, Timing.FOLDER)) { if (motion == MotionLevel.REDUCED) 0 else -it / 2 },
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
+                    if (state.selected.isNotEmpty()) {
+                        SelectionBar(
+                            count = state.selected.size,
+                            onFolder = viewModel::folderFromSelected,
+                            onGather = viewModel::gatherSelected,
+                            onRemove = viewModel::removeSelected,
+                            onClear = viewModel::clearSelection,
+                        )
+                        return@AnimatedVisibility
+                    }
                     JiggleTopBar(
                         onAddWidget = viewModel::openWidgetPicker,
                         onPages = if (state.layout.pages.any { it.items.isNotEmpty() }) viewModel::openPages else null,
@@ -710,6 +727,7 @@ fun HomeScreen(
                     AppActionsSheet(
                         app = app,
                         place = place ?: AppPlace(),
+                        notifications = held(asked?.let { menu -> notifications.byPackage[state.apps[menu.appKey]?.packageName] }.orEmpty(), hold = asked == null).orEmpty(),
                         shortcuts = state.appShortcuts,
                         actions = remember(viewModel, overlay, app) {
                             object : AppActions {
@@ -718,6 +736,11 @@ fun HomeScreen(
                                     app?.let { viewModel.onAppTap(it, null) }
                                 }
                                 override fun openShortcut(shortcut: AppShortcut) = viewModel.openShortcut(shortcut)
+                                override fun openNotification(key: String) {
+                                    viewModel.dismissOverlay()
+                                    if (!viewModel.notificationHub.open(key)) app?.let { viewModel.onAppTap(it, null) }
+                                }
+                                override fun clearNotification(key: String) = viewModel.notificationHub.dismiss(key)
                                 override fun pinShortcut(shortcut: AppShortcut) = viewModel.pinShortcut(shortcut)
                                 override fun addToHome() { overlay?.let { viewModel.addToHome(it.appKey) } }
                                 override fun addToDock() { overlay?.let { viewModel.addToDock(it) } }
@@ -1158,7 +1181,7 @@ private fun HomePageGrid(
                     if (outcome != PressOutcome.Tap || isJiggle) taps.reset()
                     when (outcome) {
                         PressOutcome.Tap -> if (isJiggle) {
-                            viewModel.exitJiggle()
+                            viewModel.onEditSpaceTap()
                         } else if (taps.tap(down.uptimeMillis, currentEvent.changes.first().uptimeMillis, down.position)) {
                             viewModel.onEmptySpaceDoubleTap()
                         }
@@ -1283,7 +1306,12 @@ private fun HomeItemCell(
     val isJiggleState = rememberUpdatedState(state.isJiggleMode)
     val isLockedState = rememberUpdatedState(state.settings.lockLayout)
     val isMergeTarget by remember(item.id) { derivedStateOf { hoverTarget.value.mergeId == item.id } }
-    val badge: (@Composable () -> Unit)? = if (state.isJiggleMode) {
+    val selectable = state.isJiggleMode && (item is HomeItem.App || item is HomeItem.Shortcut)
+    val selected = item.id in state.selected
+    val badge: (@Composable () -> Unit)? = if (state.isJiggleMode && state.selected.isNotEmpty()) {
+        // While some are picked, nothing else is one tap away from being removed.
+        { if (selectable) SelectionMark(selected) }
+    } else if (state.isJiggleMode) {
         { RemoveBadge(onClick = { viewModel.requestRemove(item.id) }, name = itemName(item, state)) }
     } else {
         null
@@ -1317,6 +1345,7 @@ private fun HomeItemCell(
                 onMenu = { if (!isJiggleState.value) viewModel.onHeldInPlace(DragPayload(item, source)) },
                 // A long press that starts on a widget's button is still for the widget.
                 overButtons = item is HomeItem.BuiltInWidget,
+                tapLabel = if (!selectable) "Aç" else if (selected) "Seçimi kaldır" else "Seç",
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -1459,7 +1488,7 @@ private fun Modifier.spotlightPullGesture(
 }
 
 @Composable
-private fun UndoPill(name: String, onUndo: () -> Unit) {
+private fun UndoPill(done: String, onUndo: () -> Unit) {
     Row(
         modifier = Modifier
             .padding(horizontal = 24.dp)
@@ -1469,7 +1498,7 @@ private fun UndoPill(name: String, onUndo: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "“$name” kaldırıldı",
+            done,
             style = MaterialTheme.typography.bodyMedium,
             color = Color.White,
             maxLines = 1,
@@ -1483,6 +1512,39 @@ private fun UndoPill(name: String, onUndo: () -> Unit) {
             modifier = Modifier.glassTapTarget(onUndo).padding(horizontal = 18.dp, vertical = 14.dp),
         )
     }
+}
+
+/** Takes the place of the edit bar while icons are picked. */
+@Composable
+private fun SelectionBar(count: Int, onFolder: () -> Unit, onGather: () -> Unit, onRemove: () -> Unit, onClear: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlassPillButton(onClick = onClear, glyph = Glyph.Close, text = "$count", contentDescription = "$count öğe seçili: seçimi bırak")
+        GlassPillButton(onClick = onFolder, text = "Klasör")
+        GlassPillButton(onClick = onGather, text = "Buraya taşı")
+        GlassPillButton(onClick = onRemove, text = "Kaldır", destructive = true)
+    }
+}
+
+@Composable
+private fun SelectionMark(selected: Boolean) {
+    val style = LocalGlassStyle.current
+    Box(
+        Modifier
+            .size(24.dp)
+            .clip(CircleShape)
+            .background(if (selected) style.accent else Color.Black.copy(alpha = 0.35f))
+            .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+            .semantics { this.selected = selected },
+        contentAlignment = Alignment.Center,
+    ) { if (selected) GlassGlyph(Glyph.Check, Color.White, size = 13.dp) }
 }
 
 @Composable

@@ -88,4 +88,16 @@ class NotificationRulesTest {
         )
         assertEquals(listOf("ok"), NotificationRules.lockItems(items, own).map { it.key })
     }
+
+    @Test fun theUnlockedHomeScreenShowsThemInFull() {
+        val items = listOf(
+            raw(key = "1", pkg = "a", title = "Ayşe", text = "Selam", time = 1, vis = LockVisibility.PRIVATE),
+            raw(key = "2", pkg = "a", title = "Mehmet", text = "Naber", time = 2, vis = LockVisibility.SECRET),
+            raw(key = "3", pkg = "b", title = "", text = "", time = 3),
+            raw(key = "4", pkg = "b", title = "İniyor", text = "%40", time = 4, ongoing = true),
+        )
+        val shown = NotificationRules.byPackage(items, "me")
+        assertEquals(setOf("a"), shown.keys)
+        assertEquals(listOf("Mehmet" to "Naber", "Ayşe" to "Selam"), shown.getValue("a").map { it.title to it.text })
+    }
 }

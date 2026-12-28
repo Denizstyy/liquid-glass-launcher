@@ -1,5 +1,9 @@
 package com.liquidglass.launcher
 
+import com.liquidglass.launcher.data.notifications.LockVisibility
+import com.liquidglass.launcher.data.notifications.RawNotification
+import org.junit.Assert.assertFalse
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import com.liquidglass.launcher.ui.screens.home.Overlay
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
@@ -148,5 +152,78 @@ class ArrangingFlowsTest : LauncherFlows() {
         waitFor("the offer to end") { state.removed == null }
         vm.undoRemoval()
         assertEquals(null, LayoutEngine.findItem(state.layout, item.id))
+    }
+
+    private fun idOf(label: String) = appOf(label).key.let { key -> (state.layout.pages.flatMap { it.items } + state.layout.dock).first { (it as? HomeItem.App)?.appKey == key }.id }
+    private fun tap(node: SemanticsNodeInteraction) {
+        node.performTouchInput { down(center); up() }
+        settle()
+    }
+
+    @Test fun iconsArePickedTogether() = launcher {
+        val names = listOf("Oyun 1", "Oyun 2", "Oyun 3", "Notlar")
+        names.forEach { vm.addToHome(appOf(it).key) }
+        settle()
+        vm.enterJiggle()
+        settle()
+        val before = state.layout
+        val place = checkNotNull(LayoutEngine.findItem(before, idOf("Oyun 2"))).let { it.x to it.y }
+        tap(onScreen("Oyun 2"))
+        // One is not a folder.
+        tap(rule.onNodeWithText("Klasör"))
+        assertEquals(before.pages[0], state.layout.pages[0])
+        tap(onScreen("Oyun 1"))
+        assertEquals(listOf(idOf("Oyun 2"), idOf("Oyun 1")), state.selected)
+        picture("select")
+        tap(rule.onNodeWithText("Klasör"))
+        val folder = state.layout.pages[0].items.filterIsInstance<HomeItem.Folder>().single()
+        assertEquals(listOf(appOf("Oyun 2").key, appOf("Oyun 1").key), folder.folder.appKeys)
+        assertEquals(place, folder.x to folder.y)
+        assertEquals(emptyList<String>(), state.selected)
+        tap(rule.onNodeWithText("Geri al"))
+        assertEquals(before.pages[0], state.layout.pages[0])
+
+        // To the next page, which is empty, and off the home screen.
+        tap(onScreen("Oyun 3"))
+        tap(onScreen("Notlar"))
+        val moving = state.selected
+        vm.gatherSelected()
+        assertEquals("already here", moving, state.selected)
+        swipeToNextPage()
+        tap(rule.onNodeWithText("Buraya taşı"))
+        assertEquals(moving, state.layout.pages[1].items.map { it.id })
+        assertEquals(listOf(0 to 0, 1 to 0), state.layout.pages[1].items.map { it.x to it.y })
+        tap(onScreen("Notlar"))
+        tap(rule.onNodeWithText("Kaldır"))
+        assertEquals(1, state.layout.pages[1].items.size)
+        assertTrue("still editing", state.isJiggleMode)
+
+        // Back lets go of the picked ones first.
+        tap(onScreen("Oyun 3"))
+        back()
+        assertTrue(state.isJiggleMode && state.selected.isEmpty())
+        back()
+        assertFalse(state.isJiggleMode)
+    }
+
+    @Test fun theMenuShowsWhatTheAppPosted() = launcher {
+        val notes = appOf("Notlar")
+        fun raw(key: String, title: String, text: String, time: Long) =
+            RawNotification(key, notes.packageName, "Notlar", title, text, time, null, false, false, false, true, LockVisibility.PRIVATE, null, null)
+        val hub = app.container.notificationHub
+        hub.publish((1..5).map { raw("$it", "Hatırlatma $it", "Ödevi teslim et", it.toLong()) }, emptyMap())
+        vm.showAppActions(notes)
+        settle()
+        picture("menu-notifications")
+        rule.onNodeWithText("Hatırlatma 5").assertExists()
+        rule.onNodeWithText("Hatırlatma 2").assertDoesNotExist()
+        hub.publish(emptyList(), emptyMap())
+        settle()
+        rule.onNodeWithText("Hatırlatma 5").assertDoesNotExist()
+        hub.publish(listOf(raw("9", "Son", "", 9)), emptyMap())
+        settle()
+        tap(rule.onNodeWithText("Son"))
+        assertEquals(com.liquidglass.launcher.ui.screens.home.Overlay.None, state.overlay)
+        hub.publish(emptyList(), emptyMap())
     }
 }

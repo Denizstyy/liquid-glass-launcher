@@ -47,6 +47,7 @@ class NotificationHub(private val ownPackage: String) {
         _state.value = NotificationsState(
             connected = true,
             lockItems = NotificationRules.lockItems(items, ownPackage),
+            byPackage = NotificationRules.byPackage(items, ownPackage),
             badges = NotificationRules.badges(items, ownPackage),
         )
     }

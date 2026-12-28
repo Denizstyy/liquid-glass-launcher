@@ -145,6 +145,8 @@ fun Modifier.launcherItemGestures(
     opens: Boolean = true,
     onMenu: (() -> Unit)? = null,
     overButtons: Boolean = false,
+    /** What a tap does, for screen readers. */
+    tapLabel: String = "Aç",
 ): Modifier {
     val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val currentTap by rememberUpdatedState(onTap)
@@ -158,7 +160,7 @@ fun Modifier.launcherItemGestures(
             if (enabled && opens) {
                 Modifier.semantics(mergeDescendants = true) {
                     role = Role.Button
-                    onClick("Aç") {
+                    onClick(tapLabel) {
                         currentTap(coordinates[0]?.takeIf { it.isAttached }?.boundsInWindow())
                         true
                     }

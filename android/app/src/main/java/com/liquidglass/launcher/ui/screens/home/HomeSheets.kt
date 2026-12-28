@@ -6,6 +6,8 @@ import java.time.ZoneId
 import com.liquidglass.launcher.model.isWidget
 import com.liquidglass.launcher.model.HomePage
 import com.liquidglass.launcher.data.backup.LocalBackup
+import com.liquidglass.launcher.data.notifications.LockNotification
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
@@ -381,6 +383,8 @@ interface AppActions {
     fun open()
     fun openShortcut(shortcut: AppShortcut)
     fun pinShortcut(shortcut: AppShortcut)
+    fun openNotification(key: String)
+    fun clearNotification(key: String)
     fun addToHome()
     fun addToDock()
     fun moveOffDock()
@@ -397,7 +401,7 @@ interface AppActions {
 
 /** The menu of an app: its own shortcuts first, then what the launcher can do with it. */
 @Composable
-fun AppActionsSheet(app: AppInfo?, place: AppPlace, shortcuts: List<AppShortcut>, actions: AppActions) {
+fun AppActionsSheet(app: AppInfo?, place: AppPlace, notifications: List<LockNotification>, shortcuts: List<AppShortcut>, actions: AppActions) {
     val style = LocalGlassStyle.current
     GlassAlert(actions::dismiss) {
         if (app == null) {
@@ -408,9 +412,11 @@ fun AppActionsSheet(app: AppInfo?, place: AppPlace, shortcuts: List<AppShortcut>
         AppIconImage(app, 56.dp)
         Text(app.label, style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
         Column {
+            notifications.take(SHOWN_NOTIFICATIONS).forEach { NotificationRow(it, onOpen = { actions.openNotification(it.key) }, onClear = { actions.clearNotification(it.key) }) }
+            if (notifications.isNotEmpty()) MenuDivider()
             shortcuts.forEach { shortcut -> ShortcutRow(shortcut, onClick = { actions.openShortcut(shortcut) }, onPin = { actions.pinShortcut(shortcut) }.takeUnless { place.locked }) }
             if (shortcuts.isNotEmpty()) {
-                Spacer(Modifier.padding(horizontal = 18.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(style.content.copy(alpha = 0.14f)))
+                MenuDivider()
             }
             if (!place.heldOnHome) GlassActionRow("Aç", actions::open, glyph = Glyph.Play)
             if (!place.onHome) GlassActionRow("Ana Ekrana Ekle", actions::addToHome, glyph = Glyph.Plus)
@@ -428,6 +434,31 @@ fun AppActionsSheet(app: AppInfo?, place: AppPlace, shortcuts: List<AppShortcut>
             if (!app.isSystemApp) GlassActionRow("Uygulamayı Sil", actions::uninstall, glyph = Glyph.Trash, destructive = true)
         }
         GlassPillButton(onClick = actions::dismiss, text = "Vazgeç", modifier = Modifier.fillMaxWidth())
+    }
+}
+
+private const val SHOWN_NOTIFICATIONS = 3
+
+@Composable
+private fun MenuDivider() =
+    Spacer(Modifier.padding(horizontal = 18.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(LocalGlassStyle.current.content.copy(alpha = 0.14f)))
+
+@Composable
+private fun NotificationRow(notification: LockNotification, onOpen: () -> Unit, onClear: () -> Unit) {
+    val style = LocalGlassStyle.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).glassTapTarget(onOpen).padding(horizontal = 18.dp, vertical = 8.dp)) {
+            if (notification.title.isNotBlank()) {
+                Text(notification.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = style.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (notification.text.isNotBlank()) {
+                Text(notification.text, style = MaterialTheme.typography.bodySmall, color = style.secondaryContent, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Box(
+            Modifier.size(44.dp).glassTapTarget(onClear).semantics { contentDescription = "${notification.title.ifBlank { notification.text }} bildirimini temizle" },
+            contentAlignment = Alignment.Center,
+        ) { GlassGlyph(Glyph.Close, style.secondaryContent, size = 14.dp) }
     }
 }
 
