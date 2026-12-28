@@ -1,12 +1,12 @@
 {
-  "versionCode": 53,
-  "versionName": "1.50.0",
+  "versionCode": 54,
+  "versionName": "1.51.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "eec613052f25484a6fc4efc3348ff0fab68250ef47d7cbded83659e6884e8a46",
+  "apkSha256": "4db769b17695647dc321acc870c9fd681790c8b5d3b0763f9c8e15bfd1fe8728",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "Yapılacaklar listesindeki işlere gün verilebiliyor (\"Fizik ödevi 15 ocak\"); en yakını üstte durur ve kaç gün kaldığı yazar. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "Arama artık ana ekrana yazdığınız notları, yapılacakları, dersleri ve geri sayımları da buluyor. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }

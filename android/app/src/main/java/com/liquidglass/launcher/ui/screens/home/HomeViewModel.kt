@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.data.search.HomeNote
 import com.liquidglass.launcher.model.FocusMode
 import android.os.SystemClock
 import java.time.ZonedDateTime
@@ -511,6 +512,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             direct = listOfNotNull(DirectAction.ofTime(query)).ifEmpty { if (answer == null) DirectAction.of(query) else emptyList() },
             phoneSettings = if (settings.searchPhoneSettings) PhoneSetting.search(query) else emptyList(),
             launcherSettings = LauncherSetting.search(query),
+            notes = HomeNote.search(query, LayoutEngine.widgets(_uiState.value.layout)),
         )
     }
 
@@ -1012,6 +1014,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun openNote(note: HomeNote) {
+        closeSearch()
+        _uiState.update { it.copy(overlay = Overlay.EditWidget(note.widgetId)) }
+    }
+
     fun openFound(shortcut: AppShortcut) {
         closeSearch()
         send(LauncherEvent.LaunchShortcut(shortcut))
@@ -1334,6 +1341,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             results.direct.isNotEmpty() -> openDirect(results.direct.first())
             best != null -> onAppTap(best, null)
             results.shortcuts.isNotEmpty() -> openFound(results.shortcuts.first())
+            results.notes.isNotEmpty() -> openNote(results.notes.first())
             results.phoneSettings.isNotEmpty() -> openPhoneSetting(results.phoneSettings.first())
             results.launcherSettings.isNotEmpty() -> openLauncherSetting(results.launcherSettings.first())
             state.searchQuery.isNotBlank() && state.settings.searchWeb -> webSearch()

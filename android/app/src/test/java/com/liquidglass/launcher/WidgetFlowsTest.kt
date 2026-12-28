@@ -520,4 +520,34 @@ val activity = ActivityInfo().apply {
         settle()
         assertEquals(true, widget(BuiltInWidgetType.TODO).text.lines()[1].startsWith("✓ Fizik ödevi"))
     }
+
+    @Test fun whatIsWrittenOnTheHomeScreenIsFound() = launcher {
+        fun write(type: BuiltInWidgetType, height: Int, text: String) {
+            vm.addBuiltInWidget(type, 4, height)
+            settle()
+            // The sheet would write what it holds when it goes.
+            vm.dismissOverlay()
+            settle()
+            vm.setWidgetText(widget(type).id, text)
+            settle()
+        }
+        write(BuiltInWidgetType.TODO, 2, "Fizik ödevi\n✓ Çöpü at")
+        write(BuiltInWidgetType.TIMETABLE, 2, "#1\n08.30 Matematik\n#4\n09.20 Fizik")
+        fun found(text: String): List<Pair<String, String>> {
+            if (state.overlay != Overlay.Search) vm.openSearch()
+            vm.onQueryChange(text)
+            waitFor("results") { state.searchResults.query == text }
+            settle()
+            return state.searchResults.notes.map { it.text to it.place }
+        }
+        assertEquals(listOf("Fizik ödevi" to "Yapılacaklar", "09.20 Fizik" to "Perşembe"), found("fizik"))
+        picture("search-notes")
+        assertEquals(listOf("Çöpü at" to "Bitti"), found("copu"))
+        assertEquals("too little to go by", emptyList<Any>(), found("fi"))
+        assertEquals(emptyList<Any>(), found("fizik sınavı"))
+        found("ödev fizik")
+        rule.onNodeWithText("Fizik ödevi").performTouchInput { down(center); up() }
+        settle()
+        assertEquals(Overlay.EditWidget(widget(BuiltInWidgetType.TODO).id), state.overlay)
+    }
 }

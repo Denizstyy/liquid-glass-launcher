@@ -727,6 +727,7 @@ fun HomeScreen(
                         onCopyAnswer = viewModel::copyAnswer,
                         onDirect = viewModel::openDirect,
                         onShortcut = viewModel::openFound,
+                        onNote = viewModel::openNote,
                         onPhoneSetting = viewModel::openPhoneSetting,
                         onLauncherSetting = viewModel::openLauncherSetting,
                         assistantEnabled = state.settings.assistantEnabled,
