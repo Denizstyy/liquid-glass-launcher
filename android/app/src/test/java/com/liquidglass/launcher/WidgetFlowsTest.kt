@@ -290,6 +290,28 @@ val activity = ActivityInfo().apply {
         rule.onNodeWithText("Eşleşen widget yok").assertIsDisplayed()
     }
 
+    @Test fun anAppsMenuLeadsToItsWidgets() = launcher {
+        provider("Notes", "Son notlar", "com.example.notes")
+        provider("Lists", "Listeler", "com.example.game1")
+        vm.showAppActions(appOf("Oyun 2"))
+        settle()
+        rule.onNodeWithText("Widget'ları").assertDoesNotExist()
+        back()
+        vm.showAppActions(appOf("Notlar"))
+        waitFor("the row") { state.appHasWidgets }
+        settle()
+        picture("menu-widgets")
+        rule.onNodeWithText("Widget'ları").performClick()
+        waitFor("widgets") { state.widgetProviders.size == 2 }
+        settle()
+        picture("app-widgets")
+        rule.onNodeWithText("Notlar Widget'ları").assertIsDisplayed()
+        rule.onNodeWithText("Son notlar", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("Listeler", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText("LIQUID GLASS").assertDoesNotExist()
+        back()
+    }
+
     @Test fun monthsStartOnMonday() {
         val december = monthWeeks(LocalDate.of(2026, 12, 27))
         assertEquals(listOf(null, 1, 2, 3, 4, 5, 6), december.first())

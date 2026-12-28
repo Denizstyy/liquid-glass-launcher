@@ -16,6 +16,7 @@ import com.liquidglass.launcher.data.apps.IconCache
 import com.liquidglass.launcher.data.apps.IconPackManager
 import com.liquidglass.launcher.data.apps.OwnPictures
 import com.liquidglass.launcher.data.apps.PackageChangeReceiver
+import com.liquidglass.launcher.data.apps.Profiles
 import com.liquidglass.launcher.data.apps.PinnedItem
 import com.liquidglass.launcher.data.backup.LocalBackups
 import com.liquidglass.launcher.data.notifications.NotificationHub
@@ -102,9 +103,10 @@ class AppContainer(val application: Application) {
     val iconPackManager = IconPackManager(application)
     val localBackups = LocalBackups(File(application.filesDir, "ana-ekranlar"))
     val ownPictures = OwnPictures(File(application.filesDir, "ikonlar"))
-    val appShortcuts = AppShortcuts(application)
-    val iconCache = IconCache(application, iconPackManager, appShortcuts, ownPictures)
-    val appRepository = AppRepository(application, appScope)
+    val profiles = Profiles(application)
+    val appShortcuts = AppShortcuts(application, profiles)
+    val iconCache = IconCache(application, iconPackManager, appShortcuts, ownPictures, profiles)
+    val appRepository = AppRepository(application, appScope, profiles)
     /** Agreed to in PinItemActivity; the home screen places them and takes them off this list. */
     val pinned = MutableStateFlow<List<PinnedItem>>(emptyList())
     val wallpaperRepository = WallpaperRepository(application, appScope)
@@ -146,6 +148,10 @@ class AppContainer(val application: Application) {
         if (started) return
         started = true
         PackageChangeReceiver.register(appContext, packageReceiver)
+        profiles.watch { packageName ->
+            if (packageName != null) iconCache.invalidatePackage(packageName)
+            appRepository.onProfilesChanged()
+        }
         tiniModel.start()
         appScope.launch {
             preferences.settings.map { it.appNames to it.appCategories }.distinctUntilChanged().collect { (names, categories) -> appRepository.setOwn(names, categories) }

@@ -220,13 +220,18 @@ class MainActivity : ComponentActivity() {
             is LauncherEvent.LaunchShortcut -> if (!container.appShortcuts.start(event.shortcut)) toast("Kısayol açılamadı")
             is LauncherEvent.Uninstall -> safeStart(
                 Intent(Intent.ACTION_DELETE, Uri.fromParts("package", event.app.packageName, null))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .apply { if (event.app.user != 0L) putExtra(Intent.EXTRA_USER, container.profiles.handleOf(event.app)) },
                 "Kaldırma ekranı açılamadı",
             )
-            is LauncherEvent.OpenAppDetails -> safeStart(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", event.packageName, null)),
-                "Uygulama bilgisi açılamadı",
-            )
+            is LauncherEvent.OpenAppDetails -> if (event.app.user != 0L) {
+                if (!container.profiles.showDetails(event.app)) toast("Uygulama bilgisi açılamadı")
+            } else {
+                safeStart(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", event.app.packageName, null)),
+                    "Uygulama bilgisi açılamadı",
+                )
+            }
             is LauncherEvent.StartWidgetBinding -> startWidgetBinding(event.provider, event.page, event.itemId)
             is LauncherEvent.ConfigureWidget ->
                 if (!container.widgetHostManager.startConfigure(this, event.appWidgetId, REQUEST_CONFIGURE_AGAIN)) toast("Widget'ın ayarı açılamadı")
@@ -267,6 +272,14 @@ class MainActivity : ComponentActivity() {
         ActivityOptions.makeScaleUpAnimation(window.decorView, r.left.toInt(), r.top.toInt(), r.width.toInt(), r.height.toInt()).toBundle()
 
     private fun launchApp(app: AppInfo, bounds: androidx.compose.ui.geometry.Rect?) {
+        if (app.user != 0L) {
+            val from = bounds?.takeIf { it.width > 0f && it.height > 0f }
+            if (!container.profiles.start(app, from?.let(::androidRect), from?.let(::growFrom))) {
+                toast("${app.label} açılamadı")
+                container.appRepository.onProfilesChanged()
+            }
+            return
+        }
         val intent = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(app.componentName)

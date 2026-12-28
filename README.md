@@ -2,9 +2,18 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.29.0 ile gelenler
+## Android 1.30.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **İkinci uygulamalar ve iş uygulamaları.** Telefonunuzun klonladığı uygulamalar (örneğin ikinci WhatsApp) ve iş profilindeki uygulamalar artık Kütüphane'de ve aramada çıkar. Kopyalar mavi bir "2" ile ayrılır; adı, ikonu, bildirimleri ve kilidi kendine aittir.
+- **Sade cam.** Bulanıklığı ve kırılmayı kapatıp telefonu daha az yorar. Pil tasarrufu açılınca kendiliğinden devreye girer; Ayarlar › Cam Efekti'nden her zaman açık ya da kapalı yapabilirsiniz.
+- **Yazım hatasını affeden arama.** "whatsaap" ya da "hesao" yazsanız da uygulama bulunur.
+- **Menüden widget.** Bir uygulamaya basılı tutup "Widget'ları"na dokununca yalnızca o uygulamanın widget'ları açılır.
+- **Rozette nokta.** Bildirim rozetleri sayı yerine nokta olabilir.
+- **Kilitli uygulamalar.** Listesi Ayarlar › Ana Ekran'da. Kilit ekranında bildirimlerinin içeriği görünmez.
+
+### 1.29.0 ile gelmişti
 
 - **Uygulama kilidi.** Simgeye basılı tutun, "Kişiselleştir" ve "Kilitle"ye dokunun: uygulama Liquid Glass'tan açılırken telefonun ekran kilidini (parmak izi, PIN, desen) sorar. Bildirimden ya da son uygulamalardan açılırken sormaz.
 - **Kategoriye göre klasörle.** Düzenleme ekranındaki "Sayfalar"da bir sayfanın uygulamaları tek dokunuşla kategorilerine göre klasörlere girer; geri alınabilir.

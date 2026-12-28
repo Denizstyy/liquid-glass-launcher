@@ -55,7 +55,9 @@ import androidx.compose.ui.unit.dp
 import com.liquidglass.launcher.BuildConfig
 import com.liquidglass.launcher.data.apps.IconPackInfo
 import com.liquidglass.launcher.model.BackdropSource
+import com.liquidglass.launcher.model.BadgeStyle
 import com.liquidglass.launcher.model.DockStyle
+import com.liquidglass.launcher.model.PlainGlass
 import com.liquidglass.launcher.model.GlassThemeMode
 import com.liquidglass.launcher.model.GridPreset
 import com.liquidglass.launcher.model.IconLook
@@ -93,6 +95,7 @@ fun LauncherSettingsScreen(
     onRequestWallpaperAccess: () -> Unit,
     onAddWidget: () -> Unit,
     onHiddenApps: () -> Unit = {},
+    onLockedApps: () -> Unit = {},
     onTips: () -> Unit = {},
     onResetLayout: () -> Unit,
     onResetSettings: () -> Unit,
@@ -180,6 +183,16 @@ fun LauncherSettingsScreen(
                         checked = settings.enableNoise,
                         onCheckedChange = { v -> onUpdate { it.copy(enableNoise = v) } },
                     )
+                    val plain = PlainGlass.entries
+                    Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 2.dp)) {
+                        Text("Sade cam", style = MaterialTheme.typography.bodyLarge, color = style.content)
+                        Text("Bulanıklık ve kırılma yok, telefon az yorulur", style = MaterialTheme.typography.bodySmall, color = style.secondaryContent)
+                    }
+                    GlassSegmentedControl(
+                        options = plain.map { it.displayName },
+                        selectedIndex = plain.indexOf(settings.plainGlass),
+                        onSelect = { i -> onUpdate { it.copy(plainGlass = plain[i]) } },
+                    )
                 }
 
                 GlassSection(title = SettingsSection.LOOK.title, modifier = place(SettingsSection.LOOK)) {
@@ -255,10 +268,18 @@ fun LauncherSettingsScreen(
                     )
                     GlassSwitchRow(
                         label = "Bildirim rozetleri",
-                        subtitle = if (lockPermissions.notificationAccess) "İkonlarda okunmamış bildirim sayısı" else "Bildirim erişimi gerekir",
+                        subtitle = if (lockPermissions.notificationAccess) "Bildirimi olan uygulamaların ikonunda" else "Bildirim erişimi gerekir",
                         checked = settings.notificationBadges,
                         onCheckedChange = { v -> onUpdate { it.copy(notificationBadges = v) } },
                     )
+                    if (settings.notificationBadges) {
+                        val looks = BadgeStyle.entries
+                        GlassSegmentedControl(
+                            options = looks.map { it.displayName },
+                            selectedIndex = looks.indexOf(settings.badgeStyle),
+                            onSelect = { i -> onUpdate { it.copy(badgeStyle = looks[i]) } },
+                        )
+                    }
                     if (settings.notificationBadges && !lockPermissions.notificationAccess) {
                         GlassActionRow("Bildirim erişimi ver", onOpenNotificationAccess, glyph = Glyph.Bell, trailing = "Gerekli")
                     }
@@ -308,6 +329,7 @@ fun LauncherSettingsScreen(
                         onCheckedChange = { v -> onUpdate { it.copy(autoRotate = v) } },
                     )
                     GlassActionRow("Gizli uygulamalar", onHiddenApps, glyph = Glyph.Hidden, trailing = settings.hiddenApps.size.takeIf { it > 0 }?.toString())
+                    GlassActionRow("Kilitli uygulamalar", onLockedApps, glyph = Glyph.LockClosed, trailing = settings.lockedApps.size.takeIf { it > 0 }?.toString())
                     GlassActionRow("Widget ekle", onAddWidget, glyph = Glyph.Widget)
                 }
 

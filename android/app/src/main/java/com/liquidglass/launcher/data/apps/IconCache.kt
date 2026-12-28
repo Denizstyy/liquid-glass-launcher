@@ -47,6 +47,7 @@ class IconCache(
     private val iconPackManager: IconPackManager,
     private val shortcuts: AppShortcuts,
     private val pictures: OwnPictures,
+    private val profiles: Profiles,
 ) {
 
     private val appContext = context.applicationContext
@@ -194,8 +195,7 @@ class IconCache(
     }
 
     fun invalidatePackage(packageName: String) {
-        val prefix = "$packageName/"
-        memory.snapshot().keys.filter { it.startsWith(prefix) }.forEach { memory.remove(it) }
+        memory.snapshot().keys.filter { AppInfo.packageOf(it) == packageName }.forEach { memory.remove(it) }
         // Icon packs change every icon.
         if (packageName == iconPack || ownIcons.values.any { (OwnIcon.of(it) as? OwnIcon.FromPack)?.pack == packageName }) memory.evictAll()
         _epoch.update { it + 1 }
@@ -222,7 +222,7 @@ class IconCache(
         } else if (packIcon != null) {
             bitmap = drawPackIcon(packIcon, size, shape)
         } else {
-            val original = loadActivityIcon(component) ?: pm.defaultActivityIcon
+            val original = (if (app.user == 0L) loadActivityIcon(component) else profiles.icon(app)) ?: pm.defaultActivityIcon
             if (pack != null && pack.hasBackgrounds) {
                 pack.backFor(app.key.hashCode())?.let { drawFull(canvas, it, size) }
                 drawScaled(canvas, original, size, pack.scale)
@@ -234,8 +234,34 @@ class IconCache(
             }
         }
         bitmap = IconLooks.paint(bitmap, own, shape, paint)
+        if (app.user != 0L) bitmap = markCopy(bitmap, app)
         bitmap.prepareToDraw()
         return bitmap.asImageBitmap()
+    }
+
+    /** A copy bears its number, whatever its icon is; what only the other profile has, Android's mark. */
+    private fun markCopy(icon: Bitmap, app: AppInfo): Bitmap {
+        val size = icon.width
+        val out = createBitmap(size, size)
+        val canvas = Canvas(out)
+        if (app.copyNumber == 0) {
+            drawFull(canvas, profiles.marked(icon.toDrawable(appContext.resources), app), size)
+            return out
+        }
+        canvas.drawBitmap(icon, 0f, 0f, null)
+        val radius = size * 0.19f
+        val centre = size - radius
+        val pen = Paint(Paint.ANTI_ALIAS_FLAG)
+        pen.color = Color.WHITE
+        canvas.drawCircle(centre, centre, radius, pen)
+        pen.color = COPY_MARK
+        canvas.drawCircle(centre, centre, radius * 0.86f, pen)
+        pen.color = Color.WHITE
+        pen.textAlign = Paint.Align.CENTER
+        pen.textSize = radius * 1.35f
+        pen.isFakeBoldText = true
+        canvas.drawText(app.copyNumber.toString(), centre, centre - (pen.ascent() + pen.descent()) / 2f, pen)
+        return out
     }
 
     private fun drawPackIcon(icon: Drawable, size: Int, shape: IconShape): Bitmap {
@@ -352,6 +378,8 @@ class IconCache(
     }
 
     private companion object {
+        /** System blue, dark enough for a white number. */
+        const val COPY_MARK = 0xFF0A66D8.toInt()
         const val TAG = "IconCache"
     }
 }

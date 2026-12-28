@@ -166,7 +166,9 @@ class UpdateManager(
     fun checkNow() = check(autoDownload = false)
 
     private fun check(autoDownload: Boolean) {
-        if (job?.isActive == true) return
+        // Done but for the last few steps, a job does not stand in the way: the lock lets the check wait for it.
+        val ending = _state.value.let { it is UpdateState.ReadyToInstall || it is UpdateState.UpToDate }
+        if (job?.isActive == true && !ending) return
         // Android is asking the user about the downloaded update: a check must not take that answer's place.
         if (_state.value.let { it is UpdateState.Installing || it is UpdateState.NeedsPermission }) return
         job = scope.launch {

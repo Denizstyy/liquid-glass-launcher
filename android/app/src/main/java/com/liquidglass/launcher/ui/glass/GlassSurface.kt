@@ -186,7 +186,8 @@ fun GlassSurface(
 ) {
     val backdrop = LocalGlassBackdrop.current
     val isLight = LocalGlassStyle.current.isLight
-    val mode = remember(backdrop) { resolveGlassMode(backdrop) }
+    val plain = LocalGlassStyle.current.plain
+    val mode = remember(backdrop, plain) { if (plain) GlassRenderMode.TRANSLUCENT else resolveGlassMode(backdrop) }
     val density = LocalDensity.current
     val blurPx = with(density) { blurRadius.toPx() }
     val marginPx = if (mode == GlassRenderMode.SHADER || mode == GlassRenderMode.BLUR) blurPx.roundToInt().coerceAtLeast(1) else 0
@@ -222,7 +223,8 @@ fun GlassSurface(
     }
 
     val tintAlpha = when (mode) {
-        GlassRenderMode.TRANSLUCENT -> 0.28f + glassAlpha * 0.5f
+        // Nothing behind it is blurred, so the text on it needs more to stand on.
+        GlassRenderMode.TRANSLUCENT -> if (plain) 0.5f + glassAlpha * 0.45f else 0.28f + glassAlpha * 0.5f
         else -> glassAlpha * (if (isLight) 0.62f else 0.55f)
     }
 
@@ -345,6 +347,17 @@ fun GlassSurface(
                 .matchParentSize()
                 .drawWithCache {
                     val outline = shape.createOutline(size, layoutDirection, this)
+                    if (plain) {
+                        val fill = glassTint.copy(alpha = tintAlpha)
+                        val lit = Color.White.copy(alpha = if (isLight) 0.10f else 0.08f)
+                        val edge = Color.White.copy(alpha = (if (isLight) 0.5f else 0.22f) * rimAlpha)
+                        val edgeStroke = Stroke(width = borderHighlightWidth.toPx() * 2f)
+                        return@drawWithCache onDrawBehind {
+                            drawRect(fill)
+                            if (press.value > 0.01f) drawRect(lit, alpha = press.value.coerceIn(0f, 1f))
+                            drawOutline(outline, edge, style = edgeStroke)
+                        }
+                    }
                     val rimPx = borderHighlightWidth.toPx()
                     val shaderMode = mode == GlassRenderMode.SHADER
                     val tintFill = if (shaderMode) Color.Transparent else glassTint.copy(alpha = tintAlpha)

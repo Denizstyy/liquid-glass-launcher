@@ -13,6 +13,7 @@ enum class LockVisibility { PUBLIC, PRIVATE, SECRET }
 @Immutable
 data class RawNotification(
     val key: String,
+    /** [com.liquidglass.launcher.model.AppInfo.packageKey]: a copy of an app has notifications of its own. */
     val packageName: String,
     val appLabel: String,
     val title: String,

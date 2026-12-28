@@ -152,4 +152,37 @@ class HomeFlowsTest : LauncherFlows() {
         waitFor("ready") { fresh.uiState.value.isReady }
         waitFor("the widget") { 4242 in LayoutEngine.widgetIds(fresh.uiState.value.layout) }
     }
+
+    /** One even layer: nothing behind the glass is blurred or bent. */
+    @Test fun plainGlassComesWithTheBatterySaver() = launcher {
+        val power = shadowOf(app.getSystemService(android.os.PowerManager::class.java))
+        fun saver(on: Boolean) {
+            power.setIsPowerSaveMode(on)
+            app.sendBroadcast(android.content.Intent(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+            settle()
+        }
+        vm.updateSettings { it.copy(backdropSource = com.liquidglass.launcher.model.BackdropSource.LIQUID_AURORA) }
+        settle()
+        saver(true)
+        picture("glass-plain")
+        vm.openSettings(com.liquidglass.launcher.data.search.SettingsSection.GLASS)
+        settle()
+        picture("settings-plain")
+        back()
+        saver(false)
+        picture("glass-full-again")
+        // Of the dock alone: the clock may move on meanwhile.
+        fun dock(name: String): List<Int> {
+            val bytes = java.io.File("build/screenshots/$name.png").readBytes()
+            val all = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            val row = all.height - 60.dpPx.toInt()
+            return (0 until all.width).map { all.getPixel(it, row) }
+        }
+        org.junit.Assert.assertNotEquals("the saver changes the glass", dock("glass-full-again"), dock("glass-plain"))
+        vm.updateSettings { it.copy(plainGlass = com.liquidglass.launcher.model.PlainGlass.NEVER) }
+        saver(true)
+        picture("glass-never")
+        assertEquals("off means off", dock("glass-full-again"), dock("glass-never"))
+        saver(false)
+    }
 }

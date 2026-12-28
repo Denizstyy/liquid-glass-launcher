@@ -152,6 +152,7 @@ import com.liquidglass.launcher.model.singleWidgets
 import com.liquidglass.launcher.ui.widgets.LocalWorldCities
 import androidx.compose.foundation.layout.BoxWithConstraints
 import com.liquidglass.launcher.ui.components.AppIconView
+import com.liquidglass.launcher.ui.components.LocalBadgeStyle
 import com.liquidglass.launcher.ui.components.ShortcutIconView
 import com.liquidglass.launcher.ui.components.BaseIconSize
 import com.liquidglass.launcher.ui.components.DoubleTapDetector
@@ -431,6 +432,7 @@ fun HomeScreen(
             LocalWidgetHost provides widgetHost,
             LocalWorldCities provides state.settings.worldCities,
             LocalNotificationHub provides viewModel.notificationHub,
+            LocalBadgeStyle provides state.settings.badgeStyle,
             LocalNotificationBadges provides if (state.settings.notificationBadges) notifications.badges else emptyMap(),
         ) {
             Box(
@@ -591,7 +593,7 @@ fun HomeScreen(
                         return@AnimatedVisibility
                     }
                     JiggleTopBar(
-                        onAddWidget = viewModel::openWidgetPicker,
+                        onAddWidget = { viewModel.openWidgetPicker() },
                         onPages = if (state.layout.pages.any { it.items.isNotEmpty() }) viewModel::openPages else null,
                         onSettings = { viewModel.openSettings() },
                         onDone = viewModel::exitJiggle,
@@ -739,8 +741,9 @@ fun HomeScreen(
                     AppActionsSheet(
                         app = app,
                         place = place ?: AppPlace(),
-                        notifications = held(asked?.takeIf { it.appKey !in state.settings.lockedApps }?.let { menu -> notifications.byPackage[state.apps[menu.appKey]?.packageName] }.orEmpty(), hold = asked == null).orEmpty(),
+                        notifications = held(asked?.takeIf { it.appKey !in state.settings.lockedApps }?.let { menu -> notifications.byPackage[state.apps[menu.appKey]?.packageKey] }.orEmpty(), hold = asked == null).orEmpty(),
                         shortcuts = state.appShortcuts,
+                        hasWidgets = state.appHasWidgets,
                         actions = remember(viewModel, overlay, app) {
                             object : AppActions {
                                 override fun open() {
@@ -766,6 +769,7 @@ fun HomeScreen(
                                 override fun hide() { app?.let(viewModel::hideApp) }
                                 override fun lock() { app?.let(viewModel::lockApp) }
                                 override fun unlock() { app?.let(viewModel::unlockApp) }
+                                override fun widgets() { app?.let(viewModel::openWidgetPicker) }
                                 override fun appDetails() { app?.let(viewModel::openAppDetails) }
                                 override fun uninstall() { app?.let(viewModel::requestUninstall) }
                                 override fun dismiss() = viewModel.dismissOverlay()
@@ -913,6 +917,9 @@ fun HomeScreen(
                 ) {
                     HiddenAppsSheet(state.settings.hiddenApps.mapNotNull(state.apps::get), viewModel::unhideApp, viewModel::dismissOverlay)
                 }
+                AnimatedVisibility(visible = state.overlay == Overlay.LockedApps, enter = sheetEnter(motion), exit = sheetExit(motion)) {
+                    LockedAppsSheet(state.settings.lockedApps.mapNotNull(state.apps::get), viewModel::unlockListed, viewModel::dismissOverlay)
+                }
                 AnimatedVisibility(
                     visible = state.overlay is Overlay.LocalBackups,
                     enter = sheetEnter(motion),
@@ -947,11 +954,13 @@ fun HomeScreen(
                     }
                 }
                 AnimatedVisibility(
-                    visible = state.overlay == Overlay.WidgetPicker,
+                    visible = state.overlay is Overlay.WidgetPicker,
                     enter = riseEnter(motion),
                     exit = riseExit(motion),
                 ) {
+                    val picker = held(state.overlay as? Overlay.WidgetPicker, hold = state.overlay !is Overlay.WidgetPicker)
                     WidgetPickerSheet(
+                        of = picker?.app,
                         providers = state.widgetProviders,
                         onAddBuiltIn = viewModel::addBuiltInWidget,
                         onAddAndroid = viewModel::requestAndroidWidget,
@@ -983,8 +992,9 @@ fun HomeScreen(
                         onSetDefaultLauncher = viewModel::openDefaultLauncherSettings,
                         onChangeWallpaper = viewModel::openWallpaperPicker,
                         onRequestWallpaperAccess = viewModel::requestWallpaperAccess,
-                        onAddWidget = viewModel::openWidgetPicker,
+                        onAddWidget = { viewModel.openWidgetPicker() },
                         onHiddenApps = viewModel::openHiddenApps,
+                        onLockedApps = viewModel::openLockedApps,
                         onTips = viewModel::openTips,
                         onResetLayout = viewModel::requestReset,
                         onSaveBackup = viewModel::saveBackup,
@@ -1483,7 +1493,7 @@ private fun ItemVisual(
                     iconSize = iconSize,
                     showLabel = showLabel,
                     badge = badge,
-                    notificationCount = LocalNotificationBadges.current[app.packageName] ?: 0,
+                    notificationCount = LocalNotificationBadges.current[app.packageKey] ?: 0,
                     modifier = Modifier.graphicsLayer {
                         scaleX = scale.value
                         scaleY = scale.value
@@ -1493,7 +1503,7 @@ private fun ItemVisual(
         }
         is HomeItem.Shortcut -> ShortcutIconView(
             item = item,
-            app = remember(item.packageName, state.apps) { state.apps.values.firstOrNull { it.packageName == item.packageName } },
+            app = remember(item.packageName, state.apps) { state.apps.values.firstOrNull { it.packageKey == item.packageName } },
             iconSize = iconSize,
             showLabel = showLabel,
             badge = badge,
@@ -1508,7 +1518,7 @@ private fun ItemVisual(
             isMergeTarget = isMergeTarget,
             badge = badge,
             notificationCount = LocalNotificationBadges.current.let { counts ->
-                item.folder.appKeys.mapNotNull { state.apps[it]?.packageName }.distinct().sumOf { counts[it] ?: 0 }
+                item.folder.appKeys.mapNotNull { state.apps[it]?.packageKey }.distinct().sumOf { counts[it] ?: 0 }
             },
         )
         is HomeItem.BuiltInWidget -> Box(Modifier.fillMaxSize().stackTarget(isMergeTarget).padding(6.dp)) {

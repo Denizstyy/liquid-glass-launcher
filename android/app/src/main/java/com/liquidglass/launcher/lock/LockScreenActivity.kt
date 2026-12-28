@@ -89,7 +89,7 @@ class LockScreenActivity : ComponentActivity() {
         }
 
         val appsByPackage = container.appRepository.state.map { snapshot ->
-            snapshot.apps.groupBy { it.packageName }.mapValues { it.value.first() }
+            snapshot.apps.groupBy { it.packageKey }.mapValues { it.value.first() }
         }
 
         lifecycleScope.launch {
@@ -97,7 +97,9 @@ class LockScreenActivity : ComponentActivity() {
         }
 
         setContent {
-            val settings by container.preferences.settings.collectAsStateWithLifecycle(initialValue = LauncherSettings())
+            // Until they are read there is only the wallpaper: another look, or texts that should stay hidden, would flash by.
+            val loaded by container.preferences.settings.collectAsStateWithLifecycle(initialValue = null)
+            val settings = loaded ?: LauncherSettings()
             val wallpaper by container.wallpaperRepository.state.collectAsStateWithLifecycle()
             val notifications by container.notificationHub.state.collectAsStateWithLifecycle()
             val media by container.notificationHub.media.collectAsStateWithLifecycle()
@@ -119,7 +121,7 @@ class LockScreenActivity : ComponentActivity() {
                         if (backdrop.hasImage) {
                             Spacer(Modifier.fillMaxSize().drawBehind { drawBackdrop(backdrop, Offset.Zero, useBlurred = false) })
                         }
-                        LockScreen(
+                        if (loaded != null) LockScreen(
                             model = LockScreenModel(
                                 settings = settings,
                                 isUnlocked = unlocked,

@@ -181,7 +181,7 @@ fun BigFolderView(
                                         index == 8 && inside.size > 9 -> MiniIcons(inside.drop(8).take(4), cell)
                                         else -> Box(if (onAppTap == null) Modifier else Modifier.opensApp(app, onAppTap)) {
                                             AppIconImage(app, cell)
-                                            val count = counts[app.packageName] ?: 0
+                                            val count = counts[app.packageKey] ?: 0
                                             if (count > 0 && badge == null) NotificationBadge(count, Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp))
                                         }
                                     }

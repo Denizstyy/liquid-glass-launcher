@@ -24,13 +24,13 @@ sealed interface PinnedItem {
 }
 
 /** A quick action an app offers for its icon, such as "Yeni gizli sekme". */
-class AppShortcut(val info: ShortcutInfo, val label: String, val icon: ImageBitmap?)
+class AppShortcut(val info: ShortcutInfo, val label: String, val icon: ImageBitmap?, val packageKey: String = info.`package`)
 
 /**
  * Reads and starts the shortcuts apps publish. Android gives them to the default launcher only;
  * everywhere else the lists come back empty.
  */
-class AppShortcuts(context: Context) {
+class AppShortcuts(context: Context, private val profiles: Profiles) {
 
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
 
@@ -38,7 +38,7 @@ class AppShortcuts(context: Context) {
         val service = launcherApps ?: return@withContext emptyList()
         query(service, app).mapNotNull { info ->
             val label = (info.longLabel?.takeIf { it.isNotBlank() } ?: info.shortLabel)?.toString()?.trim()
-            if (label.isNullOrEmpty()) null else AppShortcut(info, label, icon(service, info))
+            if (label.isNullOrEmpty()) null else AppShortcut(info, label, icon(service, info), app.packageKey)
         }.take(MAX)
     }
 
@@ -50,7 +50,7 @@ class AppShortcuts(context: Context) {
                 LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
                     LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED,
             )
-            service.getShortcuts(query, Process.myUserHandle()).orEmpty()
+            service.getShortcuts(query, profiles.handleOf(app)).orEmpty()
                 // What is only pinned was dropped by the app itself and lives on in another launcher.
                 .filter { it.isEnabled && (it.isDynamic || it.isDeclaredInManifest || !it.isPinned) }
                 // The order Android recommends: the fixed ones first, each group by its own rank.

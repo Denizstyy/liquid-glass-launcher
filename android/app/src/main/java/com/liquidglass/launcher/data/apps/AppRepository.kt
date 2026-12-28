@@ -47,8 +47,8 @@ data class AppsSnapshot(
 @Serializable
 private data class RememberedApps(val madeBy: String, val apps: List<AppInfo>, val dock: List<String>)
 
-/** Launchable apps of the current user, kept in sync with package broadcasts. */
-class AppRepository(context: Context, private val scope: CoroutineScope) {
+/** Launchable apps of the current user and of the phone's other [profiles], kept in sync with package broadcasts. */
+class AppRepository(context: Context, private val scope: CoroutineScope, private val profiles: Profiles) {
 
     private val appContext = context.applicationContext
     private val pm: PackageManager = appContext.packageManager
@@ -57,7 +57,7 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
     private val _state = MutableStateFlow(AppsSnapshot())
     val state: StateFlow<AppsSnapshot> = _state.asStateFlow()
 
-    /** The apps under their own names. */
+    /** The apps under their own names; copies bear the name of the original. */
     private var found: List<AppInfo> = emptyList()
     private var names: Map<String, String> = emptyMap()
     private var categories: Map<String, String> = emptyMap()
@@ -82,13 +82,27 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
 
     private fun AppsSnapshot.with(found: List<AppInfo>): AppsSnapshot {
         val apps = sort(
-            found.map { app ->
+            numbered(found).map { app ->
                 val label = names[app.key] ?: app.label
                 val category = AppCategory.named(categories[app.key]) ?: app.category
                 if (label == app.label && category == app.category) app else app.copy(label = label, category = category)
             },
         )
         return copy(loaded = true, apps = apps, byKey = apps.associateBy { it.key })
+    }
+
+    /** "WhatsApp" next to "WhatsApp" is no choice: a copy becomes "WhatsApp (2)". */
+    private fun numbered(found: List<AppInfo>): List<AppInfo> {
+        val copies = found.filter { it.user != 0L }
+        if (copies.isEmpty()) return found
+        val originals = found.filter { it.user == 0L }.mapTo(HashSet()) { it.packageName }
+        val holders = copies.groupBy { it.packageName }.mapValues { (_, apps) -> apps.map { it.user }.distinct().sorted() }
+        return found.map { app ->
+            if (app.user == 0L || app.packageName !in originals) return@map app
+            val number = holders.getValue(app.packageName).indexOf(app.user) + 2
+            val label = "${app.label} ($number)"
+            app.copy(label = label, ownLabel = label, copyNumber = number)
+        }
     }
 
     private class RawApp(
@@ -146,12 +160,34 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
         mutex.withLock {
             val raw = queryAll() ?: return
             val dock = withContext(Dispatchers.IO) { resolveDefaultDockPackages() }
+            val others = othersNow()
             _state.value = withContext(Dispatchers.Default) {
-                found = raw.map(::classify)
+                found = raw.map(::classify) + others
                 AppsSnapshot(defaultDockPackages = dock).with(found)
             }
             answered = true
             remember()
+        }
+    }
+
+    /** The apps of other profiles; one that does not name them just now keeps those it had. */
+    private suspend fun othersNow(): List<AppInfo> {
+        val had = found.filter { it.user != 0L }
+        val now = withContext(Dispatchers.IO) { profiles.apps() } ?: return had
+        return now.flatMap { (user, apps) -> apps ?: had.filter { it.user == user } }
+    }
+
+    fun onProfilesChanged() {
+        scope.launch {
+            if (!answered) return@launch refreshAll()
+            mutex.withLock {
+                val others = othersNow()
+                _state.value = withContext(Dispatchers.Default) {
+                    found = found.filter { it.user == 0L } + others
+                    _state.value.with(found)
+                }
+                remember()
+            }
         }
     }
 
@@ -182,7 +218,7 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
                     else -> withContext(Dispatchers.IO) { queryLaunchables(pkg) } ?: return@launch
                 }
                 _state.value = withContext(Dispatchers.Default) {
-                    found = found.filterNot { it.packageName == pkg } + fresh.map(::classify)
+                    found = found.filterNot { it.user == 0L && it.packageName == pkg } + fresh.map(::classify)
                     _state.value.with(found)
                 }
                 remember()
@@ -266,7 +302,7 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
         val collator = Collator.getInstance(Locale.forLanguageTag("tr-TR")).apply { strength = Collator.PRIMARY }
         return apps.sortedWith { a, b ->
             val byLabel = collator.compare(a.label, b.label)
-            if (byLabel != 0) byLabel else a.key.compareTo(b.key)
+            if (byLabel != 0) byLabel else compareValuesBy(a, b, { it.user }, { it.key })
         }
     }
 

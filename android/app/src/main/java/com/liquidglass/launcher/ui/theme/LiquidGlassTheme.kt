@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.liquidglass.launcher.model.GlassThemeMode
 import com.liquidglass.launcher.model.LauncherSettings
+import com.liquidglass.launcher.model.PlainGlass
+import com.liquidglass.launcher.ui.widgets.rememberBatterySaver
 
 /** Resolved glass appearance for the current settings and wallpaper. */
 @Immutable
@@ -26,6 +28,8 @@ data class GlassStyle(
     val glassAlpha: Float,
     val rimIntensity: Float,
     val enableNoise: Boolean,
+    /** One even layer instead of blur, refraction, sheen and grain. */
+    val plain: Boolean = false,
     /** Home screen label color (drawn directly on the wallpaper). */
     val labelColor: Color,
     val labelShadow: Color,
@@ -54,7 +58,7 @@ data class GlassStyle(
 
 val LocalGlassStyle = staticCompositionLocalOf { GlassStyle.Default }
 
-fun resolveGlassStyle(settings: LauncherSettings, palette: WallpaperPalette, accent: Color = GlassColors.SystemBlue): GlassStyle {
+fun resolveGlassStyle(settings: LauncherSettings, palette: WallpaperPalette, accent: Color = GlassColors.SystemBlue, plain: Boolean = false): GlassStyle {
     val light = when (settings.themeMode) {
         GlassThemeMode.AUTO_WALLPAPER -> palette.isLight
         GlassThemeMode.DARK_GLASS -> false
@@ -71,7 +75,8 @@ fun resolveGlassStyle(settings: LauncherSettings, palette: WallpaperPalette, acc
         refraction = settings.refractionStrength,
         glassAlpha = settings.glassAlpha,
         rimIntensity = settings.rimIntensity,
-        enableNoise = settings.enableNoise,
+        enableNoise = settings.enableNoise && !plain,
+        plain = plain,
         labelColor = if (veryLightWallpaper) GlassColors.Ink else GlassColors.White,
         labelShadow = if (veryLightWallpaper) Color(0x55FFFFFF) else GlassColors.LabelShadow,
         lightSystemBars = palette.isTopLight && settings.themeMode != GlassThemeMode.DARK_GLASS,
@@ -86,7 +91,12 @@ fun LiquidGlassTheme(
     accent: Color = GlassColors.SystemBlue,
     content: @Composable () -> Unit,
 ) {
-    val style = remember(settings, palette, accent) { resolveGlassStyle(settings, palette, accent) }
+    val plain = when (settings.plainGlass) {
+        PlainGlass.ALWAYS -> true
+        PlainGlass.NEVER -> false
+        PlainGlass.IN_BATTERY_SAVER -> rememberBatterySaver()
+    }
+    val style = remember(settings, palette, accent, plain) { resolveGlassStyle(settings, palette, accent, plain) }
     // A new scheme redraws every text under it, so it is made only when its colours change.
     val colors = remember(style.isLight, style.accent) {
         if (style.isLight) {

@@ -99,7 +99,8 @@ sealed interface Overlay {
     data object None : Overlay
     data object Search : Overlay
     data object Settings : Overlay
-    data object WidgetPicker : Overlay
+    /** [app]: only the widgets of that app. */
+    data class WidgetPicker(val app: AppInfo? = null) : Overlay
     data class RemoveConfirm(val itemId: String) : Overlay
     data object ResetConfirm : Overlay
     data object SettingsResetConfirm : Overlay
@@ -121,6 +122,7 @@ sealed interface Overlay {
     data class ChangeIcon(val appKey: String) : Overlay
     /** The hidden apps, to bring them back. */
     data object HiddenApps : Overlay
+    data object LockedApps : Overlay
     data object Tips : Overlay
     /** The order of the home pages. */
     data object Pages : Overlay
@@ -160,6 +162,8 @@ data class HomeUiState(
     val recentApps: List<AppInfo> = emptyList(),
     /** Quick actions of the app whose menu is open; they arrive just after the menu does. */
     val appShortcuts: List<AppShortcut> = emptyList(),
+    /** The app whose menu is open has widgets to add. */
+    val appHasWidgets: Boolean = false,
     /** Tells what was just done to the home screen, while it can still be undone. */
     val removed: String? = null,
     /** Coming back to the settings from a question they asked is the same visit. */
@@ -205,7 +209,7 @@ sealed interface LauncherEvent {
     /** Asks for the phone's own screen lock, for [HomeViewModel.ownerConfirmed]; [why] is shown with it. */
     data class AskOwner(val why: String) : LauncherEvent
     data class Uninstall(val app: AppInfo) : LauncherEvent
-    data class OpenAppDetails(val packageName: String) : LauncherEvent
+    data class OpenAppDetails(val app: AppInfo) : LauncherEvent
     data class ScrollToPage(val page: Int, val animate: Boolean) : LauncherEvent
     data class StartWidgetBinding(val provider: ComponentName, val page: Int, /** The widget it is for, when it is on the home screen already. */ val itemId: String? = null) : LauncherEvent
     data class ConfigureWidget(val appWidgetId: Int) : LauncherEvent
@@ -527,11 +531,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private fun lockedBy(event: LauncherEvent): String? {
         val locked = _uiState.value.settings.lockedApps
         if (locked.isEmpty()) return null
-        fun of(packageName: String) = locked.firstOrNull { it.substringBefore('/') == packageName }?.let { _uiState.value.apps[it]?.label ?: "Uygulama" }
+        fun of(packageKey: String) = locked.firstOrNull { AppInfo.packageKeyOf(it) == packageKey }?.let { _uiState.value.apps[it]?.label ?: "Uygulama" }
         return when (event) {
             is LauncherEvent.LaunchApp -> event.app.label.takeIf { event.app.key in locked }
             is LauncherEvent.LaunchPinned -> of(event.item.packageName)
-            is LauncherEvent.LaunchShortcut -> of(event.shortcut.info.`package`)
+            is LauncherEvent.LaunchShortcut -> of(event.shortcut.packageKey)
             else -> null
         }
     }
@@ -563,6 +567,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun unlockApp(app: AppInfo) {
         closeAppMenu()
+        unlockListed(app)
+    }
+
+    /** From the list in the settings, which stays open. */
+    fun unlockListed(app: AppInfo) {
         askOwner("${app.label}: kilidi kaldır") { updateSettings { it.copy(lockedApps = it.lockedApps - app.key) } }
     }
 
@@ -840,11 +849,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun openAppMenu(menu: Overlay.AppActions) {
         val app = _uiState.value.apps[menu.appKey] ?: return
-        _uiState.update { it.copy(overlay = menu, appShortcuts = emptyList()) }
+        _uiState.update { it.copy(overlay = menu, appShortcuts = emptyList(), appHasWidgets = false) }
         shortcutsJob?.cancel()
         shortcutsJob = viewModelScope.launch {
             val shortcuts = container.appShortcuts.load(app)
-            _uiState.update { if (it.overlay == menu) it.copy(appShortcuts = shortcuts) else it }
+            // Together, so that the menu grows only once.
+            val widgets = app.user == 0L && widgetHost.offersWidgets(app.packageName)
+            _uiState.update { if (it.overlay == menu) it.copy(appShortcuts = shortcuts, appHasWidgets = widgets) else it }
         }
     }
 
@@ -855,7 +866,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun openAppDetails(app: AppInfo) {
         dismissOverlay()
-        send(LauncherEvent.OpenAppDetails(app.packageName))
+        send(LauncherEvent.OpenAppDetails(app))
     }
 
     fun askNewName(app: AppInfo) {
@@ -988,6 +999,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun openHiddenApps() = _uiState.update { it.copy(overlay = Overlay.HiddenApps) }
 
+    fun openLockedApps() = _uiState.update { it.copy(overlay = Overlay.LockedApps) }
+
     fun editHome() {
         closeAppMenu()
         closeFolder()
@@ -1052,7 +1065,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         dismissOverlay()
         if (app.isSystemApp) {
             send(LauncherEvent.Message("Sistem uygulaması kaldırılamaz. Uygulama ayrıntıları açılıyor."))
-            send(LauncherEvent.OpenAppDetails(app.packageName))
+            send(LauncherEvent.OpenAppDetails(app))
         } else {
             send(LauncherEvent.Uninstall(app))
         }
@@ -1200,9 +1213,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         _uiState.update { it.copy(overlay = Overlay.Settings, settingsVisit = SettingsVisit(it.settingsVisit.number + 1, section)) }
     }
 
-    fun openWidgetPicker() {
+    fun openWidgetPicker(of: AppInfo? = null) {
         closeFolder()
-        _uiState.update { it.copy(overlay = Overlay.WidgetPicker) }
+        _uiState.update { it.copy(overlay = Overlay.WidgetPicker(of)) }
         viewModelScope.launch {
             val providers = widgetHost.installedProviders()
             _uiState.update { it.copy(widgetProviders = providers) }
@@ -1232,7 +1245,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 send(LauncherEvent.HideKeyboard)
             }
             // Asked from the settings, so "no" goes back there.
-            Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm, Overlay.HiddenApps, Overlay.Tips, is Overlay.LocalBackups -> _uiState.update { it.copy(overlay = Overlay.Settings) }
+            Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm, Overlay.HiddenApps, Overlay.LockedApps, Overlay.Tips, is Overlay.LocalBackups -> _uiState.update { it.copy(overlay = Overlay.Settings) }
             is Overlay.ScreenLockAccess -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
             is Overlay.AppActions -> _uiState.update { it.copy(overlay = if (overlay.fromSearch) Overlay.Search else Overlay.None) }
             else -> _uiState.update { it.copy(overlay = Overlay.None) }
@@ -1596,7 +1609,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun openSuggestion(suggestion: CodeSuggestion) = send(LauncherEvent.OpenUrl(suggestion.url))
 
     private fun buildCodeTools(apps: List<AppInfo>): CodeToolbox<AppInfo> =
-        CodeTools.build(apps, CodeSuggestions.android) { app ->
+        CodeTools.build(apps.filter { it.user == 0L }, CodeSuggestions.android) { app ->
             CodeApp(id = app.packageName, name = app.label, isGame = app.category == AppCategory.GAMES)
         }
 
