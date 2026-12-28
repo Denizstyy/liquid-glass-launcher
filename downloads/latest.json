@@ -1,12 +1,12 @@
 {
-  "versionCode": 61,
-  "versionName": "1.58.0",
+  "versionCode": 62,
+  "versionName": "1.59.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "c746a20efe5d1b129c84aeadcc8f9228bbf4aeebdd9d44beb3c977710354ad09",
+  "apkSha256": "dd659ba230ed02b1ae963c86be1cb80bb66d91afca77e0b7ef911b5a6fd05727",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "Yeni \"Kişiler\" araç takımı sık aradıklarınızı ana ekrana koyar. Kilit ekranındaki bildirimler artık Android'deki gizlilik ayarınıza uyar; önce çoğu gereksiz yere \"İçerik gizli\" diye çıkıyordu. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "Kilit ekranında seçtiğiniz uygulamaların bildirim içeriği gizlenebilir. Çalışma araç takımı bugün ve bu hafta ne kadar çalıştığınızı yazar. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }

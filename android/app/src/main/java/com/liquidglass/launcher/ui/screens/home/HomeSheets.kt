@@ -323,14 +323,14 @@ fun HiddenAppsSheet(apps: List<AppInfo>, onShow: (AppInfo) -> Unit, onDismiss: (
     onDismiss = onDismiss,
 )
 
-/** Which apps the focus mode asks about. */
+/** Which apps something holds for, such as the questions of the focus mode. */
 @Composable
-fun FocusAppsSheet(apps: List<AppInfo>, chosen: List<String>, onToggle: (AppInfo) -> Unit, onDismiss: () -> Unit) {
+fun ChosenAppsSheet(title: String, apps: List<AppInfo>, chosen: List<String>, onToggle: (AppInfo) -> Unit, onDismiss: () -> Unit) {
     val style = LocalGlassStyle.current
     // The chosen ones first; nothing moves while the sheet is open.
     val shown = remember { apps.sortedByDescending { it.key in chosen } }
     GlassAlert(onDismiss) {
-        Text("Odakta sorulacak uygulamalar", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
             items(shown, key = { it.key }) { app -> GlassSwitchRow(app.label, checked = app.key in chosen, onCheckedChange = { onToggle(app) }) }
         }

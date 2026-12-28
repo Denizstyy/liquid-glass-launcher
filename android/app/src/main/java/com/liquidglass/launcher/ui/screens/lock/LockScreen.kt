@@ -295,7 +295,7 @@ fun LockScreen(
                     } else {
                         val hidden = model.settings.lockNotificationPrivacy == LockNotificationPrivacy.HIDDEN
                         // What only the owner may open is not read out to others here.
-                        val locked = model.settings.lockedApps.map(AppInfo::packageKeyOf)
+                        val locked = (model.settings.lockedApps + model.settings.lockPrivateApps).map(AppInfo::packageKeyOf)
                         groups.forEach { group ->
                             val open = group.items.size == 1 || group.packageName in opened
                             items(if (open) group.items else group.items.take(1), key = { it.key }) { n ->

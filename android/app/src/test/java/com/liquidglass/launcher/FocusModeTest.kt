@@ -1,5 +1,7 @@
 package com.liquidglass.launcher
 
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
@@ -35,6 +37,12 @@ class FocusModeTest : LauncherFlows() {
         picture("focus-apps")
         tap("Oyun 1")
         assertEquals(listOf(appOf("Oyun 1").key), vm.uiState.value.settings.focusApps)
+        vm.dismissOverlay()
+        assertEquals(Overlay.Settings, vm.uiState.value.overlay)
+        vm.openLockPrivateApps()
+        settle()
+        tap("Oyun 2")
+        assertEquals(listOf(appOf("Oyun 2").key), vm.uiState.value.settings.lockPrivateApps)
         vm.dismissOverlay()
         assertEquals(Overlay.Settings, vm.uiState.value.overlay)
         vm.dismissOverlay()
@@ -101,6 +109,13 @@ class FocusModeTest : LauncherFlows() {
         vm.dismissOverlay()
         settle()
         tap("Bitir")
+        settle()
+        assertEquals("nothing was done yet", emptyMap<Long, Int>(), vm.uiState.value.settings.studied)
+        val today = java.time.LocalDate.now().toEpochDay()
+        vm.updateSettings { it.copy(studied = mapOf(today - 1 to 60, today to 70)) }
+        settle()
+        rule.onNodeWithText("Bugün 1 sa 10 dk, 7 günde 2 sa 10 dk").assertIsDisplayed()
+        picture("study-done")
         vm.onAppTap(appOf("Oyun 1"), null)
         settle()
         assertEquals(listOf("com.example.game1"), started())

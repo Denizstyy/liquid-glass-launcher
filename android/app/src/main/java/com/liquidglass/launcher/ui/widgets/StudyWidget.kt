@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.widgets
 
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,7 +39,7 @@ import kotlinx.coroutines.delay
 
 /** Until when there is work to do (0 for none), how many apps ask first meanwhile, and what the buttons do. */
 @Immutable
-data class Study(val until: Long = 0, val apps: Int = 0, val onStart: (minutes: Int) -> Unit = {}, val onStop: () -> Unit = {}, val onApps: () -> Unit = {})
+data class Study(val until: Long = 0, val apps: Int = 0, val onStart: (minutes: Int) -> Unit = {}, val onStop: () -> Unit = {}, val onApps: () -> Unit = {}, val studied: Map<Long, Int> = emptyMap())
 
 val LocalStudy = compositionLocalOf { Study() }
 
@@ -58,7 +59,13 @@ internal fun StudyWidget(modifier: Modifier) {
     }
     GlassSurface(modifier = modifier, shape = RoundedCornerShape(26.dp), pressScaleFactor = 1f) {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceEvenly) {
-            Text(if (left > 0) "Çalışıyorsun" else "Çalışma · dakika", color = style.accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            val summary = StudyTime.summary(study.studied, left, java.time.LocalDate.now().toEpochDay())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (left > 0) "Çalışıyorsun" else if (summary != null) "Çalışma" else "Çalışma · dakika", color = style.accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                summary?.let {
+                    Text(it, Modifier.weight(1f).padding(start = 10.dp), color = style.secondaryContent, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+                }
+            }
             if (left > 0) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("$left dk", Modifier.weight(1f), color = style.content, style = MaterialTheme.typography.headlineMedium, maxLines = 1, softWrap = false)

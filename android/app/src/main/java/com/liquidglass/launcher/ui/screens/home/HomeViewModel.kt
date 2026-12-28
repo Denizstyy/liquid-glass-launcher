@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.tini.Words
 import com.liquidglass.launcher.model.Habits
 import com.liquidglass.launcher.model.Person
 import com.liquidglass.launcher.model.People
@@ -159,6 +160,7 @@ sealed interface Overlay {
     data class FolderApps(val folderId: String) : Overlay
     data object Wallpapers : Overlay
     data class FocusApps(val fromSettings: Boolean = true) : Overlay
+    data object LockPrivateApps : Overlay
     /** The focus mode holds back [app]. */
     data class FocusAsk(val app: String, val why: String) : Overlay
     data object Tips : Overlay
@@ -357,6 +359,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         }
 
         override fun answer(text: String): ControlResult? {
+            if (StudyTime.isAsked(Words.fold(text).trim('?', '.', '!', ' '))) {
+                val settings = _uiState.value.settings
+                val done = StudyTime.summary(settings.studied, StudyTime.minutesLeft(settings.studyUntil, System.currentTimeMillis()), java.time.LocalDate.now().toEpochDay())
+                return ControlResult(if (done == null) "Bu hafta Çalışma widget'ıyla tuttuğum bir süre yok." else "$done çalıştın.")
+            }
             HomeLists.focusAsked(text)?.let { mode ->
                 updateSettings { it.copy(focusMode = mode) }
                 return ControlResult(
@@ -587,13 +594,14 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private suspend fun onAppsChanged(snapshot: AppsSnapshot) {
         // An app stays hidden, and keeps the name it was given, when its launcher entry is renamed.
         val own = _uiState.value.settings
-        val heirs = LayoutEngine.heirsOf(own.hiddenApps + own.lockedApps + own.focusApps + own.appNames.keys + own.appIcons.keys + own.appCategories.keys, _uiState.value.layout.knownAppKeys, snapshot.byKey.keys)
+        val heirs = LayoutEngine.heirsOf(own.hiddenApps + own.lockedApps + own.focusApps + own.lockPrivateApps + own.appNames.keys + own.appIcons.keys + own.appCategories.keys, _uiState.value.layout.knownAppKeys, snapshot.byKey.keys)
         if (heirs.isNotEmpty()) {
             updateSettings {
                 it.copy(
                     hiddenApps = it.hiddenApps.map { key -> heirs[key] ?: key },
                     lockedApps = it.lockedApps.map { key -> heirs[key] ?: key },
                     focusApps = it.focusApps.map { key -> heirs[key] ?: key },
+                    lockPrivateApps = it.lockPrivateApps.map { key -> heirs[key] ?: key },
                     appNames = it.appNames.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, name) -> (heirs[key] ?: key) to name },
                     appCategories = it.appCategories.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, category) -> (heirs[key] ?: key) to category },
                     appIcons = it.appIcons.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, icon) -> (heirs[key] ?: key) to icon },
@@ -675,13 +683,15 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     /** The clock app keeps the time too and rings at the end; the launcher may not be running then. */
     fun startStudy(minutes: Int) {
-        updateSettings { it.copy(studyUntil = StudyTime.endOf(minutes, System.currentTimeMillis())) }
+        val today = java.time.LocalDate.now().toEpochDay()
+        updateSettings { it.copy(studyUntil = StudyTime.endOf(minutes, System.currentTimeMillis()), studied = StudyTime.started(it.studied, minutes, today)) }
         val ring = DirectAction.Timer(minutes * 60).intent().putExtra(AlarmClock.EXTRA_SKIP_UI, true).putExtra(AlarmClock.EXTRA_MESSAGE, "Çalışma")
         send(LauncherEvent.StartIntent(ring, "Saat uygulaması bulunamadı; süre bitince zil çalmaz"))
     }
 
     fun stopStudy() {
-        updateSettings { it.copy(studyUntil = 0) }
+        val now = System.currentTimeMillis()
+        updateSettings { it.copy(studyUntil = 0, studied = StudyTime.stopped(it.studied, StudyTime.minutesLeft(it.studyUntil, now))) }
         send(LauncherEvent.Message("Zil çalmasın dersen saat uygulamasındaki zamanlayıcıyı da durdur"))
     }
 
@@ -1311,6 +1321,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         it.copy(dailyWallpaper = on, backdropSource = if (on) BackdropSource.SYSTEM_WALLPAPER else it.backdropSource)
     }
 
+    fun openLockPrivateApps() = _uiState.update { it.copy(overlay = Overlay.LockPrivateApps) }
+
+    fun toggleLockPrivateApp(app: AppInfo) =
+        updateSettings { it.copy(lockPrivateApps = if (app.key in it.lockPrivateApps) it.lockPrivateApps - app.key else it.lockPrivateApps + app.key) }
+
     fun openFocusApps() = _uiState.update { it.copy(overlay = Overlay.FocusApps()) }
 
     fun openStudyApps() = _uiState.update { it.copy(overlay = Overlay.FocusApps(fromSettings = false)) }
@@ -1591,7 +1606,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 send(LauncherEvent.HideKeyboard)
             }
             // Asked from the settings, so "no" goes back there.
-            Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm, Overlay.HiddenApps, Overlay.LockedApps, Overlay.Wallpapers, Overlay.Tips, is Overlay.LocalBackups -> _uiState.update { it.copy(overlay = Overlay.Settings) }
+            Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm, Overlay.HiddenApps, Overlay.LockedApps, Overlay.LockPrivateApps, Overlay.Wallpapers, Overlay.Tips, is Overlay.LocalBackups -> _uiState.update { it.copy(overlay = Overlay.Settings) }
             is Overlay.WhatsNew -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
             is Overlay.FocusApps -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
             is Overlay.ScreenLockAccess -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
@@ -1730,7 +1745,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val before = _uiState.value
         viewModelScope.launch { remember(always = true, before) }
         // Hidden and renamed apps are the user's own work, like the folders; a reset must not show what was hidden.
-        updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked, hiddenApps = it.hiddenApps, lockedApps = it.lockedApps, focusApps = it.focusApps, appNames = it.appNames, appIcons = it.appIcons, appCategories = it.appCategories) }
+        updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked, hiddenApps = it.hiddenApps, lockedApps = it.lockedApps, focusApps = it.focusApps, lockPrivateApps = it.lockPrivateApps, studied = it.studied, appNames = it.appNames, appIcons = it.appIcons, appCategories = it.appCategories) }
         _uiState.update { it.copy(overlay = Overlay.Settings) }
         send(LauncherEvent.Message("Ayarlar varsayılana döndürüldü"))
     }

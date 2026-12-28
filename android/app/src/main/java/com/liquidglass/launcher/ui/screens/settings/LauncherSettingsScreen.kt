@@ -103,6 +103,7 @@ fun LauncherSettingsScreen(
     onHiddenApps: () -> Unit = {},
     onLockedApps: () -> Unit = {},
     onFocusApps: () -> Unit = {},
+    onLockPrivateApps: () -> Unit = {},
     onWallpapers: () -> Unit = {},
     onTips: () -> Unit = {},
     onNews: () -> Unit = {},
@@ -517,7 +518,7 @@ fun LauncherSettingsScreen(
                             )
                             Text(
                                 text = when (settings.lockNotificationPrivacy) {
-                                    LockNotificationPrivacy.FULL -> "Başlık ve metin kilit ekranında okunur."
+                                    LockNotificationPrivacy.FULL -> "Başlık ve metin kilit ekranında okunur; Android'in kendi ayarında gizlediklerin gizli kalır."
                                     LockNotificationPrivacy.HIDDEN -> "Yalnızca uygulamanın adı ve saati görünür."
                                     LockNotificationPrivacy.COUNT -> "Kaç bildirim olduğu yazar; hangi uygulamalardan geldiği görünmez."
                                 },
@@ -525,6 +526,9 @@ fun LauncherSettingsScreen(
                                 color = style.secondaryContent,
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
                             )
+                        }
+                        if (settings.lockShowNotifications && settings.lockNotificationPrivacy == LockNotificationPrivacy.FULL) {
+                            GlassActionRow("İçeriği gizlenecek uygulamalar", onLockPrivateApps, glyph = Glyph.Hidden, trailing = settings.lockPrivateApps.size.takeIf { it > 0 }?.toString() ?: "Seç")
                         }
                         GlassSwitchRow(
                             label = "Medya kontrollerini göster",

@@ -73,13 +73,13 @@ class LockPrivacyTest {
         val items = listOf("com.example.a" to "Ayşe", "10:com.example.a" to "Kopya", "com.example.b" to "Banka").mapIndexed { i, (app, title) ->
             LockNotification("k$i", app, "Uygulama $i", title, "Gizli metin $i", now, redacted = false)
         }
-        val settings = LauncherSettings(lockNotificationPrivacy = LockNotificationPrivacy.FULL, lockedApps = listOf("com.example.a/com.example.a.Main"))
+        val settings = LauncherSettings(lockNotificationPrivacy = LockNotificationPrivacy.FULL, lockedApps = listOf("com.example.a/com.example.a.Main"), lockPrivateApps = listOf("com.example.b/com.example.b.Main"))
         val model = LockScreenModel(settings, false, NotificationsState(connected = true, lockItems = items), null, emptyMap(), false, false, false)
         rule.setContent { LockScreen(model, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
         count("Ayşe", 0)
-        count("İçerik gizli", 1)
+        count("İçerik gizli", 2)
         count("Kopya", 1)
-        count("Banka", 1)
+        count("Banka", 0)
     }
 
     @Test fun onlyTheNumberIsLeft() {

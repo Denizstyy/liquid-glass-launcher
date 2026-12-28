@@ -38,14 +38,14 @@ object PhoneBackup {
      */
     val KEYS = setOf(
         "blurIntensity", "refractionStrength", "glassAlpha", "rimIntensity", "gridPreset", "iconScale", "iconShape", "iconLook",
-        "showLabels", "labelScale", "labelColor", "iconPackPackage", "accentColor", "themeMode", "backdropSource", "enableNoise", "plainGlass", "notificationBadges", "badgeStyle", "doubleTapLock", "focusMode", "focusApps", "doubleTap",
+        "showLabels", "labelScale", "labelColor", "iconPackPackage", "accentColor", "themeMode", "backdropSource", "enableNoise", "plainGlass", "notificationBadges", "badgeStyle", "doubleTapLock", "focusMode", "focusApps", "lockPrivateApps", "doubleTap",
         "lockScreenEnabled",
         "lockShowNotifications", "lockNotificationPrivacy", "lockShowMedia", "lockClockStyle", "lockClockFont", "lockClockSize", "lockClockLayout",
         "lockClockColor", "lockTint", "lockDim", "lockShowDate", "lockShowInfoChips", "lockShowToday", "lockShowShortcuts", "lockMessage",
         "motionLevel", "pageTransition", "assistantEnabled", "tiniKeepLoaded", "autoUpdate",
         "dockStyle", "dockIconScale", "swipeUpLibrary", "swipeDown", "autoRotate", "appNames", "appIcons", "appCategories", "lockLayout", "addNewApps", "remindTodos", "worldCities", "searchAnswers", "searchPhoneSettings", "searchShortcuts", "searchRecents", "searchWeb", "webEngine", "haptics", "dailyWallpaper",
     )
-    val LEFT_OUT = setOf("codeMode", "studyUntil", "wallpaperPermissionAsked", "hiddenApps", "lockedApps")
+    val LEFT_OUT = setOf("codeMode", "studyUntil", "studied", "wallpaperPermissionAsked", "hiddenApps", "lockedApps")
 
     fun create(
         settings: LauncherSettings,
@@ -72,7 +72,7 @@ object PhoneBackup {
 
     private fun LauncherSettings.withoutHiddenApps(): LauncherSettings {
         val hidden = hiddenApps.toSet()
-        return copy(appNames = appNames - hidden, appIcons = appIcons - hidden, appCategories = appCategories - hidden, focusApps = focusApps - hidden)
+        return copy(appNames = appNames - hidden, appIcons = appIcons - hidden, appCategories = appCategories - hidden, focusApps = focusApps - hidden, lockPrivateApps = lockPrivateApps - hidden)
     }
 
     /** @throws BackupException when the backup's layout is damaged beyond single items. */
