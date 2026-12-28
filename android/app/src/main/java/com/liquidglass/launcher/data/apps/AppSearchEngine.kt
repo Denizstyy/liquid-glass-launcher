@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.data.apps
 
+import com.liquidglass.launcher.data.search.HomeNote
 import androidx.compose.runtime.Immutable
 import com.liquidglass.launcher.data.search.DirectAction
 import com.liquidglass.launcher.data.search.LauncherSetting
@@ -21,8 +22,9 @@ data class SearchResults(
     val phoneSettings: List<PhoneSetting> = emptyList(),
     val launcherSettings: List<LauncherSetting> = emptyList(),
     val shortcuts: List<AppShortcut> = emptyList(),
+    val notes: List<HomeNote> = emptyList(),
 ) {
-    val isEmpty: Boolean get() = bestMatch == null && answer == null && direct.isEmpty() && phoneSettings.isEmpty() && launcherSettings.isEmpty() && shortcuts.isEmpty()
+    val isEmpty: Boolean get() = bestMatch == null && answer == null && direct.isEmpty() && phoneSettings.isEmpty() && launcherSettings.isEmpty() && shortcuts.isEmpty() && notes.isEmpty()
 
     companion object {
         val Empty = SearchResults()

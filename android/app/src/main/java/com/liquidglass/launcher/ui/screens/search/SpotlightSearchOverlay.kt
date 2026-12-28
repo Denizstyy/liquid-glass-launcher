@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.search
 
+import com.liquidglass.launcher.data.search.HomeNote
 import com.liquidglass.launcher.ui.screens.home.ShortcutRow
 import com.liquidglass.launcher.data.apps.AppShortcut
 import com.liquidglass.launcher.ui.components.sheetWidth
@@ -107,6 +108,7 @@ fun SpotlightSearchOverlay(
     onCopyAnswer: (SearchAnswer) -> Unit = {},
     onDirect: (DirectAction) -> Unit = {},
     onShortcut: (AppShortcut) -> Unit = {},
+    onNote: (HomeNote) -> Unit = {},
     onPhoneSetting: (PhoneSetting) -> Unit = {},
     onLauncherSetting: (LauncherSetting) -> Unit = {},
     assistantEnabled: Boolean = false,
@@ -294,6 +296,13 @@ fun SpotlightSearchOverlay(
                     item(key = "shortcuts") {
                         GlassSection(title = "Kısayollar", modifier = Modifier.animateItem()) {
                             results.shortcuts.forEach { ShortcutRow(it, onClick = { onShortcut(it) }, showApp = true) }
+                        }
+                    }
+                }
+                if (results.notes.isNotEmpty() && query.isNotBlank()) {
+                    item(key = "notes") {
+                        GlassSection(title = "Notların", modifier = Modifier.animateItem()) {
+                            results.notes.forEach { GlassActionRow(label = it.text, onClick = { onNote(it) }, glyph = Glyph.Pencil, trailing = it.place) }
                         }
                     }
                 }
