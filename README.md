@@ -2,9 +2,13 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.41.0 ile gelenler
+## Android 1.42.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **"Kontroller" widget'ı:** fener, titreşim, Wi-Fi, ekranı kilitleme, Bluetooth, ses, kamera ve alarmlar ana ekranda birer düğme. Fener ve titreşim yanıkken renklenir. Widget küçülünce en çok kullanılanlar kalır. Android, Wi-Fi ve Bluetooth'u uygulamaların açıp kapatmasına izin vermediği için bu ikisi ilgili ayarı açar.
+
+### 1.41.0 ile gelmişti
 
 - **Güncellemeler artık gerçekten kendiliğinden iner:** "Otomatik güncelleme" açıkken yeni sürümün Wi-Fi'da kendisi inmesi gerekiyordu, ama eksik bir izin yüzünden hiç inmiyordu. Bu sürümden sonra yalnızca yüklemeyi onaylamanız yeterli. Mobil veride yine siz istemeden inmez.
 - **Tini'nin yanıtını rahat okuma:** yanıt yazılırken yukarı kaydırınca sohbet sizi yeniden en alta götürmez; aşağı inince ya da yeni bir şey sorunca yine sonu izler. Ekran okuyucu sohbeti artık tek parça değil, ileti ileti okur.

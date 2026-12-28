@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 enum class Glyph {
     Search, Plus, Minus, Close, Gear, Check, Trash, Grid, Bolt, List, Wallpaper, Home, Widget,
     Play, Pause, Next, Previous, Flashlight, Camera, LockClosed, LockOpen, Alarm, Music, Bell,
-    Sparkle, Send, Stop, Key, Pencil, Hidden, Up, Down, Left, Right, Phone, Mail,
+    Sparkle, Send, Stop, Key, Pencil, Hidden, Up, Down, Left, Right, Phone, Mail, Wifi, Bluetooth, Volume,
 }
 
 @Composable
@@ -36,6 +36,40 @@ fun GlassGlyph(glyph: Glyph, color: Color, modifier: Modifier = Modifier, size: 
                 val c = Offset(w * 0.42f, h * 0.42f)
                 drawCircle(color, r, c, style = stroke)
                 drawLine(color, Offset(c.x + r * 0.72f, c.y + r * 0.72f), Offset(w * 0.9f, h * 0.9f), sw, StrokeCap.Round)
+            }
+            Glyph.Wifi -> {
+                val c = Offset(w / 2, h * 0.8f)
+                drawCircle(color, w * 0.07f, c)
+                for (r in listOf(0.28f, 0.5f, 0.72f)) {
+                    drawArc(color, 225f, 90f, useCenter = false, topLeft = Offset(c.x - w * r, c.y - w * r), size = Size(w * r * 2, w * r * 2), style = stroke)
+                }
+            }
+            Glyph.Bluetooth -> drawPath(
+                Path().apply {
+                    moveTo(w * 0.26f, h * 0.3f)
+                    lineTo(w * 0.72f, h * 0.7f)
+                    lineTo(w / 2, h * 0.92f)
+                    lineTo(w / 2, h * 0.08f)
+                    lineTo(w * 0.72f, h * 0.3f)
+                    lineTo(w * 0.26f, h * 0.7f)
+                },
+                color, style = stroke,
+            )
+            Glyph.Volume -> {
+                drawPath(
+                    Path().apply {
+                        moveTo(w * 0.08f, h * 0.38f)
+                        lineTo(w * 0.26f, h * 0.38f)
+                        lineTo(w * 0.5f, h * 0.18f)
+                        lineTo(w * 0.5f, h * 0.82f)
+                        lineTo(w * 0.26f, h * 0.62f)
+                        lineTo(w * 0.08f, h * 0.62f)
+                        close()
+                    },
+                    color, style = stroke,
+                )
+                drawArc(color, -45f, 90f, useCenter = false, topLeft = Offset(w * 0.42f, h * 0.34f), size = Size(w * 0.32f, h * 0.32f), style = stroke)
+                drawArc(color, -45f, 90f, useCenter = false, topLeft = Offset(w * 0.32f, h * 0.2f), size = Size(w * 0.6f, h * 0.6f), style = stroke)
             }
             Glyph.Plus -> {
                 drawLine(color, Offset(w / 2, h * 0.15f), Offset(w / 2, h * 0.85f), sw, StrokeCap.Round)

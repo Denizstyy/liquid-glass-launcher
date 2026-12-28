@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.ui.widgets.LocalLockScreen
+import com.liquidglass.launcher.lock.ScreenLockService
 import com.liquidglass.launcher.model.AccentColor
 import com.liquidglass.launcher.ui.widgets.LocalWidgetText
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -453,6 +455,7 @@ fun HomeScreen(
             LocalWorldCities provides state.settings.worldCities,
             LocalAppSuggestions provides suggestions,
             LocalWidgetText provides viewModel::setWidgetText,
+            LocalLockScreen provides if (ScreenLockService.SUPPORTED) viewModel::lockNow else null,
             LocalNotificationHub provides viewModel.notificationHub,
             LocalBadgeStyle provides state.settings.badgeStyle,
             LocalNotificationBadges provides if (state.settings.notificationBadges) notifications.badges else emptyMap(),
