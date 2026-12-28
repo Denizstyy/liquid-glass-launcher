@@ -4,6 +4,10 @@ import androidx.compose.runtime.Composable
 
 /** What each release brought, newest first. A test keeps the first one at the version being built. */
 internal val NEWS: List<Pair<String, List<Tip>>> = listOf(
+    "1.56.0" to listOf(
+        Tip("Çalışma widget'ı", "25, 45 ya da 60 dakika seç: süre bitene kadar dikkat dağıtan uygulamalar açılmadan önce sorar, sonunda saat uygulaman çalar."),
+        Tip("Takvim simgesi günü gösterir", "Takvim uygulaması ya da ikon paketin destekliyorsa simgede bugünün sayısı yazar."),
+    ),
     "1.55.0" to listOf(
         Tip("Arama okula yardım eder", "Aramaya yaz: ortalama 70 85 90, ebob 12 18, çarpanlar 360, 3x+5=20, zar at, kura Ali, Ayşe."),
         Tip("Fotoğraf widget'ı", "Galerinden seçtiğin bir resim ana ekranda cam çerçevede durur. Widget ekle, Fotoğraf."),

@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.model.StudyTime
 import com.liquidglass.launcher.model.BackdropSource
 import com.liquidglass.launcher.customize.GlassWallpaper
 import com.liquidglass.launcher.reminder.TodoReminder
@@ -153,7 +154,7 @@ sealed interface Overlay {
     /** Choosing what else goes into an open folder. */
     data class FolderApps(val folderId: String) : Overlay
     data object Wallpapers : Overlay
-    data object FocusApps : Overlay
+    data class FocusApps(val fromSettings: Boolean = true) : Overlay
     /** The focus mode holds back [app]. */
     data class FocusAsk(val app: String, val why: String) : Overlay
     data object Tips : Overlay
@@ -632,10 +633,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun heldBack(event: LauncherEvent): Boolean {
         val settings = _uiState.value.settings
-        if (settings.focusMode == FocusMode.OFF) return false
+        val studying = StudyTime.minutesLeft(settings.studyUntil, System.currentTimeMillis())
+        if (settings.focusMode == FocusMode.OFF && studying == 0) return false
         val app = appOpenedBy(event, settings.focusApps) ?: return false
         if (focusPass?.let { (name, until) -> name == app && SystemClock.elapsedRealtime() < until } == true) return false
-        val why = if (settings.focusMode == FocusMode.ON) "Odak modu açık" else "Şu an ${lessonNow() ?: return false} dersindesin"
+        val why = if (studying > 0) "Çalışmanın bitmesine $studying dk var" else if (settings.focusMode == FocusMode.ON) "Odak modu açık" else "Şu an ${lessonNow() ?: return false} dersindesin"
         afterFocus = {
             focusPass = app to SystemClock.elapsedRealtime() + FOCUS_PASS_MS
             send(event)
@@ -643,6 +645,18 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         closeSearch()
         _uiState.update { it.copy(overlay = Overlay.FocusAsk(app, why)) }
         return true
+    }
+
+    /** The clock app keeps the time too and rings at the end; the launcher may not be running then. */
+    fun startStudy(minutes: Int) {
+        updateSettings { it.copy(studyUntil = StudyTime.endOf(minutes, System.currentTimeMillis())) }
+        val ring = DirectAction.Timer(minutes * 60).intent().putExtra(AlarmClock.EXTRA_SKIP_UI, true).putExtra(AlarmClock.EXTRA_MESSAGE, "Çalışma")
+        send(LauncherEvent.StartIntent(ring, "Saat uygulaması bulunamadı; süre bitince zil çalmaz"))
+    }
+
+    fun stopStudy() {
+        updateSettings { it.copy(studyUntil = 0) }
+        send(LauncherEvent.Message("Zil çalmasın dersen saat uygulamasındaki zamanlayıcıyı da durdur"))
     }
 
     private fun lessonNow(): String? {
@@ -737,7 +751,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO, BuiltInWidgetType.TIMETABLE, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
         BuiltInWidgetType.PHOTO -> pickPhoto(widget.id)
         BuiltInWidgetType.PHONE_STATE -> send(LauncherEvent.StartIntent(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS), "Depolama ayarı açılamadı"))
-        BuiltInWidgetType.MEDIA, BuiltInWidgetType.SUGGESTIONS, BuiltInWidgetType.CONTROLS, BuiltInWidgetType.TIMERS -> Unit
+        BuiltInWidgetType.MEDIA, BuiltInWidgetType.SUGGESTIONS, BuiltInWidgetType.CONTROLS, BuiltInWidgetType.TIMERS, BuiltInWidgetType.STUDY -> Unit
     }
 
     /** Adds a city to the world clock or takes it off; a full clock takes no more. */
@@ -1236,7 +1250,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun openFocusApps() = _uiState.update { it.copy(overlay = Overlay.FocusApps) }
+    fun openFocusApps() = _uiState.update { it.copy(overlay = Overlay.FocusApps()) }
+
+    fun openStudyApps() = _uiState.update { it.copy(overlay = Overlay.FocusApps(fromSettings = false)) }
 
     fun openLockedApps() = _uiState.update { it.copy(overlay = Overlay.LockedApps) }
 
@@ -1513,8 +1529,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 send(LauncherEvent.HideKeyboard)
             }
             // Asked from the settings, so "no" goes back there.
-            Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm, Overlay.HiddenApps, Overlay.LockedApps, Overlay.FocusApps, Overlay.Wallpapers, Overlay.Tips, is Overlay.LocalBackups -> _uiState.update { it.copy(overlay = Overlay.Settings) }
+            Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm, Overlay.HiddenApps, Overlay.LockedApps, Overlay.Wallpapers, Overlay.Tips, is Overlay.LocalBackups -> _uiState.update { it.copy(overlay = Overlay.Settings) }
             is Overlay.WhatsNew -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
+            is Overlay.FocusApps -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
             is Overlay.ScreenLockAccess -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
             is Overlay.AppActions -> _uiState.update { it.copy(overlay = if (overlay.fromSearch) Overlay.Search else Overlay.None) }
             else -> _uiState.update { it.copy(overlay = Overlay.None) }

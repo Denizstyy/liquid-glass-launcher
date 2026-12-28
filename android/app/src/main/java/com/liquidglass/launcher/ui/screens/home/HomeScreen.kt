@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.ui.widgets.Study
+import com.liquidglass.launcher.ui.widgets.LocalStudy
 import com.liquidglass.launcher.ui.widgets.LocalPhotos
 import com.liquidglass.launcher.ui.screens.settings.WallpapersSheet
 import com.liquidglass.launcher.ui.widgets.LocalHomeLists
@@ -463,6 +465,9 @@ fun HomeScreen(
             LocalWidgetText provides viewModel::setWidgetText,
             LocalPhotos provides viewModel.photos,
             LocalHomeLists provides remember(state.layout) { LayoutEngine.widgets(state.layout).filterIsInstance<HomeItem.BuiltInWidget>() },
+            LocalStudy provides remember(state.settings.studyUntil, state.settings.focusApps) {
+                Study(state.settings.studyUntil, state.settings.focusApps.size, viewModel::startStudy, viewModel::stopStudy, viewModel::openStudyApps)
+            },
             LocalLockScreen provides if (ScreenLockService.SUPPORTED) viewModel::lockNow else null,
             LocalNotificationHub provides viewModel.notificationHub,
             LocalBadgeStyle provides state.settings.badgeStyle,
@@ -979,7 +984,7 @@ fun HomeScreen(
                 ) {
                     HiddenAppsSheet(state.settings.hiddenApps.mapNotNull(state.apps::get), viewModel::unhideApp, viewModel::dismissOverlay)
                 }
-                AnimatedVisibility(visible = state.overlay == Overlay.FocusApps, enter = sheetEnter(motion), exit = sheetExit(motion)) {
+                AnimatedVisibility(visible = state.overlay is Overlay.FocusApps, enter = sheetEnter(motion), exit = sheetExit(motion)) {
                     FocusAppsSheet(state.allApps, state.settings.focusApps, viewModel::toggleFocusApp, viewModel::dismissOverlay)
                 }
                 AnimatedVisibility(visible = state.overlay is Overlay.FocusAsk, enter = sheetEnter(motion), exit = sheetExit(motion)) {

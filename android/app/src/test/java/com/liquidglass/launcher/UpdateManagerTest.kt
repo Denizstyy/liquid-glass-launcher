@@ -243,4 +243,20 @@ class UpdateManagerTest {
         home.checkIfDue(autoDownload = true)
         home.await { it is UpdateState.ReadyToInstall }
     }
+
+    @Test fun anAutomaticCheckWithoutInternetKeepsTheDownloadedUpdate() {
+        val m = manager()
+        m.checkNow()
+        m.await { it is UpdateState.Available }
+        m.download()
+        val ready = m.await { it is UpdateState.ReadyToInstall }
+        ApplicationProvider.getApplicationContext<android.content.Context>().getSharedPreferences("updates", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        manifest = "{bozuk"
+        val before = fetches
+        m.checkIfDue(autoDownload = true)
+        val until = System.currentTimeMillis() + 5_000
+        while (fetches == before && System.currentTimeMillis() < until) Thread.sleep(10)
+        assertEquals("it looked", before + 1, fetches)
+        assertEquals(ready, m.await { it !is UpdateState.Checking })
+    }
 }

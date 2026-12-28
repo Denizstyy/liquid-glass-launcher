@@ -1,5 +1,10 @@
 package com.liquidglass.launcher
 
+import com.liquidglass.launcher.data.registerSystemReceiver
+import android.content.IntentFilter
+import android.content.Intent
+import android.content.Context
+import android.content.BroadcastReceiver
 import com.liquidglass.launcher.data.Photos
 import com.liquidglass.launcher.reminder.TodoReminder
 import androidx.compose.ui.graphics.toArgb
@@ -155,6 +160,16 @@ class AppContainer(val application: Application) {
             if (packageName != null) iconCache.invalidatePackage(packageName)
             appRepository.onProfilesChanged()
         }
+        val newDay = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = iconCache.refreshDay()
+        }
+        appContext.registerSystemReceiver(
+            newDay,
+            IntentFilter(Intent.ACTION_DATE_CHANGED).apply {
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            },
+        )
         tiniModel.start()
         appScope.launch {
             preferences.settings.map { it.appNames to it.appCategories }.distinctUntilChanged().collect { (names, categories) -> appRepository.setOwn(names, categories) }

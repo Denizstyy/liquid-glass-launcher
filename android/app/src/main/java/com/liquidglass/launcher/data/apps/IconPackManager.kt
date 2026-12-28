@@ -90,6 +90,7 @@ class IconPackManager(context: Context) {
         }
         val mapping = HashMap<String, String>()
         val packageFallback = HashMap<String, String>()
+        val calendars = HashMap<String, String>()
         val backs = ArrayList<String>()
         var upon: String? = null
         var mask: String? = null
@@ -108,6 +109,12 @@ class IconPackManager(context: Context) {
                                 mapping.putIfAbsent(cn.flattenToString(), drawable)
                                 packageFallback.putIfAbsent(cn.packageName, drawable)
                             }
+                        }
+                        // One drawing for every day of the month: prefix1 to prefix31.
+                        "calendar" -> {
+                            val app = parser.getAttributeValue(null, "component")?.let(::parseComponent)
+                            val prefix = parser.getAttributeValue(null, "prefix")
+                            if (app != null && !prefix.isNullOrBlank()) calendars.putIfAbsent(app.flattenToString(), prefix)
                         }
                         "iconback" -> for (i in 0 until parser.attributeCount) {
                             parser.getAttributeValue(i)?.takeIf { it.isNotBlank() }?.let(backs::add)
@@ -132,6 +139,7 @@ class IconPackManager(context: Context) {
             resources = res,
             componentMap = mapping,
             packageMap = packageFallback,
+            calendars = calendars,
             iconBacks = backs,
             iconUpon = upon,
             iconMask = mask,
@@ -209,9 +217,10 @@ class LoadedIconPack(
     internal val resources: Resources,
     private val componentMap: Map<String, String>,
     private val packageMap: Map<String, String>,
+    private val calendars: Map<String, String>,
     private val iconBacks: List<String>,
     private val iconUpon: String?,
-    @Suppress("unused") private val iconMask: String?,
+    private val iconMask: String?,
     val scale: Float,
 ) {
     /** The drawings it gives to apps. */
@@ -220,7 +229,16 @@ class LoadedIconPack(
     /** The drawing made for an app, or for another entry of the same app. */
     fun nameFor(component: ComponentName): String? = componentMap[component.flattenToString()] ?: packageMap[component.packageName]
 
-    val hasBackgrounds: Boolean get() = iconBacks.isNotEmpty()
+    /** Whether it dresses the icons it has no drawing for. */
+    val dressesOthers: Boolean get() = iconBacks.isNotEmpty() || iconMask != null || iconUpon != null
+
+    /** The drawing of an app's calendar for a day of the month; null for other apps. */
+    fun calendarFor(component: ComponentName, day: Int): Drawable? = calendars[component.flattenToString()]?.let { drawable(it + day) }
+
+    fun hasCalendarFor(component: ComponentName): Boolean = component.flattenToString() in calendars
+
+    /** What is solid in it is cut out of an icon before the back is put under it. */
+    fun mask(): Drawable? = iconMask?.let(::drawable)
 
     fun drawableFor(component: ComponentName): Drawable? = nameFor(component)?.let(::drawable)
 

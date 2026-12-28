@@ -191,13 +191,13 @@ class UpdateManager(
     fun checkIfDue(autoDownload: Boolean) {
         val last = prefs.getLong(KEY_LAST_CHECK, 0L)
         if (now() - last in 0 until CHECK_INTERVAL_MS) return
-        check(autoDownload = autoDownload && !isMetered(context))
+        check(autoDownload = autoDownload && !isMetered(context), asked = false)
     }
 
     /** The settings screen's "Şimdi denetle". */
-    fun checkNow() = check(autoDownload = false)
+    fun checkNow() = check(autoDownload = false, asked = true)
 
-    private fun check(autoDownload: Boolean) {
+    private fun check(autoDownload: Boolean, asked: Boolean) {
         // Done but for the last few steps, a job does not stand in the way: the lock lets the check wait for it.
         val ending = _state.value.let { it is UpdateState.ReadyToInstall || it is UpdateState.UpToDate }
         if (job?.isActive == true && !ending) return
@@ -205,6 +205,7 @@ class UpdateManager(
         if (_state.value.let { it is UpdateState.Installing || it is UpdateState.NeedsPermission }) return
         job = scope.launch {
             lock.withLock {
+                val before = _state.value
                 _state.value = UpdateState.Checking
                 val release = try {
                     withContext(io) {
@@ -214,7 +215,8 @@ class UpdateManager(
                     }
                 } catch (e: Exception) {
                     Log.w(TAG, "Update check failed", e)
-                    _state.value = UpdateState.Failed("Güncellemeler denetlenemedi. İnternet bağlantını kontrol et.")
+                    // Nobody waits for the answer of an automatic check, and what was found or downloaded before still stands.
+                    _state.value = if (asked) UpdateState.Failed("Güncellemeler denetlenemedi. İnternet bağlantını kontrol et.") else before
                     return@withLock
                 }
                 prefs.edit().putLong(KEY_LAST_CHECK, now()).apply()
