@@ -250,6 +250,7 @@ fun SpotlightSearchOverlay(
                                     is DirectAction.Text -> Glyph.Send
                                     is DirectAction.Mail -> Glyph.Mail
                                     is DirectAction.Site -> Glyph.Search
+                                    is DirectAction.Timer, is DirectAction.Alarm -> Glyph.Alarm
                                 }
                                 GlassActionRow(label = it.title, onClick = { onDirect(it) }, glyph = glyph)
                             }

@@ -2,9 +2,15 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.30.0 ile gelenler
+## Android 1.31.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Aramadan zamanlayıcı ve alarm.** Aramaya "10 dk" yazıp zamanlayıcı başlatın, "alarm 7.30" yazıp alarm kurun; saat uygulamanız hazır açılır.
+- **Tarih hesabı.** "1 haziran" yazınca kaç gün kaldığını, "100 gün sonra" yazınca hangi güne geldiğini görürsünüz.
+- **Etiketlerin boyutu ve rengi.** İkonların altındaki adları büyütüp küçültebilir, duvar kağıdınıza göre beyaz ya da siyah yapabilirsiniz: Ayarlar › Ana Ekran.
+
+### 1.30.0 ile gelmişti
 
 - **İkinci uygulamalar ve iş uygulamaları.** Telefonunuzun klonladığı uygulamalar (örneğin ikinci WhatsApp) ve iş profilindeki uygulamalar artık Kütüphane'de ve aramada çıkar. Kopyalar mavi bir "2" ile ayrılır; adı, ikonu, bildirimleri ve kilidi kendine aittir.
 - **Sade cam.** Bulanıklığı ve kırılmayı kapatıp telefonu daha az yorar. Pil tasarrufu açılınca kendiliğinden devreye girer; Ayarlar › Cam Efekti'nden her zaman açık ya da kapalı yapabilirsiniz.

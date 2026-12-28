@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.liquidglass.launcher.model.GlassThemeMode
+import com.liquidglass.launcher.model.LabelColor
 import com.liquidglass.launcher.model.LauncherSettings
 import com.liquidglass.launcher.model.PlainGlass
 import com.liquidglass.launcher.ui.widgets.rememberBatterySaver
@@ -33,6 +34,10 @@ data class GlassStyle(
     /** Home screen label color (drawn directly on the wallpaper). */
     val labelColor: Color,
     val labelShadow: Color,
+    /** The same for the names of icons, where the user has a say. */
+    val iconLabelColor: Color = labelColor,
+    val iconLabelShadow: Color = labelShadow,
+    val iconLabelScale: Float = 1f,
     /** Dark status bar icons when true. */
     val lightSystemBars: Boolean,
     val accent: Color,
@@ -66,6 +71,11 @@ fun resolveGlassStyle(settings: LauncherSettings, palette: WallpaperPalette, acc
     }
     // Labels sit directly on the wallpaper: only switch to dark text on very bright wallpapers.
     val veryLightWallpaper = settings.themeMode != GlassThemeMode.DARK_GLASS && palette.luminance > 0.72f
+    val darkNames = when (settings.labelColor) {
+        LabelColor.AUTO -> veryLightWallpaper
+        LabelColor.LIGHT -> false
+        LabelColor.DARK -> true
+    }
     return GlassStyle(
         isLight = light,
         tint = if (light) GlassColors.LightTint else GlassColors.DarkTint,
@@ -79,6 +89,9 @@ fun resolveGlassStyle(settings: LauncherSettings, palette: WallpaperPalette, acc
         plain = plain,
         labelColor = if (veryLightWallpaper) GlassColors.Ink else GlassColors.White,
         labelShadow = if (veryLightWallpaper) Color(0x55FFFFFF) else GlassColors.LabelShadow,
+        iconLabelColor = if (darkNames) GlassColors.Ink else GlassColors.White,
+        iconLabelShadow = if (darkNames) Color(0x55FFFFFF) else GlassColors.LabelShadow,
+        iconLabelScale = settings.labelScale,
         lightSystemBars = palette.isTopLight && settings.themeMode != GlassThemeMode.DARK_GLASS,
         accent = accent,
     )

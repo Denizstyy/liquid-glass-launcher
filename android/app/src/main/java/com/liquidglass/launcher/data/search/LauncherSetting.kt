@@ -29,7 +29,7 @@ enum class LauncherSetting(val title: String, val section: SettingsSection, word
     ICON_LOOK("İkon görünümü", SettingsSection.HOME, "simge rengi,koyu ikon,saydam ikon,tonlu ikon,renkli ikon"),
     PLAIN_GLASS("Sade cam", SettingsSection.GLASS, "hızlandır,kasma,pil,performans,saydamlığı azalt"),
     ICON_SHAPE("İkon şekli", SettingsSection.HOME, "simge şekli,yuvarlak,kare,damla"),
-    LABELS("Uygulama etiketleri", SettingsSection.HOME, "uygulama adları,yazıları gizle,isimler"),
+    LABELS("Uygulama etiketleri", SettingsSection.HOME, "uygulama adları,yazıları gizle,isimler,etiket boyutu,yazı rengi"),
     BADGES("Bildirim rozetleri", SettingsSection.HOME, "bildirim sayısı,okunmamış,bildirim noktası"),
     DOUBLE_TAP("Çift dokunup kilitle", SettingsSection.HOME, "iki kez dokun,ekranı kapat"),
     SWIPES("Kaydırma hareketleri", SettingsSection.HOME, "aşağı kaydırınca,yukarı kaydırınca"),

@@ -35,6 +35,8 @@ private val TIPS: List<Pair<String, List<Tip>>> = listOf(
     ),
     "Arama" to listOf(
         Tip("12*7 ya da 5 mil", "Hesaplar ve çevirir."),
+        Tip("10 dk, alarm 7.30", "Zamanlayıcı başlatır, alarm kurar."),
+        Tip("1 haziran ya da 100 gün sonra", "Kaç gün kaldığını, hangi güne geldiğini söyler."),
         Tip("wifi, pil, ızgara", "Telefonun ve Liquid Glass'ın ayarlarını bulur."),
         Tip("Telefon numarası, e-posta, site", "Aramaya, yazmaya ve açmaya hazır gelir."),
     ),

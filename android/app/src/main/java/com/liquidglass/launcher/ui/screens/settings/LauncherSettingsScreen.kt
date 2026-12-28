@@ -62,6 +62,7 @@ import com.liquidglass.launcher.model.GlassThemeMode
 import com.liquidglass.launcher.model.GridPreset
 import com.liquidglass.launcher.model.IconLook
 import com.liquidglass.launcher.model.IconShape
+import com.liquidglass.launcher.model.LabelColor
 import com.liquidglass.launcher.model.LauncherSettings
 import com.liquidglass.launcher.model.LockNotificationPrivacy
 import com.liquidglass.launcher.model.MotionLevel
@@ -266,6 +267,21 @@ fun LauncherSettingsScreen(
                         checked = settings.showLabels,
                         onCheckedChange = { v -> onUpdate { it.copy(showLabels = v) } },
                     )
+                    if (settings.showLabels) {
+                        val colours = LabelColor.entries
+                        GlassSegmentedControl(
+                            options = colours.map { it.displayName },
+                            selectedIndex = colours.indexOf(settings.labelColor),
+                            onSelect = { i -> onUpdate { it.copy(labelColor = colours[i]) } },
+                        )
+                        GlassSliderRow(
+                            label = "Etiket boyutu",
+                            value = settings.labelScale,
+                            onValueChange = { v -> onUpdate { it.copy(labelScale = v) } },
+                            valueRange = LauncherSettings.MIN_LABEL_SCALE..LauncherSettings.MAX_LABEL_SCALE,
+                            valueText = "%${(settings.labelScale * 100).roundToInt()}",
+                        )
+                    }
                     GlassSwitchRow(
                         label = "Bildirim rozetleri",
                         subtitle = if (lockPermissions.notificationAccess) "Bildirimi olan uygulamaların ikonunda" else "Bildirim erişimi gerekir",
