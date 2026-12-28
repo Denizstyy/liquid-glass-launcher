@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.ui.widgets.LocalScreenTime
 import com.liquidglass.launcher.ui.screens.settings.CarefulBanner
 import com.liquidglass.launcher.data.LocalCarefulStart
 import androidx.compose.ui.platform.LocalConfiguration
@@ -259,6 +260,7 @@ fun HomeScreen(
         viewModel.refreshSuggestions()
         onPauseOrDispose { }
     }
+    val screenTime by viewModel.screenTime.collectAsStateWithLifecycle()
     val hasNews by viewModel.hasNews.collectAsStateWithLifecycle()
     val crashReport by viewModel.crashReport.collectAsStateWithLifecycle()
     val lockStatus by viewModel.lockStatus.collectAsStateWithLifecycle()
@@ -471,6 +473,7 @@ fun HomeScreen(
             LocalWidgetHost provides widgetHost,
             LocalWorldCities provides state.settings.worldCities,
             LocalAppSuggestions provides suggestions,
+            LocalScreenTime provides screenTime,
             LocalWidgetText provides viewModel::setWidgetText,
             LocalPhotos provides viewModel.photos,
             LocalPeopleActions provides remember(viewModel) { PeopleActions(viewModel::callPerson, viewModel::pickPerson) },
@@ -941,6 +944,7 @@ fun HomeScreen(
                             { viewModel.pickPerson(widget.id) },
                             viewModel::dismissOverlay,
                         )
+                        BuiltInWidgetType.MARKS -> MarksSheet(widget, { viewModel.setWidgetText(widget.id, it) }, viewModel::dismissOverlay)
                         BuiltInWidgetType.HABITS -> HabitsSheet(widget, { viewModel.setWidgetText(widget.id, it) }, viewModel::dismissOverlay)
                         BuiltInWidgetType.TIMETABLE -> TimetableSheet(widget, { day, written -> viewModel.setLessons(widget.id, day, written) }, viewModel::dismissOverlay, state.settings.lessonReminders, viewModel::setLessonReminders, viewModel::shareText)
                         BuiltInWidgetType.COUNTDOWN ->
@@ -1007,6 +1011,10 @@ fun HomeScreen(
                 }
                 AnimatedVisibility(visible = state.overlay is Overlay.FocusApps, enter = sheetEnter(motion), exit = sheetExit(motion)) {
                     ChosenAppsSheet("Odakta sorulacak uygulamalar", state.allApps, state.settings.focusApps, viewModel::toggleFocusApp, viewModel::dismissOverlay)
+                }
+                AnimatedVisibility(visible = state.overlay == Overlay.ScreenTime, enter = sheetEnter(motion), exit = sheetExit(motion)) {
+                    val week by viewModel.screenWeek.collectAsStateWithLifecycle()
+                    ScreenTimeSheet(week, state.settings.appLimits, viewModel::limitApp, remember { viewModel.hasPhoneScreenTime() }.let { if (it) viewModel::openPhoneScreenTime else null }, viewModel::dismissOverlay)
                 }
                 AnimatedVisibility(visible = state.overlay == Overlay.LockPrivateApps, enter = sheetEnter(motion), exit = sheetExit(motion)) {
                     ChosenAppsSheet("Kilit ekranında içeriği gizlenecekler", state.allApps, state.settings.lockPrivateApps, viewModel::toggleLockPrivateApp, viewModel::dismissOverlay)

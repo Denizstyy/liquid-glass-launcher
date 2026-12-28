@@ -45,6 +45,8 @@ data class LauncherSettings(
     val studied: Map<Long, Int> = emptyMap(),
     /** Keys of the apps that distract: see [FocusMode]. */
     val focusApps: List<String> = emptyList(),
+    /** Minutes a day after which the launcher asks before it opens an app, by app key. */
+    val appLimits: Map<String, Int> = emptyMap(),
     /** Keys of the apps whose notifications say nothing on the lock screen, whatever the others do. */
     val lockPrivateApps: List<String> = emptyList(),
     /** Names the user gave to apps, by key. */
@@ -147,6 +149,7 @@ data class LauncherSettings(
         lockedApps = lockedApps.distinct(),
         focusApps = focusApps.distinct(),
         lockPrivateApps = lockPrivateApps.distinct(),
+        appLimits = appLimits.filterValues { it in 1..24 * 60 },
         appNames = appNames.mapValues { it.value.trim().take(MAX_APP_NAME) }.filterValues { it.isNotEmpty() },
         appCategories = appCategories.filterValues { AppCategory.named(it) != null },
         iconPackPackage = iconPackPackage?.takeIf { it.isNotBlank() },

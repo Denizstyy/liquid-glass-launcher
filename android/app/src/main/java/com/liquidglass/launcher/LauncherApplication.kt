@@ -1,5 +1,6 @@
 package com.liquidglass.launcher
 
+import com.liquidglass.launcher.data.apps.ScreenTime
 import com.liquidglass.launcher.reminder.LessonReminder
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
@@ -147,6 +148,7 @@ class AppContainer(val application: Application) {
     }
     val phoneControls = PhoneControls(application, engine = { webEngine })
     val dailyWallpaper = DailyWallpaper(application)
+    val screenTime = ScreenTime(application)
 
     /** Where Tini searches the web, as in the settings. */
     @Volatile private var webEngine = WebEngine.PHONE

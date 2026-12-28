@@ -330,6 +330,7 @@ private fun sample(type: BuiltInWidgetType, spanX: Int): HomeItem.BuiltInWidget 
         BuiltInWidgetType.COUNTDOWN -> widget.copy(text = "Tatil", day = java.time.LocalDate.now().toEpochDay() + 12)
         BuiltInWidgetType.TODO -> widget.copy(text = "Ödevi bitir\nMarkete uğra\n✓ Kitabı geri ver")
         BuiltInWidgetType.PEOPLE -> widget.copy(text = "Anne\t1\nAli Kaya\t2\nZeynep\t3")
+        BuiltInWidgetType.MARKS -> widget.copy(text = "Matematik 85 90\nFizik 45x40 ?x60\nTarih 72")
         BuiltInWidgetType.HABITS -> java.time.LocalDate.now().toEpochDay().let { today ->
             widget.copy(text = "Kitap oku\t$today,${today - 1},${today - 2},${today - 3}\nSu iç\t${today - 1},${today - 2}\nYürüyüş")
         }
@@ -340,6 +341,15 @@ private fun sample(type: BuiltInWidgetType, spanX: Int): HomeItem.BuiltInWidget 
     }
 }
 
+/** Before it may look, the picker shows what it would look like. */
+@Composable
+private fun ScreenTimeShown.sample() = if (allowed == true) copy(refresh = {}) else ScreenTimeShown(
+    allowed = true,
+    today = 7_500_000,
+    yesterday = 9_000_000,
+    top = LocalAppSuggestions.current.apps.take(3).mapIndexed { i, app -> app to 3_000_000L / (i + 1) },
+)
+
 @Composable
 private fun BuiltInPickerCard(type: BuiltInWidgetType, onAdd: (BuiltInWidgetType, Int, Int) -> Unit) {
     val style = LocalGlassStyle.current
@@ -349,7 +359,7 @@ private fun BuiltInPickerCard(type: BuiltInWidgetType, onAdd: (BuiltInWidgetType
             Text(type.description, color = style.secondaryContent, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(10.dp))
             // Scaled glass would look up the wallpaper at the wrong place, so the previews go without it.
-            CompositionLocalProvider(LocalGlassBackdrop provides GlassBackdrop.None, LocalAppSuggestions provides LocalAppSuggestions.current.copy(onTap = null), LocalControlsWork provides false, LocalHomeLists provides SAMPLES) {
+            CompositionLocalProvider(LocalGlassBackdrop provides GlassBackdrop.None, LocalAppSuggestions provides LocalAppSuggestions.current.copy(onTap = null), LocalControlsWork provides false, LocalScreenTime provides LocalScreenTime.current.sample(), LocalHomeLists provides SAMPLES) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
                     Box(Modifier.miniature(DpSize(150.dp, 150.dp), 96.dp)) {
                         BuiltInGlassWidget(sample(type, 2), onOpenSearch = {}, modifier = Modifier.fillMaxSize())

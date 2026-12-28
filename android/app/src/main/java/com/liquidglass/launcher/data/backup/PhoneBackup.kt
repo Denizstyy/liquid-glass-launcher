@@ -38,7 +38,7 @@ object PhoneBackup {
      */
     val KEYS = setOf(
         "blurIntensity", "refractionStrength", "glassAlpha", "rimIntensity", "gridPreset", "iconScale", "iconShape", "iconLook",
-        "showLabels", "labelScale", "labelColor", "iconPackPackage", "accentColor", "themeMode", "backdropSource", "enableNoise", "plainGlass", "notificationBadges", "badgeStyle", "doubleTapLock", "focusMode", "focusApps", "lockPrivateApps", "doubleTap",
+        "showLabels", "labelScale", "labelColor", "iconPackPackage", "accentColor", "themeMode", "backdropSource", "enableNoise", "plainGlass", "notificationBadges", "badgeStyle", "doubleTapLock", "focusMode", "focusApps", "appLimits", "lockPrivateApps", "doubleTap",
         "lockScreenEnabled",
         "lockShowNotifications", "lockNotificationPrivacy", "lockShowMedia", "lockClockStyle", "lockClockFont", "lockClockSize", "lockClockLayout",
         "lockClockColor", "lockTint", "lockDim", "lockShowDate", "lockShowInfoChips", "lockShowToday", "lockShowShortcuts", "lockMessage",
@@ -72,7 +72,7 @@ object PhoneBackup {
 
     private fun LauncherSettings.withoutHiddenApps(): LauncherSettings {
         val hidden = hiddenApps.toSet()
-        return copy(appNames = appNames - hidden, appIcons = appIcons - hidden, appCategories = appCategories - hidden, focusApps = focusApps - hidden, lockPrivateApps = lockPrivateApps - hidden)
+        return copy(appNames = appNames - hidden, appIcons = appIcons - hidden, appCategories = appCategories - hidden, focusApps = focusApps - hidden, appLimits = appLimits - hidden, lockPrivateApps = lockPrivateApps - hidden)
     }
 
     /** @throws BackupException when the backup's layout is damaged beyond single items. */

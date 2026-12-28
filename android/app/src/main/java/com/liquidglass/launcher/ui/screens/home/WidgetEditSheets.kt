@@ -190,6 +190,46 @@ fun HabitsSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDi
 }
 
 @Composable
+fun MarksSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDismiss: () -> Unit) {
+    val style = LocalGlassStyle.current
+    val text = rememberTextFieldState(widget.text)
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(widget.id) { focus.requestFocus() }
+    KeepTyped(text, onChange)
+    GlassAlert(onDismiss) {
+        Text("Not Ortalaması", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        Text(
+            "Her satıra bir ders ve notları. Yüzdesi varsa 70x40, kredisi varsa (4), alacağın not için ? yaz. Geçme notun 50 değilse: hedef 60",
+            style = MaterialTheme.typography.bodySmall,
+            color = style.secondaryContent,
+            textAlign = TextAlign.Center,
+        )
+        BasicTextField(
+            state = text,
+            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 5, maxHeightInLines = 9),
+            inputTransformation = InputTransformation.maxLengthTrim(HomeItem.BuiltInWidget.MAX_NOTE),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = style.content),
+            cursorBrush = SolidColor(style.accent),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(style.content.copy(alpha = 0.10f))
+                .padding(14.dp)
+                .focusRequester(focus)
+                .semantics { contentDescription = "Dersler ve notlar" },
+            decorator = { inner ->
+                Box {
+                    if (text.text.isEmpty()) Text("Matematik 85 90\nFizik (4) 70x40 85x60\nTarih 45x40 ?x60", style = MaterialTheme.typography.bodyLarge, color = style.secondaryContent)
+                    inner()
+                }
+            },
+        )
+        GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
 fun PeopleSheet(widget: HomeItem.BuiltInWidget, onRemove: (Person) -> Unit, onAdd: () -> Unit, onDismiss: () -> Unit) {
     val style = LocalGlassStyle.current
     val people = remember(widget.text) { People.parse(widget.text) }
