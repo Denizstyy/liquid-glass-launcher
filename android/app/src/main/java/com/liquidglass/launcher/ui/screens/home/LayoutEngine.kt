@@ -598,6 +598,16 @@ object LayoutEngine {
             }
         }
 
+    /** Puts [keys] at the end of a folder. They leave the place they had: an app is on the home screen once. */
+    fun addToFolder(layout: LauncherLayout, folderId: String, keys: List<String>): LauncherLayout {
+        val folder = findFolder(layout, folderId) ?: return layout
+        val new = keys.distinct() - folder.folder.appKeys.toSet()
+        if (new.isEmpty()) return layout
+        return replaceItem(prune(layout, keysOnHome(layout) - new.toSet()), folderId) { item ->
+            if (item is HomeItem.Folder) item.copy(folder = item.folder.copy(appKeys = item.folder.appKeys + new)) else item
+        }
+    }
+
     fun moveInFolder(layout: LauncherLayout, folderId: String, appKey: String, index: Int): LauncherLayout =
         replaceItem(layout, folderId) { item ->
             if (item is HomeItem.Folder && appKey in item.folder.appKeys) {

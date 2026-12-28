@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.components
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.CircleShape
 import com.liquidglass.launcher.ui.screens.settings.SwatchRow
 import com.liquidglass.launcher.model.AccentColor
@@ -284,6 +285,7 @@ fun FolderOverlay(
     /** Null where the folder's size is fixed. */
     onResize: ((big: Boolean) -> Unit)? = null,
     onColor: ((AccentColor?) -> Unit)? = null,
+    onAdd: (() -> Unit)? = null,
 ) {
     val style = LocalGlassStyle.current
     val focusManager = LocalFocusManager.current
@@ -449,9 +451,15 @@ fun FolderOverlay(
                     )
                 }
             }
-            if (onResize != null) {
+            if (onResize != null || onAdd != null) {
                 Spacer(Modifier.height(16.dp))
-                GlassPillButton(onClick = { onResize(!isBig) }, text = if (isBig) "Küçük klasör yap" else "Büyük klasör yap")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (onAdd != null) GlassPillButton(onClick = onAdd, text = "Uygulama ekle")
+                    if (onResize != null) GlassPillButton(onClick = { onResize(!isBig) }, text = if (isBig) "Küçük klasör yap" else "Büyük klasör yap")
+                }
             }
         }
     }

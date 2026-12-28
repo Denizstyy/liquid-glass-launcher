@@ -40,7 +40,7 @@ object PhoneBackup {
         "showLabels", "labelScale", "labelColor", "iconPackPackage", "accentColor", "themeMode", "backdropSource", "enableNoise", "plainGlass", "notificationBadges", "badgeStyle", "doubleTapLock", "focusMode", "focusApps", "doubleTap",
         "lockScreenEnabled",
         "lockShowNotifications", "lockNotificationPrivacy", "lockShowMedia", "lockClockStyle", "lockClockFont", "lockClockSize", "lockClockLayout",
-        "lockClockColor", "lockTint", "lockDim", "lockShowDate", "lockShowInfoChips", "lockShowShortcuts", "lockMessage",
+        "lockClockColor", "lockTint", "lockDim", "lockShowDate", "lockShowInfoChips", "lockShowToday", "lockShowShortcuts", "lockMessage",
         "motionLevel", "pageTransition", "assistantEnabled", "tiniKeepLoaded", "autoUpdate",
         "dockStyle", "dockIconScale", "swipeUpLibrary", "swipeDown", "autoRotate", "appNames", "appIcons", "appCategories", "lockLayout", "addNewApps", "remindTodos", "worldCities", "searchAnswers", "searchPhoneSettings", "searchShortcuts", "searchRecents", "searchWeb",
     )

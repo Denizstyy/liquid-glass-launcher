@@ -150,6 +150,8 @@ sealed interface Overlay {
     /** The hidden apps, to bring them back. */
     data object HiddenApps : Overlay
     data object LockedApps : Overlay
+    /** Choosing what else goes into an open folder. */
+    data class FolderApps(val folderId: String) : Overlay
     data object Wallpapers : Overlay
     data object FocusApps : Overlay
     /** The focus mode holds back [app]. */
@@ -1300,6 +1302,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun colorFolder(folderId: String, color: AccentColor?) {
         mutateLayout { LayoutEngine.colorFolder(it, folderId, color) }
+    }
+
+    fun chooseForFolder(folderId: String) = _uiState.update { it.copy(overlay = Overlay.FolderApps(folderId)) }
+
+    fun addToFolder(folderId: String, keys: List<String>) {
+        dismissOverlay()
+        if (keys.isNotEmpty()) mutateLayout { LayoutEngine.addToFolder(it, folderId, keys) }
     }
 
     fun resizeFolder(folderId: String, big: Boolean) {

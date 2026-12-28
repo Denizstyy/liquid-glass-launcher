@@ -672,7 +672,8 @@ fun HomeScreen(
                     }
                 }
                 AnimatedVisibility(
-                    visible = openFolder != null,
+                    // Its names would show through the sheet above it.
+                    visible = openFolder != null && state.overlay !is Overlay.FolderApps,
                     enter = folderEnter(motion, folderOrigin),
                     exit = folderExit(motion, folderOrigin),
                 ) {
@@ -701,6 +702,7 @@ fun HomeScreen(
                             isBig = folder.big,
                             onResize = { big: Boolean -> viewModel.resizeFolder(folder.id, big) }
                                 .takeUnless { state.settings.lockLayout || LayoutEngine.pageIndexOf(state.layout, folder.id) < 0 },
+                            onAdd = { viewModel.chooseForFolder(folder.id) }.takeUnless { state.settings.lockLayout },
                             onColor = { color: AccentColor? -> viewModel.colorFolder(folder.id, color) }.takeUnless { state.settings.lockLayout },
                             onAppMenu = { app ->
                                 viewModel.onHeldInPlace(DragPayload(HomeItem.App(LayoutEngine.newId("app"), app.key), DragSource.Folder(folder.id)))
@@ -984,6 +986,11 @@ fun HomeScreen(
                 }
                 AnimatedVisibility(visible = state.overlay == Overlay.Wallpapers, enter = sheetEnter(motion), exit = sheetExit(motion)) {
                     WallpapersSheet(viewModel::useWallpaper, viewModel::dismissOverlay)
+                }
+                AnimatedVisibility(visible = state.overlay is Overlay.FolderApps, enter = sheetEnter(motion), exit = sheetExit(motion)) {
+                    val id = held((state.overlay as? Overlay.FolderApps)?.folderId, hold = state.overlay !is Overlay.FolderApps)
+                    val into = id?.let { LayoutEngine.findFolder(state.layout, it) }
+                    if (into != null) FolderAppsSheet(into.folder, state.allApps, { viewModel.addToFolder(into.id, it) }, viewModel::dismissOverlay)
                 }
                 AnimatedVisibility(visible = state.overlay == Overlay.LockedApps, enter = sheetEnter(motion), exit = sheetExit(motion)) {
                     LockedAppsSheet(state.settings.lockedApps.mapNotNull(state.apps::get), viewModel::unlockListed, viewModel::dismissOverlay)

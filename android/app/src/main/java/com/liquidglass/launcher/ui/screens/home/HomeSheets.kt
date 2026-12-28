@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.model.FolderItem
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.lazy.items
@@ -334,6 +335,28 @@ fun FocusAppsSheet(apps: List<AppInfo>, chosen: List<String>, onToggle: (AppInfo
             items(shown, key = { it.key }) { app -> GlassSwitchRow(app.label, checked = app.key in chosen, onCheckedChange = { onToggle(app) }) }
         }
         GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** Nothing goes into the folder before "Ekle". */
+@Composable
+fun FolderAppsSheet(folder: FolderItem, apps: List<AppInfo>, onAdd: (List<String>) -> Unit, onDismiss: () -> Unit) {
+    val style = LocalGlassStyle.current
+    val others = remember { apps.filterNot { it.key in folder.appKeys } }
+    var chosen by remember { mutableStateOf(emptyList<String>()) }
+    GlassAlert(onDismiss) {
+        Text("“${folder.name}” klasörüne ekle", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+            items(others, key = { it.key }) { app ->
+                GlassSwitchRow(app.label, checked = app.key in chosen, onCheckedChange = { on -> chosen = if (on) chosen + app.key else chosen - app.key })
+            }
+        }
+        GlassPillButton(
+            onClick = { onAdd(chosen) },
+            text = if (chosen.isEmpty()) "Vazgeç" else "Ekle (${chosen.size})",
+            accent = chosen.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
