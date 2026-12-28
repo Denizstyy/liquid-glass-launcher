@@ -1,5 +1,9 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.key
+import java.time.DayOfWeek
+import com.liquidglass.launcher.model.Timetable
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.liquidglass.launcher.model.TodoList
 import com.liquidglass.launcher.model.BuiltInWidgetType
@@ -106,6 +110,64 @@ fun NoteSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDism
     }
 }
 
+/** A week, a day at a time. What is typed for a day is kept when another is chosen. */
+@Composable
+fun TimetableSheet(widget: HomeItem.BuiltInWidget, onChange: (DayOfWeek, String) -> Unit, onDismiss: () -> Unit) {
+    val style = LocalGlassStyle.current
+    var day by rememberSaveable { mutableStateOf(LocalDate.now().dayOfWeek) }
+    GlassAlert(onDismiss) {
+        Text("Ders Programı", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        Text("Her satıra saatini ve dersi yaz", style = MaterialTheme.typography.bodySmall, color = style.secondaryContent, textAlign = TextAlign.Center)
+        Row(Modifier.fillMaxWidth()) {
+            DayOfWeek.entries.forEach { d ->
+                val name = remember(d) { d.getDisplayName(java.time.format.TextStyle.FULL, TurkishLocale) }
+                Box(Modifier.weight(1f).aspectRatio(1f).padding(2.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .background(if (d == day) style.accent else style.content.copy(alpha = 0.10f))
+                            .semantics {
+                                contentDescription = name
+                                selected = d == day
+                            }
+                            .glassTapTarget { day = d },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(DAY_LETTERS[d.value - 1], style = MaterialTheme.typography.labelMedium, color = if (d == day) Color.White else style.content, maxLines = 1, softWrap = false) }
+                }
+            }
+        }
+        key(day) {
+            val chosen = day
+            val text = remember { TextFieldState(Timetable.textOf(widget.text, chosen)) }
+            KeepTyped(text) { onChange(chosen, it) }
+            BasicTextField(
+                state = text,
+                lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 5, maxHeightInLines = 9),
+                inputTransformation = InputTransformation.maxLengthTrim(Timetable.MAX_DAY),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = style.content),
+                cursorBrush = SolidColor(style.accent),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(style.content.copy(alpha = 0.10f))
+                    .padding(14.dp)
+                    .semantics { contentDescription = "Günün dersleri" },
+                decorator = { inner ->
+                    Box {
+                        if (text.text.isEmpty()) Text("08.30 Matematik\n09.20-10.00 Fizik", style = MaterialTheme.typography.bodyLarge, color = style.secondaryContent)
+                        inner()
+                    }
+                },
+            )
+        }
+        GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+private val DAY_LETTERS = listOf("Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz")
+
 private val MONTH = DateTimeFormatter.ofPattern("LLLL yyyy", TurkishLocale)
 private val SPOKEN_DAY = DateTimeFormatter.ofPattern("d MMMM yyyy EEEE", TurkishLocale)
 
@@ -152,7 +214,7 @@ fun CountdownSheet(widget: HomeItem.BuiltInWidget, onTitle: (String) -> Unit, on
         }
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
-                listOf("Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz").forEach {
+                DAY_LETTERS.forEach {
                     Text(it, style = MaterialTheme.typography.labelSmall, color = style.secondaryContent, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 }
             }
