@@ -1,12 +1,12 @@
 {
-  "versionCode": 21,
-  "versionName": "1.18.0",
+  "versionCode": 22,
+  "versionName": "1.19.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "66661d537a8eccb0cea4eb91db49b745039b946b3f256947e31ba926e7ae0057",
+  "apkSha256": "7550fd76f0e431b953137d7c2a54e8e7a431baf39552113a69a82a215363adb2",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "İkonlara Koyu, Saydam ve Tonlu görünümler; ayarlarda bölüm çubuğu; başlatıcının ayarları artık aramada da bulunuyor. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "Tek bir uygulamanın ikonu fotoğraftan ya da ikon paketinden değiştirilebiliyor; sayfadaki boşluklar kapatılabiliyor ve ikonlar ada göre sıralanabiliyor. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }

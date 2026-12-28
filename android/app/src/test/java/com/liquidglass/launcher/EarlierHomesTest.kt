@@ -5,6 +5,9 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performTouchInput
+import com.liquidglass.launcher.data.apps.turkishOrder
+import com.liquidglass.launcher.model.GridConfig
+import com.liquidglass.launcher.model.BuiltInWidgetType
 import com.liquidglass.backup.Backup
 import com.liquidglass.backup.BackupPlatform
 import com.liquidglass.launcher.data.backup.LocalBackups
@@ -113,22 +116,48 @@ class EarlierHomesTest : LauncherFlows() {
     }
 
     private fun changePlaces() {
-        installed.values.forEach { vm.addToHome(appOf(it).key) }
+        installed.values.reversed().forEach { vm.addToHome(appOf(it).key) }
         settle()
         waitFor("two pages") { vm.uiState.value.layout.pages.count { it.items.isNotEmpty() } >= 2 }
         vm.enterJiggle()
         settle()
         val ids = vm.uiState.value.layout.pages.filter { it.items.isNotEmpty() }.map { it.id }
-        tap(rule.onNode(hasContentDescription("Sayfaların sırası")))
+        tap(rule.onNode(hasContentDescription("Sayfaları düzenle")))
         assertEquals(Overlay.Pages, vm.uiState.value.overlay)
         picture("pages-sheet")
         tap(rule.onNode(hasContentDescription("1. sayfayı geri al")))
         assertEquals(listOf(ids[1], ids[0]), vm.uiState.value.layout.pages.map { it.id }.take(2))
         tap(rule.onNode(hasContentDescription("2. sayfayı öne al")))
         assertEquals(ids, vm.uiState.value.layout.pages.map { it.id }.take(ids.size))
+
+        // By name, as Turkish and numbers go, with the gaps closed; then back.
+        val before = vm.uiState.value.layout.pages
+        fun names() = vm.uiState.value.layout.pages[1].items.filterIsInstance<HomeItem.App>().sortedWith(compareBy({ it.y }, { it.x })).map { vm.uiState.value.apps.getValue(it.appKey).label }
+        val shuffled = names()
+        tap(rule.onNode(hasContentDescription("2. sayfayı ada göre sırala")))
+        assertEquals(shuffled.sortedWith(turkishOrder()), names())
+        picture("pages-sorted")
+        assertTrue("something moved", vm.uiState.value.layout.pages != before)
+        tap(rule.onNode(hasText("Değişiklikleri geri al")))
+        assertEquals(before, vm.uiState.value.layout.pages)
         tap(rule.onNode(hasText("Bitti") and inTheSheet))
         assertEquals(Overlay.None, vm.uiState.value.overlay)
         assertTrue("still editing", vm.uiState.value.isJiggleMode)
+    }
+
+    @Test
+    fun tidyingClosesGapsAroundWidgets() {
+        val grid = GridConfig(4, 6)
+        val widget = HomeItem.BuiltInWidget("w", BuiltInWidgetType.CLOCK_DATE, x = 0, y = 1)
+        val icons = listOf(HomeItem.App("c", "c", 3, 0), HomeItem.App("a", "a", 1, 4), HomeItem.App("b", "b", 0, 5))
+        val layout = LauncherLayout(pages = listOf(HomePage("p", listOf(widget) + icons)))
+        fun places(l: LauncherLayout) = l.pages[0].items.associate { it.id to (it.x to it.y) }
+        assertEquals(mapOf("w" to (0 to 1), "c" to (0 to 0), "a" to (1 to 0), "b" to (2 to 0)), places(LayoutEngine.tidyPage(layout, 0, grid)))
+        assertEquals(mapOf("w" to (0 to 1), "a" to (0 to 0), "b" to (1 to 0), "c" to (2 to 0)), places(LayoutEngine.tidyPage(layout, 0, grid, compareBy { it.id })))
+        // Five fit above the widget's end only if they go around it.
+        val many = layout.copy(pages = listOf(HomePage("p", listOf(widget) + (0..4).map { HomeItem.App("$it", "$it", it % 4, 4 + it / 4) })))
+        assertEquals(0 to 3, places(LayoutEngine.tidyPage(many, 0, grid)).getValue("4"))
+        assertEquals(layout, LayoutEngine.tidyPage(layout, 7, grid))
     }
 
     /** The sheet's button, not the edit bar's at the top. */

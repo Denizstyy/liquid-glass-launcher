@@ -35,6 +35,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
@@ -93,6 +94,10 @@ class MainActivity : ComponentActivity() {
 
     private val saveBackupLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) viewModel.writeBackup(uri)
+    }
+
+    private val pickIconLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) viewModel.useIconPicture(uri)
     }
 
     private val pickBackupLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -223,6 +228,7 @@ class MainActivity : ComponentActivity() {
             is LauncherEvent.SaveBackupAs -> chooseFile { saveBackupLauncher.launch(event.fileName) }
             // Storage apps disagree on the type of a .json file, so every file is offered; the reader checks.
             LauncherEvent.PickBackup -> chooseFile { pickBackupLauncher.launch(arrayOf("*/*")) }
+            LauncherEvent.PickIconPicture -> chooseFile { pickIconLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
             is LauncherEvent.CopyText -> copyText(event.text)
             is LauncherEvent.Message -> toast(event.text)
             is LauncherEvent.StartIntent -> safeStart(event.intent, event.failure)

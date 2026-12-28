@@ -13,6 +13,7 @@ import com.liquidglass.launcher.data.apps.AppRepository
 import com.liquidglass.launcher.data.apps.AppShortcuts
 import com.liquidglass.launcher.data.apps.IconCache
 import com.liquidglass.launcher.data.apps.IconPackManager
+import com.liquidglass.launcher.data.apps.OwnPictures
 import com.liquidglass.launcher.data.apps.PackageChangeReceiver
 import com.liquidglass.launcher.data.apps.PinnedItem
 import com.liquidglass.launcher.data.backup.LocalBackups
@@ -87,8 +88,9 @@ class AppContainer(val application: Application) {
     val preferences = LauncherPreferencesDataStore(application, json)
     val iconPackManager = IconPackManager(application)
     val localBackups = LocalBackups(File(application.filesDir, "ana-ekranlar"))
+    val ownPictures = OwnPictures(File(application.filesDir, "ikonlar"))
     val appShortcuts = AppShortcuts(application)
-    val iconCache = IconCache(application, iconPackManager, appShortcuts)
+    val iconCache = IconCache(application, iconPackManager, appShortcuts, ownPictures)
     val appRepository = AppRepository(application, appScope)
     /** Agreed to in PinItemActivity; the home screen places them and takes them off this list. */
     val pinned = MutableStateFlow<List<PinnedItem>>(emptyList())
@@ -156,6 +158,7 @@ class AppContainer(val application: Application) {
                 .distinctUntilChanged()
                 .collect(iconCache::setIconShape)
         }
+        appScope.launch { preferences.settings.map { it.appIcons }.distinctUntilChanged().collect(iconCache::setOwnIcons) }
         appScope.launch { preferences.settings.map { it.iconLook }.distinctUntilChanged().collect(iconCache::setIconLook) }
         appScope.launch {
             wallpaperRepository.state.map { it.palette }.distinctUntilChanged().collect { iconCache.setWallpaper(it.dominant.toArgb(), it.isLight) }

@@ -34,6 +34,8 @@ import com.liquidglass.launcher.customize.PhoneCustomizer
 import com.liquidglass.launcher.customize.WallpaperPainter
 import com.liquidglass.launcher.lock.LockScreenCustomizer
 import com.liquidglass.launcher.lock.ScreenLockService
+import com.liquidglass.launcher.data.apps.turkishOrder
+import com.liquidglass.launcher.model.HomePage
 import com.liquidglass.launcher.data.apps.AppLibraryBuilder
 import com.liquidglass.launcher.data.apps.AppSearchEngine
 import com.liquidglass.launcher.data.search.LauncherSetting
@@ -82,7 +84,11 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.liquidglass.launcher.data.apps.OwnIcon
+import com.liquidglass.launcher.data.apps.OwnPictures
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 
 /** Transient top-level layers. Folders are tracked separately (they stack under search). */
 sealed interface Overlay {
@@ -103,6 +109,7 @@ sealed interface Overlay {
     /** Which cities the world clock shows. */
     data object WorldCities : Overlay
     data class RenameApp(val appKey: String) : Overlay
+    data class ChangeIcon(val appKey: String) : Overlay
     /** The hidden apps, to bring them back. */
     data object HiddenApps : Overlay
     /** The order of the home pages. */
@@ -184,6 +191,7 @@ sealed interface LauncherEvent {
     data class OpenUrl(val url: String) : LauncherEvent
     data class SaveBackupAs(val fileName: String) : LauncherEvent
     data object PickBackup : LauncherEvent
+    data object PickIconPicture : LauncherEvent
 }
 
 /**
@@ -412,12 +420,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private suspend fun onAppsChanged(snapshot: AppsSnapshot) {
         // An app stays hidden, and keeps the name it was given, when its launcher entry is renamed.
         val own = _uiState.value.settings
-        val heirs = LayoutEngine.heirsOf(own.hiddenApps + own.appNames.keys, _uiState.value.layout.knownAppKeys, snapshot.byKey.keys)
+        val heirs = LayoutEngine.heirsOf(own.hiddenApps + own.appNames.keys + own.appIcons.keys, _uiState.value.layout.knownAppKeys, snapshot.byKey.keys)
         if (heirs.isNotEmpty()) {
             updateSettings {
                 it.copy(
                     hiddenApps = it.hiddenApps.map { key -> heirs[key] ?: key },
                     appNames = it.appNames.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, name) -> (heirs[key] ?: key) to name },
+                    appIcons = it.appIcons.entries.sortedBy { entry -> entry.key !in heirs }.associate { (key, icon) -> (heirs[key] ?: key) to icon },
                 )
             }
         }
@@ -685,6 +694,64 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         updateSettings { it.copy(appNames = if (wanted.isEmpty() || wanted == app.ownLabel) it.appNames - app.key else it.appNames + (app.key to wanted)) }
     }
 
+    fun askNewIcon(app: AppInfo) {
+        closeAppMenu()
+        refreshIconPacks()
+        _uiState.update { it.copy(overlay = Overlay.ChangeIcon(app.key)) }
+    }
+
+    /** Null: back to the icon the app has like all others. */
+    fun changeIcon(app: AppInfo, icon: OwnIcon?) {
+        dismissOverlay()
+        send(LauncherEvent.HideKeyboard)
+        updateSettings { it.copy(appIcons = if (icon == null) it.appIcons - app.key else it.appIcons + (app.key to icon.text)) }
+    }
+
+    /** The app a picture is being picked for, outside the launcher. */
+    private var pictureFor: String? = null
+
+    fun pickIconPicture(app: AppInfo) {
+        pictureFor = app.key
+        send(LauncherEvent.PickIconPicture)
+    }
+
+    /** The user chose a picture for the app they were changing. */
+    fun useIconPicture(source: Uri) {
+        val key = pictureFor ?: return send(LauncherEvent.Message("Resim alınamadı; yeniden dene"))
+        pictureFor = null
+        val used = _uiState.value.settings.appIcons.values.mapNotNullTo(HashSet()) { (OwnIcon.of(it) as? OwnIcon.Picture)?.id }
+        viewModelScope.launch {
+            val icon = withContext(Dispatchers.IO) {
+                try {
+                    val input = container.application.contentResolver.openInputStream(source) ?: throw IOException("no stream")
+                    val bytes = input.use { it.readAtMost(OwnPictures.MAX_BYTES) } ?: throw IOException("too big")
+                    container.ownPictures.save(bytes, used)
+                } catch (e: IOException) {
+                    null
+                } catch (e: RuntimeException) { // whatever the gallery throws across
+                    null
+                } catch (e: OutOfMemoryError) {
+                    null
+                }
+            }
+            if (icon == null) return@launch send(LauncherEvent.Message("Bu resim açılamadı; başka birini dene"))
+            if (_uiState.value.overlay == Overlay.ChangeIcon(key)) dismissOverlay()
+            updateSettings { it.copy(appIcons = it.appIcons + (key to icon.text)) }
+        }
+    }
+
+    /** Null when there is more than [limit]. */
+    private fun InputStream.readAtMost(limit: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val n = read(buffer)
+            if (n < 0) return out.toByteArray()
+            if (out.size() + n > limit) return null
+            out.write(buffer, 0, n)
+        }
+    }
+
     /** Takes an app out of sight everywhere; it stays installed. */
     fun hideApp(app: AppInfo) {
         closeAppMenu()
@@ -700,6 +767,22 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun openPages() = _uiState.update { it.copy(overlay = Overlay.Pages) }
 
     fun movePage(from: Int, to: Int) = mutateLayout { LayoutEngine.movePage(it, from, to) }
+
+    fun tidyPage(index: Int, byName: Boolean) {
+        val apps = _uiState.value.apps
+        fun name(item: HomeItem) = when (item) {
+            is HomeItem.App -> apps[item.appKey]?.label
+            is HomeItem.Folder -> item.folder.name
+            is HomeItem.Shortcut -> item.label
+            else -> null
+        }.orEmpty()
+        val turkish = turkishOrder()
+        val order = if (byName) Comparator<HomeItem> { a, b -> turkish.compare(name(a), name(b)) } else null
+        mutateLayout { LayoutEngine.tidyPage(it, index, _uiState.value.grid, order) }
+    }
+
+    /** Back to how the pages were when their sheet was opened. */
+    fun restorePages(pages: List<HomePage>) = mutateLayout { it.copy(pages = pages) }
 
     fun openHiddenApps() = _uiState.update { it.copy(overlay = Overlay.HiddenApps) }
 
@@ -1023,6 +1106,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         if (new.lockLayout && !old.lockLayout) exitJiggle()
         if (new.iconPackPackage != old.iconPackPackage) container.iconCache.setIconPack(new.iconPackPackage)
         container.iconCache.setIconShape(new.iconShape)
+        container.iconCache.setOwnIcons(new.appIcons)
         container.iconCache.setIconLook(new.iconLook)
         if (new.backdropSource != old.backdropSource) container.wallpaperRepository.setSource(new.backdropSource)
         if (new.blurIntensity != old.blurIntensity) container.wallpaperRepository.setFallbackBlur(new.blurIntensity)
@@ -1049,7 +1133,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val before = _uiState.value
         viewModelScope.launch { remember(always = true, before) }
         // Hidden and renamed apps are the user's own work, like the folders; a reset must not show what was hidden.
-        updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked, hiddenApps = it.hiddenApps, appNames = it.appNames) }
+        updateSettings { LauncherSettings(wallpaperPermissionAsked = it.wallpaperPermissionAsked, hiddenApps = it.hiddenApps, appNames = it.appNames, appIcons = it.appIcons) }
         _uiState.update { it.copy(overlay = Overlay.Settings) }
         send(LauncherEvent.Message("Ayarlar varsayılana döndürüldü"))
     }

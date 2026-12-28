@@ -425,6 +425,21 @@ object LayoutEngine {
         return layout.copy(pages = layout.pages.toMutableList().apply { add(to, removeAt(from)) })
     }
 
+    /**
+     * Closes the gaps of a page: icons and folders follow each other from the top left, in the order
+     * they had or in [order]. Widgets stay where they are.
+     */
+    fun tidyPage(layout: LauncherLayout, index: Int, grid: GridConfig, order: Comparator<HomeItem>? = null): LauncherLayout {
+        val page = layout.pages.getOrNull(index) ?: return layout
+        val (widgets, icons) = page.items.partition { it.isWidget }
+        val taken = occupancy(widgets, grid)
+        val free = (0 until grid.rows).flatMap { y -> (0 until grid.columns).map { x -> x to y } }.filter { (x, y) -> fits(taken, x, y, 1, 1, grid) }
+        if (free.size < icons.size) return layout
+        val inOrder = icons.sortedWith(compareBy({ it.y }, { it.x })).let { if (order == null) it else it.sortedWith(order) }
+        val tidied = inOrder.mapIndexed { i, item -> free[i].let { (x, y) -> if (item.x == x && item.y == y) item else item.moveTo(x, y) } }
+        return layout.copy(pages = layout.pages.toMutableList().also { it[index] = page.copy(items = widgets + tidied) })
+    }
+
     private fun reindexDock(dock: List<HomeItem>): List<HomeItem> =
         dock.mapIndexed { i, item -> if (item.x == i && item.y == 0) item else item.moveTo(i, 0) }
 

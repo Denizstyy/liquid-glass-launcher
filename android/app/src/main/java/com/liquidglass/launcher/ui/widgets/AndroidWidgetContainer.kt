@@ -228,7 +228,7 @@ fun WidgetPickerSheet(
                     Text("Widget Ekle", style = MaterialTheme.typography.headlineSmall, color = style.content, modifier = Modifier.weight(1f))
                     GlassPillButton(onClick = onDismiss, text = "Kapat")
                 }
-                PickerSearchField(filterState)
+                PickerSearchField(filterState, "Widget ara", "Widget ya da uygulama ara")
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().imePadding(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -263,11 +263,11 @@ fun WidgetPickerSheet(
     }
 }
 
-private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectTapOutside(onTap: () -> Unit) {
+internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectTapOutside(onTap: () -> Unit) {
     detectTapGestures(onTap = { onTap() })
 }
 
-private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.consumeTaps() {
+internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.consumeTaps() {
     detectTapGestures { }
 }
 
@@ -324,7 +324,7 @@ private fun BuiltInPickerCard(type: BuiltInWidgetType, onAdd: (BuiltInWidgetType
 }
 
 @Composable
-private fun PickerSearchField(state: TextFieldState) {
+internal fun PickerSearchField(state: TextFieldState, name: String, hint: String) {
     val style = LocalGlassStyle.current
     Row(
         Modifier
@@ -344,10 +344,10 @@ private fun PickerSearchField(state: TextFieldState) {
             inputTransformation = InputTransformation.maxLengthTrim(60),
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = style.content),
             cursorBrush = SolidColor(style.accent),
-            modifier = Modifier.weight(1f).semantics { contentDescription = "Widget ara" },
+            modifier = Modifier.weight(1f).semantics { contentDescription = name },
             decorator = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
-                    if (state.text.isEmpty()) Text("Widget ya da uygulama ara", style = MaterialTheme.typography.bodyLarge, color = style.secondaryContent)
+                    if (state.text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = style.secondaryContent)
                     inner()
                 }
             },

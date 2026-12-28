@@ -3,6 +3,7 @@ package com.liquidglass.launcher.data.apps
 import android.content.ComponentName
 import androidx.core.graphics.get
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.drawable.toDrawable
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -41,7 +42,12 @@ import kotlinx.coroutines.withContext
  * dispatcher; concurrent requests for the same key share one job. [epoch] increments whenever
  * cached icons become stale so UI can reload.
  */
-class IconCache(context: Context, private val iconPackManager: IconPackManager, private val shortcuts: AppShortcuts) {
+class IconCache(
+    context: Context,
+    private val iconPackManager: IconPackManager,
+    private val shortcuts: AppShortcuts,
+    private val pictures: OwnPictures,
+) {
 
     private val appContext = context.applicationContext
     private val pm: PackageManager = appContext.packageManager
@@ -62,6 +68,10 @@ class IconCache(context: Context, private val iconPackManager: IconPackManager, 
     @Volatile
     private var iconPack: String? = null
 
+    /** Icons the user picked, by app key; as in the settings. */
+    @Volatile
+    private var ownIcons: Map<String, String> = emptyMap()
+
     private val _shape = MutableStateFlow(IconShape.SQUIRCLE)
     /** Outline of the icons; folder tiles and placeholders follow it. */
     val shape: StateFlow<IconShape> = _shape.asStateFlow()
@@ -70,7 +80,7 @@ class IconCache(context: Context, private val iconPackManager: IconPackManager, 
     private var paint = IconPaint()
 
     private fun keyOf(app: AppInfo, sizePx: Int, shape: IconShape, paint: IconPaint): String =
-        "${app.key}|${app.lastUpdateTime}|$sizePx|${shape.name}|${paint.key}|${iconPack.orEmpty()}"
+        "${app.key}|${app.lastUpdateTime}|$sizePx|${shape.name}|${paint.key}|${ownIcons[app.key] ?: iconPack.orEmpty()}"
 
     fun peek(app: AppInfo, sizePx: Int): ImageBitmap? = if (sizePx > 0) memory.get(keyOf(app, sizePx, _shape.value, paint)) else null
 
@@ -121,6 +131,39 @@ class IconCache(context: Context, private val iconPackManager: IconPackManager, 
         }
     }
 
+    /** A drawing of an icon pack to choose from, as it would look; null when the pack only names it. */
+    suspend fun packIcon(icon: OwnIcon.FromPack, sizePx: Int): ImageBitmap? {
+        if (sizePx <= 0) return null
+        val shape = _shape.value
+        val paint = paint
+        val key = "${icon.pack}/${icon.name}|$sizePx|${shape.name}|${paint.key}"
+        memory.get(key)?.let { return it }
+        return withContext(decodeDispatcher) {
+            try {
+                val drawable = iconPackManager.load(icon.pack)?.drawable(icon.name) ?: return@withContext null
+                val painted = IconLooks.paint(drawPackIcon(drawable, sizePx, shape), null, shape, paint)
+                painted.prepareToDraw()
+                painted.asImageBitmap().also { memory.put(key, it) }
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Failed to render ${icon.text}", e)
+                null
+            }
+        }
+    }
+
+    /** The drawings of a pack to choose from for [app]; the one made for it comes first. */
+    suspend fun packIcons(pack: String, app: AppInfo): List<OwnIcon.FromPack> {
+        val made = iconPackManager.load(pack)?.nameFor(app.componentName)
+        return (listOfNotNull(made) + iconPackManager.iconNames(pack)).distinct().map { OwnIcon.FromPack(pack, it) }
+    }
+
+    fun setOwnIcons(icons: Map<String, String>) {
+        if (icons == ownIcons) return
+        // Icons are kept under what they were drawn from, so none of them turns stale.
+        ownIcons = icons
+        _epoch.update { it + 1 }
+    }
+
     fun setIconPack(packageName: String?) {
         if (packageName == iconPack) return
         iconPack = packageName
@@ -154,7 +197,7 @@ class IconCache(context: Context, private val iconPackManager: IconPackManager, 
         val prefix = "$packageName/"
         memory.snapshot().keys.filter { it.startsWith(prefix) }.forEach { memory.remove(it) }
         // Icon packs change every icon.
-        if (packageName == iconPack) memory.evictAll()
+        if (packageName == iconPack || ownIcons.values.any { (OwnIcon.of(it) as? OwnIcon.FromPack)?.pack == packageName }) memory.evictAll()
         _epoch.update { it + 1 }
     }
 
@@ -165,19 +208,19 @@ class IconCache(context: Context, private val iconPackManager: IconPackManager, 
     }
 
     private suspend fun render(app: AppInfo, size: Int, shape: IconShape, paint: IconPaint): ImageBitmap? {
+        val chosen = ownIcons[app.key]?.let(OwnIcon::of)
         val pack = iconPack?.let { iconPackManager.load(it) }
         val component = app.componentName
         var bitmap = createBitmap(size, size)
         val canvas = Canvas(bitmap)
-        val packIcon = pack?.drawableFor(component)
+        val picture = (chosen as? OwnIcon.Picture)?.let { pictures.load(it.id) }
+        // Without its pack or its picture, the app looks like the others again.
+        val packIcon = (chosen as? OwnIcon.FromPack)?.let { iconPackManager.load(it.pack)?.drawable(it.name) } ?: pack?.drawableFor(component)
         var own: Drawable? = null
-        if (packIcon != null) {
-            if (packIcon is AdaptiveIconDrawable && shape != IconShape.SQUIRCLE) {
-                drawMasked(canvas, packIcon, size, shape)
-            } else {
-                drawFull(canvas, packIcon, size)
-                bitmap = cutToShape(bitmap, shape)
-            }
+        if (picture != null) {
+            drawMasked(canvas, picture.toDrawable(appContext.resources), size, shape)
+        } else if (packIcon != null) {
+            bitmap = drawPackIcon(packIcon, size, shape)
         } else {
             val original = loadActivityIcon(component) ?: pm.defaultActivityIcon
             if (pack != null && pack.hasBackgrounds) {
@@ -193,6 +236,16 @@ class IconCache(context: Context, private val iconPackManager: IconPackManager, 
         bitmap = IconLooks.paint(bitmap, own, shape, paint)
         bitmap.prepareToDraw()
         return bitmap.asImageBitmap()
+    }
+
+    private fun drawPackIcon(icon: Drawable, size: Int, shape: IconShape): Bitmap {
+        val bitmap = createBitmap(size, size)
+        if (icon is AdaptiveIconDrawable && shape != IconShape.SQUIRCLE) {
+            drawMasked(Canvas(bitmap), icon, size, shape)
+            return bitmap
+        }
+        drawFull(Canvas(bitmap), icon, size)
+        return cutToShape(bitmap, shape)
     }
 
     private fun loadActivityIcon(component: ComponentName): Drawable? {
