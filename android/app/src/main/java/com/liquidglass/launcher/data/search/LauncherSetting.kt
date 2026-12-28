@@ -43,7 +43,7 @@ enum class LauncherSetting(val title: String, val section: SettingsSection, word
     WIDGETS("Widget ekle", SettingsSection.HOME, "araç ekle"),
     DOCK("Dock", SettingsSection.DOCK, "alt çubuk,dock ikon boyutu"),
     SEARCH("Arama ayarları", SettingsSection.SEARCH, "hesap,birim çevirme,son kullanılanlar,web araması,arama motoru,google,duckduckgo,yandex"),
-    LOCK_SCREEN("Kilit ekranı", SettingsSection.LOCK, "saat yazı tipi,kilit mesajı,kilit bildirimleri"),
+    LOCK_SCREEN("Kilit ekranı", SettingsSection.LOCK, "saat yazı tipi,kilit mesajı,kilit bildirimleri,bildirim içeriğini gizle,içerik gizli"),
     ICON_PACK("İkon paketi", SettingsSection.ICON_PACK, "simge paketi"),
     MOTION("Animasyonlar", SettingsSection.MOTION, "hareket,geçişler,sayfa geçişi,küp"),
     TINI("Tini AI", SettingsSection.TINI, "asistan,yapay zeka,model"),

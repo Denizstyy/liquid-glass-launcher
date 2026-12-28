@@ -471,8 +471,8 @@ fun HomeScreen(
             LocalPhotos provides viewModel.photos,
             LocalPeopleActions provides remember(viewModel) { PeopleActions(viewModel::callPerson, viewModel::pickPerson) },
             LocalHomeLists provides remember(state.layout) { LayoutEngine.widgets(state.layout).filterIsInstance<HomeItem.BuiltInWidget>() },
-            LocalStudy provides remember(state.settings.studyUntil, state.settings.focusApps) {
-                Study(state.settings.studyUntil, state.settings.focusApps.size, viewModel::startStudy, viewModel::stopStudy, viewModel::openStudyApps)
+            LocalStudy provides remember(state.settings.studyUntil, state.settings.focusApps, state.settings.studied) {
+                Study(state.settings.studyUntil, state.settings.focusApps.size, viewModel::startStudy, viewModel::stopStudy, viewModel::openStudyApps, state.settings.studied)
             },
             LocalLockScreen provides if (ScreenLockService.SUPPORTED) viewModel::lockNow else null,
             LocalNotificationHub provides viewModel.notificationHub,
@@ -998,7 +998,10 @@ fun HomeScreen(
                     HiddenAppsSheet(state.settings.hiddenApps.mapNotNull(state.apps::get), viewModel::unhideApp, viewModel::dismissOverlay)
                 }
                 AnimatedVisibility(visible = state.overlay is Overlay.FocusApps, enter = sheetEnter(motion), exit = sheetExit(motion)) {
-                    FocusAppsSheet(state.allApps, state.settings.focusApps, viewModel::toggleFocusApp, viewModel::dismissOverlay)
+                    ChosenAppsSheet("Odakta sorulacak uygulamalar", state.allApps, state.settings.focusApps, viewModel::toggleFocusApp, viewModel::dismissOverlay)
+                }
+                AnimatedVisibility(visible = state.overlay == Overlay.LockPrivateApps, enter = sheetEnter(motion), exit = sheetExit(motion)) {
+                    ChosenAppsSheet("Kilit ekranında içeriği gizlenecekler", state.allApps, state.settings.lockPrivateApps, viewModel::toggleLockPrivateApp, viewModel::dismissOverlay)
                 }
                 AnimatedVisibility(visible = state.overlay is Overlay.FocusAsk, enter = sheetEnter(motion), exit = sheetExit(motion)) {
                     val ask = held(state.overlay as? Overlay.FocusAsk, hold = state.overlay !is Overlay.FocusAsk)
@@ -1091,6 +1094,7 @@ fun HomeScreen(
                         onHiddenApps = viewModel::openHiddenApps,
                         onLockedApps = viewModel::openLockedApps,
                         onFocusApps = viewModel::openFocusApps,
+                        onLockPrivateApps = viewModel::openLockPrivateApps,
                         onWallpapers = viewModel::openWallpapers,
                         onTips = viewModel::openTips,
                         onNews = { viewModel.openNews(fromSettings = true) },
