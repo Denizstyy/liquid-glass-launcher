@@ -1,5 +1,7 @@
 package com.liquidglass.launcher
 
+import androidx.core.os.BundleCompat
+import android.content.pm.LauncherApps
 import android.annotation.SuppressLint
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -232,7 +234,7 @@ class MainActivity : ComponentActivity() {
                     "Uygulama bilgisi açılamadı",
                 )
             }
-            is LauncherEvent.StartWidgetBinding -> startWidgetBinding(event.provider, event.page, event.itemId)
+            is LauncherEvent.StartWidgetBinding -> startWidgetBinding(event.provider, event.page, event.itemId, event.request)
             is LauncherEvent.ConfigureWidget ->
                 if (!container.widgetHostManager.startConfigure(this, event.appWidgetId, REQUEST_CONFIGURE_AGAIN)) toast("Widget'ın ayarı açılamadı")
             is LauncherEvent.WebSearch -> webSearch(event.query)
@@ -500,7 +502,7 @@ class MainActivity : ComponentActivity() {
 
     // ---------------------------------------------------------------- widgets
 
-    private fun startWidgetBinding(provider: ComponentName, page: Int, itemId: String?) {
+    private fun startWidgetBinding(provider: ComponentName, page: Int, itemId: String?, request: LauncherApps.PinItemRequest?) {
         val host = container.widgetHostManager
         val id = try {
             host.allocateId()
@@ -508,7 +510,7 @@ class MainActivity : ComponentActivity() {
             viewModel.onAndroidWidgetFailed("Widget için yer ayrılamadı")
             return
         }
-        val pending = PendingWidget(id, provider, page, itemId)
+        val pending = PendingWidget(id, provider, page, itemId, request)
         pendingWidget = pending
         if (host.bindIfAllowed(id, provider)) {
             continueWidgetSetup(pending)
@@ -568,7 +570,17 @@ class MainActivity : ComponentActivity() {
         } else {
             2 to 2
         }
+        pending.request?.let { tellPinned(it, pending.appWidgetId) }
         viewModel.onAndroidWidgetReady(pending.appWidgetId, pending.provider, spanX, spanY, pending.page, pending.itemId)
+    }
+
+    /** The app that offered the widget may wait for this, for example to say that it worked. */
+    private fun tellPinned(request: LauncherApps.PinItemRequest, appWidgetId: Int) {
+        try {
+            if (request.isValid) request.accept(Bundle().apply { putInt(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId) })
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "The app could not be told of its widget", e)
+        }
     }
 
     private fun abandonWidget(pending: PendingWidget, message: String?) {
@@ -602,12 +614,13 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
     }
 
-    private data class PendingWidget(val appWidgetId: Int, val provider: ComponentName, val page: Int, val itemId: String?) {
+    private data class PendingWidget(val appWidgetId: Int, val provider: ComponentName, val page: Int, val itemId: String?, val request: LauncherApps.PinItemRequest? = null) {
         fun writeTo(bundle: Bundle) {
             bundle.putInt(KEY_ID, appWidgetId)
             bundle.putString(KEY_PROVIDER, provider.flattenToString())
             bundle.putInt(KEY_PAGE, page)
             bundle.putString(KEY_ITEM, itemId)
+            bundle.putParcelable(KEY_REQUEST, request)
         }
 
         companion object {
@@ -615,12 +628,13 @@ class MainActivity : ComponentActivity() {
             private const val KEY_PROVIDER = "pending_widget_provider"
             private const val KEY_PAGE = "pending_widget_page"
             private const val KEY_ITEM = "pending_widget_item"
+            private const val KEY_REQUEST = "pending_widget_request"
 
             fun fromBundle(bundle: Bundle): PendingWidget? {
                 val id = bundle.getInt(KEY_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
                 if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return null
                 val provider = bundle.getString(KEY_PROVIDER)?.let(ComponentName::unflattenFromString) ?: return null
-                return PendingWidget(id, provider, bundle.getInt(KEY_PAGE, 0), bundle.getString(KEY_ITEM))
+                return PendingWidget(id, provider, bundle.getInt(KEY_PAGE, 0), bundle.getString(KEY_ITEM), BundleCompat.getParcelable(bundle, KEY_REQUEST, LauncherApps.PinItemRequest::class.java))
             }
         }
     }

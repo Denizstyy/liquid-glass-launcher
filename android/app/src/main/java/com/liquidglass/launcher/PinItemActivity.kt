@@ -110,7 +110,7 @@ class PinItemActivity : ComponentActivity() {
             LauncherApps.PinItemRequest.REQUEST_TYPE_APPWIDGET -> request.getAppWidgetProviderInfo(this)?.let { info ->
                 val density = resources.displayMetrics.densityDpi
                 Offer(
-                    PinnedItem.Widget(info.provider),
+                    PinnedItem.Widget(info.provider, request),
                     info.loadLabel(packageManager).orEmpty().ifBlank { "Widget" },
                     appLabel(info.provider.packageName),
                     picture(info.loadPreviewImage(this, density) ?: info.loadIcon(this, density)),

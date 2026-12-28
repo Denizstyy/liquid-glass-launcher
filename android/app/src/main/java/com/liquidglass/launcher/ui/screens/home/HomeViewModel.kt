@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import android.content.pm.LauncherApps
 import java.time.LocalDateTime
 import com.liquidglass.launcher.ui.widgets.AppSuggestions
 import com.liquidglass.launcher.data.apps.AppHabits
@@ -219,7 +220,7 @@ sealed interface LauncherEvent {
     data class Uninstall(val app: AppInfo) : LauncherEvent
     data class OpenAppDetails(val app: AppInfo) : LauncherEvent
     data class ScrollToPage(val page: Int, val animate: Boolean) : LauncherEvent
-    data class StartWidgetBinding(val provider: ComponentName, val page: Int, /** The widget it is for, when it is on the home screen already. */ val itemId: String? = null) : LauncherEvent
+    data class StartWidgetBinding(val provider: ComponentName, val page: Int, /** The widget it is for, when it is on the home screen already. */ val itemId: String? = null, /** Another app offered it. */ val request: LauncherApps.PinItemRequest? = null) : LauncherEvent
     data class ConfigureWidget(val appWidgetId: Int) : LauncherEvent
     data class WebSearch(val query: String) : LauncherEvent
     data class StoreSearch(val query: String) : LauncherEvent
@@ -400,7 +401,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     /** Puts what the user agreed to in another app on the page last in view. */
     private fun place(pinned: PinnedItem) {
         when (pinned) {
-            is PinnedItem.Widget -> send(LauncherEvent.StartWidgetBinding(pinned.provider, homePage()))
+            is PinnedItem.Widget -> send(LauncherEvent.StartWidgetBinding(pinned.provider, homePage(), request = pinned.request))
             is PinnedItem.Shortcut -> pinToHome(pinned.packageName, pinned.id, pinned.label, announce = false)
         }
     }
@@ -625,7 +626,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         BuiltInWidgetType.CALENDAR ->
             send(LauncherEvent.StartIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR), "Takvim uygulaması bulunamadı"))
         BuiltInWidgetType.WORLD_CLOCK -> _uiState.update { it.copy(overlay = Overlay.WorldCities) }
-        BuiltInWidgetType.NOTE, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
+        BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
         BuiltInWidgetType.PHONE_STATE -> send(LauncherEvent.StartIntent(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS), "Depolama ayarı açılamadı"))
         BuiltInWidgetType.MEDIA, BuiltInWidgetType.SUGGESTIONS -> Unit
     }
@@ -1344,7 +1345,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         dismissOverlay()
         scrollToItem(widget.id)
         // These say nothing yet.
-        if (type == BuiltInWidgetType.NOTE || type == BuiltInWidgetType.COUNTDOWN) _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
+        if (type == BuiltInWidgetType.NOTE || type == BuiltInWidgetType.TODO || type == BuiltInWidgetType.COUNTDOWN) _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
     }
 
     fun requestAndroidWidget(entry: WidgetProviderEntry) {

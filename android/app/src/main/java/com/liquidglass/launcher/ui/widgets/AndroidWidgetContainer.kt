@@ -304,6 +304,7 @@ private fun sample(type: BuiltInWidgetType, spanX: Int): HomeItem.BuiltInWidget 
     return when (type) {
         BuiltInWidgetType.NOTE -> widget.copy(text = "Süt, ekmek\nKitabı geri ver\n19.00 antrenman")
         BuiltInWidgetType.COUNTDOWN -> widget.copy(text = "Tatil", day = java.time.LocalDate.now().toEpochDay() + 12)
+        BuiltInWidgetType.TODO -> widget.copy(text = "Ödevi bitir\nMarkete uğra\n✓ Kitabı geri ver")
         else -> widget
     }
 }

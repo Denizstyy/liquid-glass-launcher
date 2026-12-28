@@ -1,5 +1,6 @@
 package com.liquidglass.launcher
 
+import com.liquidglass.launcher.model.TodoList
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -366,5 +367,40 @@ val activity = ActivityInfo().apply {
         rule.onNodeWithText("Son kullanılan uygulamalar", substring = true).assertExists()
         waitFor("it to be forgotten") { stored().isEmpty() }
         vm.updateSettings { it.copy(searchRecents = true, hiddenApps = emptyList()) }
+    }
+
+    @Test fun thingsToDoAreTickedOffOnTheHomeScreen() = launcher {
+        vm.addBuiltInWidget(BuiltInWidgetType.TODO, 4, 2)
+        settle()
+        rule.onNodeWithContentDescription("Yapılacaklar listesi").performTextInput("Ödevi bitir\nMarkete uğra\n\nAnneyi ara")
+        vm.dismissOverlay()
+        settle()
+        rule.onNodeWithText("3 iş kaldı").assertIsDisplayed()
+        rule.onNodeWithText("Markete uğra").performTouchInput { down(center); up() }
+        settle()
+        assertEquals("Ödevi bitir\n✓ Markete uğra\n\nAnneyi ara", widget(BuiltInWidgetType.TODO).text)
+        assertEquals("ticking does not open the list", Overlay.None, state.overlay)
+        rule.onNodeWithText("2 iş kaldı").assertIsDisplayed()
+        picture("todo")
+        rule.onNodeWithText("2 iş kaldı", useUnmergedTree = true).performTouchInput { down(center); up() }
+        settle()
+        assertEquals(Overlay.EditWidget(widget(BuiltInWidgetType.TODO).id), state.overlay)
+        picture("todo-sheet")
+        rule.onNodeWithText("Bitenleri sil").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        vm.dismissOverlay()
+        settle()
+        assertEquals("Ödevi bitir\n\nAnneyi ara", widget(BuiltInWidgetType.TODO).text)
+        vm.resizeWidget(widget(BuiltInWidgetType.TODO).id, 2, 1)
+        settle()
+        picture("todo-small")
+    }
+
+    @Test fun listsAreReadFromTheirText() {
+        val text = "bir\n✓iki\n  ✓ üç \n✓\n"
+        assertEquals(listOf("bir" to false, "iki" to true, "üç" to true), TodoList.parse(text).map { it.text to it.done })
+        assertEquals("bir\niki\n  ✓ üç \n✓\n", TodoList.toggled(text, 1))
+        assertEquals("✓ bir", TodoList.toggled("bir", 0))
+        assertEquals(text, TodoList.toggled(text, 9))
+        assertEquals("bir\n✓\n", TodoList.withoutDone(text))
     }
 }

@@ -1,12 +1,12 @@
 {
-  "versionCode": 38,
-  "versionName": "1.35.0",
+  "versionCode": 39,
+  "versionName": "1.36.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "4979273de43c944f460fdb14c80fdf53712a093cee7d63259e5e67e45314c3bc",
+  "apkSha256": "8e4db3729008f710b85d1874eb5f726aea8b457529ea036a9325a5c50f089665",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "Yeni Öneriler widget'ı: o saatlerde en çok açtığınız uygulamalar, yalnızca telefonunuzda tutulan alışkanlıklarınıza göre. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "Yeni Yapılacaklar widget'ı: bitirdiğiniz işe ana ekranda dokunun, işaretlensin. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }
