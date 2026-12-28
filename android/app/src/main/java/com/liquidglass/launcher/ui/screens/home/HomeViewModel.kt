@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.model.AccentColor
 import android.content.pm.LauncherApps
 import java.time.LocalDateTime
 import com.liquidglass.launcher.ui.widgets.AppSuggestions
@@ -1164,6 +1165,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun renameFolder(folderId: String, name: String) {
         mutateLayout { LayoutEngine.renameFolder(it, folderId, name.trim().ifEmpty { "Klasör" }.take(40)) }
+    }
+
+    fun colorFolder(folderId: String, color: AccentColor?) {
+        mutateLayout { LayoutEngine.colorFolder(it, folderId, color) }
     }
 
     fun resizeFolder(folderId: String, big: Boolean) {

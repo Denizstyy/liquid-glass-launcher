@@ -1,5 +1,9 @@
 package com.liquidglass.launcher.ui.components
 
+import androidx.compose.foundation.shape.CircleShape
+import com.liquidglass.launcher.ui.screens.settings.SwatchRow
+import com.liquidglass.launcher.model.AccentColor
+import com.liquidglass.launcher.model.hexColorArgb
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -112,6 +116,8 @@ fun FolderIconView(
                         scaleY = scale.value
                     },
                 shape = shape.outline,
+                glassTint = folder.tint,
+                glassAlpha = folder.glassAlpha,
                 borderHighlightWidth = 0.8.dp,
                 contentAlignment = Alignment.Center,
             ) {
@@ -168,6 +174,8 @@ fun BigFolderView(
                         scaleY = scale.value
                     },
                     shape = RoundedCornerShape(side * 0.2f),
+                    glassTint = folder.tint,
+                    glassAlpha = folder.glassAlpha,
                     borderHighlightWidth = 1.dp,
                 ) {
                     Column(Modifier.padding(padding), verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -241,6 +249,12 @@ fun FolderPreviewGrid(folder: FolderItem, apps: Map<String, AppInfo>, iconSize: 
     }
 }
 
+private val FolderItem.tint: Color
+    @Composable get() = color?.hex?.let { Color(hexColorArgb(it, 0)) } ?: LocalGlassStyle.current.tint
+
+private val FolderItem.glassAlpha: Float
+    @Composable get() = if (color?.hex == null) LocalGlassStyle.current.glassAlpha else 0.5f
+
 private val FOLDER_PADDING_X = 16.dp
 private val FOLDER_PADDING_Y = 22.dp
 
@@ -269,6 +283,7 @@ fun FolderOverlay(
     isBig: Boolean = false,
     /** Null where the folder's size is fixed. */
     onResize: ((big: Boolean) -> Unit)? = null,
+    onColor: ((AccentColor?) -> Unit)? = null,
 ) {
     val style = LocalGlassStyle.current
     val focusManager = LocalFocusManager.current
@@ -367,6 +382,8 @@ fun FolderOverlay(
             Spacer(Modifier.height(20.dp))
             GlassSurface(
                 modifier = Modifier
+                    // What is below it keeps its place on a low screen.
+                    .weight(1f, fill = false)
                     .widthIn(max = 360.dp)
                     .fillMaxWidth()
                     .heightIn(max = 470.dp)
@@ -376,6 +393,8 @@ fun FolderOverlay(
                     }
                     .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } },
                 shape = RoundedCornerShape(38.dp),
+                glassTint = folder.tint,
+                glassAlpha = folder.glassAlpha,
                 borderHighlightWidth = 1.2.dp,
             ) {
                 LazyVerticalGrid(
@@ -417,6 +436,17 @@ fun FolderOverlay(
                             )
                         }
                     }
+                }
+            }
+            if (onColor != null) {
+                Spacer(Modifier.height(16.dp))
+                GlassSurface(Modifier.widthIn(max = 360.dp), shape = CircleShape, pressScaleFactor = 1f) {
+                    SwatchRow(
+                        swatches = AccentColor.entries.mapNotNull { a -> a.hex?.let { a.displayName to it } },
+                        selected = folder.color?.hex,
+                        noneLabel = "Renksiz",
+                        onSelect = { hex -> onColor(AccentColor.entries.firstOrNull { it.hex == hex && hex != null }) },
+                    )
                 }
             }
             if (onResize != null) {

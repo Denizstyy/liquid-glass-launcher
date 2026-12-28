@@ -66,7 +66,7 @@ class NotificationListenerTest {
         shadow.executeOnPlaybackStateChanged(state(PlaybackState.STATE_PAUSED))
         looper.idle()
         val paused = hub.media.value!!
-        assertEquals(playing.copy(isPlaying = false), paused)
+        assertEquals(playing.copy(isPlaying = false, speed = 0f), paused)
         assertSame(playing.art, paused.art)
 
         shadow.setMetadata(song("İki"))

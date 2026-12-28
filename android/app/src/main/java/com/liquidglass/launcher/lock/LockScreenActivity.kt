@@ -138,6 +138,7 @@ class LockScreenActivity : ComponentActivity() {
                             onPlayPause = container.notificationHub::playPause,
                             onNext = container.notificationHub::skipNext,
                             onPrevious = container.notificationHub::skipPrevious,
+                            onSeek = container.notificationHub::seekTo,
                             onOpenMedia = { unlock({}) { container.notificationHub.openMediaApp() } },
                             onToggleTorch = { torch.toggle() },
                             onCamera = ::openCamera,

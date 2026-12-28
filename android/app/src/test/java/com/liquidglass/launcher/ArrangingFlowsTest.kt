@@ -382,4 +382,20 @@ class ArrangingFlowsTest : LauncherFlows() {
         assertEquals(com.liquidglass.launcher.ui.screens.home.Overlay.None, state.overlay)
         hub.publish(emptyList(), emptyMap())
     }
+
+    @Test fun aFolderCanBeColoured() = launcher {
+        val folder = folderOf("Oyun 1", "Oyun 2", "Oyun 3")
+        vm.openFolder(folder.id)
+        settle()
+        tap(rule.onNode(androidx.compose.ui.test.hasContentDescription("Kırmızı")))
+        assertEquals(com.liquidglass.launcher.model.AccentColor.RED, LayoutEngine.findFolder(state.layout, folder.id)?.folder?.color)
+        picture("folder-red-open")
+        vm.closeFolder()
+        settle()
+        picture("folder-red")
+        vm.openFolder(folder.id)
+        settle()
+        tap(rule.onNodeWithText("Renksiz"))
+        assertEquals(null, LayoutEngine.findFolder(state.layout, folder.id)?.folder?.color)
+    }
 }
