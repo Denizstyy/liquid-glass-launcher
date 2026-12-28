@@ -90,6 +90,9 @@ class MonkeyTest : LauncherFlows() {
         val (below, above) = LayoutEngine.widgets(layout).let { it.first() to it.last() }
         vm.onDrop(DragPayload(above, DragSource.Page(LayoutEngine.pageIndexOf(layout, above.id))), DropTarget.Cell(0, below.x, below.y, mergeWithId = below.id))
         assertEquals(1, vm.uiState.value.layout.pages[0].items.filterIsInstance<HomeItem.WidgetStack>().size)
+        vm.onAppTap(appOf("Oyun 1"), null)
+        vm.refreshSuggestions()
+        vm.addBuiltInWidget(BuiltInWidgetType.SUGGESTIONS, 2, 2)
         vm.enterJiggle()
         vm.uiState.value.layout.pages[0].items.filterIsInstance<HomeItem.App>().take(3).forEach { vm.onItemTap(it, null) }
         vm.folderFromSelected()

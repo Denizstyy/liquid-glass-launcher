@@ -1,5 +1,8 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import java.time.LocalDateTime
+import com.liquidglass.launcher.ui.widgets.AppSuggestions
+import com.liquidglass.launcher.data.apps.AppHabits
 import com.liquidglass.launcher.data.notifications.NotificationButton
 import com.liquidglass.launcher.data.notifications.LockNotification
 import com.liquidglass.launcher.model.SwipeDownAction
@@ -292,6 +295,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     private val layoutWrites = MutableSharedFlow<LauncherLayout>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val settingsWrites = MutableSharedFlow<LauncherSettings>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** One writer each, or an older state could be stored after a newer one. */
+    private val recentWrites = Channel<List<String>>(Channel.CONFLATED)
+    private val habitWrites = Channel<AppHabits>(Channel.CONFLATED)
     private val query = MutableStateFlow("")
 
     /** Tini, on the phone; launches it asks for go through the same LaunchApp event as a tap. */
@@ -341,6 +347,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Newest first. Not part of the UI state either: an app opening must not redraw the home screen behind it. */
     private var recentKeys: List<String> = emptyList()
+    private var habits = AppHabits()
+
+    /** Kept out of [uiState], which every icon follows. */
+    private val _suggestions = MutableStateFlow(AppSuggestions())
+    val suggestions: StateFlow<AppSuggestions> = _suggestions.asStateFlow()
 
     /** What the App Library, search and code mode show. */
     private val visibleApps: Flow<List<AppInfo>> = combine(
@@ -356,6 +367,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         assistant.start()
         viewModelScope.launch { bootstrap() }
         viewModelScope.launch { layoutWrites.debounce(300).collect { prefs.saveLayout(it) } }
+        viewModelScope.launch { for (keys in recentWrites) prefs.saveRecentApps(keys) }
+        viewModelScope.launch { for (new in habitWrites) prefs.saveHabits(new) }
         viewModelScope.launch { settingsWrites.debounce(250).collect { prefs.saveSettings(it) } }
         viewModelScope.launch {
             combine(query, visibleApps) { q, apps -> q to apps }
@@ -441,6 +454,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     private suspend fun bootstrap() {
         recentKeys = prefs.recentApps.first()
+        habits = prefs.habits()
         val settings = prefs.settings.first()
         container.keepTiniLoaded = settings.tiniKeepLoaded
         container.iconCache.setIconShape(settings.iconShape)
@@ -465,6 +479,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             it.copy(isReady = true, layout = initial, apps = snapshot.byKey, allApps = visible(snapshot.apps, it.settings.hiddenApps))
         }
         layoutWrites.tryEmit(initial)
+        refreshSuggestions()
         withContext(Dispatchers.IO) { widgetHost.cleanupOrphans { LayoutEngine.widgetIds(_uiState.value.layout) } }
 
         appRepository.state.filter { it.loaded }.collect { onAppsChanged(it) }
@@ -486,6 +501,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
         _uiState.update { it.copy(apps = snapshot.byKey, allApps = visible(snapshot.apps, it.settings.hiddenApps)) }
+        refreshSuggestions()
         val keys = snapshot.apps.map { it.key }
         mutateLayoutAsync { layout -> LayoutEngine.sync(layout, keys, _uiState.value.grid, _uiState.value.settings.addNewApps) }
         // A folder whose apps vanished may have been collapsed or removed.
@@ -611,7 +627,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         BuiltInWidgetType.WORLD_CLOCK -> _uiState.update { it.copy(overlay = Overlay.WorldCities) }
         BuiltInWidgetType.NOTE, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
         BuiltInWidgetType.PHONE_STATE -> send(LauncherEvent.StartIntent(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS), "Depolama ayarı açılamadı"))
-        BuiltInWidgetType.MEDIA -> Unit
+        BuiltInWidgetType.MEDIA, BuiltInWidgetType.SUGGESTIONS -> Unit
     }
 
     /** Adds a city to the world clock or takes it off; a full clock takes no more. */
@@ -660,13 +676,38 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private fun rememberOpened(app: AppInfo) {
-        if (!_uiState.value.settings.searchRecents || recentKeys.firstOrNull() == app.key) return
+        if (!_uiState.value.settings.searchRecents) return
+        setHabits(habits.withOpened(app.key, LocalDateTime.now()))
+        if (recentKeys.firstOrNull() == app.key) return
         setRecentKeys((listOf(app.key) + (recentKeys - app.key)).take(MAX_RECENT))
+    }
+
+    private fun setHabits(new: AppHabits) {
+        if (new == habits) return
+        habits = new
+        habitWrites.trySend(new)
+    }
+
+    /**
+     * Works out the suggestions for now. Asked for on each return to the launcher and not at an
+     * opening, so that no icon moves under the finger.
+     */
+    fun refreshSuggestions() {
+        val state = _uiState.value
+        if (!state.isReady) return
+        // The dock is always in sight.
+        val docked = state.layout.dock.mapNotNull { (it as? HomeItem.App)?.appKey }.toSet()
+        val likely = if (state.settings.searchRecents) (habits.likelyAt(LocalDateTime.now().hour) + recentKeys).distinct() else emptyList()
+        _suggestions.value = AppSuggestions(
+            apps = likely.filter { it !in docked && it !in state.settings.hiddenApps }.mapNotNull(state.apps::get).take(MAX_SUGGESTED),
+            on = state.settings.searchRecents,
+            onTap = ::onAppTap,
+        )
     }
 
     private fun setRecentKeys(keys: List<String>) {
         recentKeys = keys
-        viewModelScope.launch { prefs.saveRecentApps(keys) }
+        recentWrites.trySend(keys)
     }
 
     fun enterJiggle() {
@@ -985,6 +1026,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         closeFolder()
         updateSettings { it.copy(hiddenApps = it.hiddenApps + app.key) }
         setRecentKeys(recentKeys - app.key)
+        setHabits(habits.without(app.key))
+        refreshSuggestions()
         mutateLayout { LayoutEngine.prune(it, _uiState.value.apps.keys - app.key) }
         send(LauncherEvent.Message("“${app.label}” gizlendi. Ayarlar › Gizli uygulamalar'dan geri getirebilirsin."))
     }
@@ -1371,7 +1414,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             viewModelScope.launch(Dispatchers.IO) { container.tiniServer.onKeepLoadedChanged() }
             if (new.tiniKeepLoaded) assistant.warmUp()
         }
-        if (!new.searchRecents && old.searchRecents) setRecentKeys(emptyList())
+        if (new.searchRecents != old.searchRecents) {
+            if (!new.searchRecents) {
+                setRecentKeys(emptyList())
+                setHabits(AppHabits())
+            }
+            refreshSuggestions()
+        }
         if (new.gridPreset != old.gridPreset) {
             val grid = new.gridPreset.toConfig()
             viewModelScope.launch { mutateLayoutAsync { LayoutEngine.reflow(it, grid) } }
@@ -1684,6 +1733,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     companion object {
         private const val MAX_RECENT = 16
+        private const val MAX_SUGGESTED = 18
         private const val REMEMBER_AFTER_MS = 60_000L
         private const val REMEMBER_CHECK_MS = 3L * 60 * 60 * 1000
         /** How long something taken off the home screen can be put back. */

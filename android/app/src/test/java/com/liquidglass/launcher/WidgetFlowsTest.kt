@@ -330,4 +330,41 @@ val activity = ActivityInfo().apply {
         val early = here.withHour(3)
         assertEquals("−8 sa, dün", zoneDifference(early, early.withZoneSameInstant(ZoneId.of("America/New_York"))))
     }
+
+    /** It fills up on the return to the launcher, opens apps, and forgets when it is told to. */
+    @Test fun suggestionsFollowWhatIsOpened() = launcher {
+        vm.updateSettings { it.copy(searchRecents = false) }
+        vm.updateSettings { it.copy(searchRecents = true) }
+        vm.addBuiltInWidget(BuiltInWidgetType.SUGGESTIONS, 4, 2)
+        settle()
+        assertEquals(emptyList<String>(), vm.suggestions.value.apps.map { it.label })
+        rule.onNodeWithText("Uygulama açtıkça", substring = true).assertExists()
+        repeat(2) { vm.onAppTap(appOf("Notlar"), null) }
+        (1..5).forEach { vm.onAppTap(appOf("Oyun $it"), null) }
+        settle()
+        assertEquals("nothing moves while an app opens", 0, vm.suggestions.value.apps.size)
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        settle()
+        assertEquals("Notlar", vm.suggestions.value.apps.first().label)
+        assertEquals(6, vm.suggestions.value.apps.size)
+        picture("suggestions")
+        fun stored() = kotlinx.coroutines.runBlocking { app.container.preferences.habits() }.opened
+        waitFor("all of it to be stored") { stored().size == 6 && stored().getValue(appOf("Notlar").key).values.sum() == 2f }
+
+        generateSequence { org.robolectric.Shadows.shadowOf(app).nextStartedActivity }.count()
+        rule.onNode(hasContentDescription("Oyun 3") and androidx.compose.ui.test.SemanticsMatcher("here") { it.positionInRoot.x in 0f..393.dpPx }).performTouchInput { down(center); up() }
+        settle()
+        assertEquals(appOf("Oyun 3").packageName, org.robolectric.Shadows.shadowOf(app).nextStartedActivity?.component?.packageName)
+
+        vm.hideApp(appOf("Oyun 2"))
+        settle()
+        assertEquals(false, vm.suggestions.value.apps.any { it.label == "Oyun 2" })
+        vm.updateSettings { it.copy(searchRecents = false) }
+        settle()
+        assertEquals(0, vm.suggestions.value.apps.size)
+        rule.onNodeWithText("Son kullanılan uygulamalar", substring = true).assertExists()
+        waitFor("it to be forgotten") { stored().isEmpty() }
+        vm.updateSettings { it.copy(searchRecents = true, hiddenApps = emptyList()) }
+    }
 }

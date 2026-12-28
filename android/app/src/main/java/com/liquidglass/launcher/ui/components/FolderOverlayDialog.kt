@@ -201,7 +201,7 @@ fun BigFolderView(
 }
 
 @Composable
-private fun Modifier.opensApp(app: AppInfo, onAppTap: (AppInfo, Rect?) -> Unit): Modifier {
+internal fun Modifier.opensApp(app: AppInfo, onAppTap: (AppInfo, Rect?) -> Unit): Modifier {
     val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     return this
         .onGloballyPositioned { coordinates[0] = it }

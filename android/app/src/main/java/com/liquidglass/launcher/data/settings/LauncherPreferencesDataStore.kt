@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.data.settings
 
+import kotlinx.coroutines.flow.first
+import com.liquidglass.launcher.data.apps.AppHabits
 import android.content.Context
 import android.util.Log
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
@@ -75,6 +77,19 @@ class LauncherPreferencesDataStore(context: Context, private val json: Json) {
 
     suspend fun saveRecentApps(keys: List<String>) = write { prefs -> prefs[KEY_RECENT] = keys.joinToString("\n") }
 
+    /** Read once at the start; the launcher keeps them up to date itself. */
+    suspend fun habits(): AppHabits = withContext(Dispatchers.IO) {
+        val raw = safeData.first()[KEY_HABITS] ?: return@withContext AppHabits()
+        try {
+            json.decodeFromString(AppHabits.serializer(), raw)
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "The app habits can't be read", e)
+            AppHabits()
+        }
+    }
+
+    suspend fun saveHabits(habits: AppHabits) = write { prefs -> prefs[KEY_HABITS] = json.encodeToString(AppHabits.serializer(), habits) }
+
     suspend fun clearLayout() = write { prefs -> prefs.remove(KEY_LAYOUT) }
 
     suspend fun clearAll() = write { prefs -> prefs.clear() }
@@ -119,6 +134,7 @@ class LauncherPreferencesDataStore(context: Context, private val json: Json) {
         const val TAG = "LauncherPrefs"
         val KEY_SETTINGS = stringPreferencesKey("settings_json")
         val KEY_RECENT = stringPreferencesKey("recent_apps")
+        val KEY_HABITS = stringPreferencesKey("app_habits")
         val KEY_LAYOUT = stringPreferencesKey("layout_json")
     }
 }

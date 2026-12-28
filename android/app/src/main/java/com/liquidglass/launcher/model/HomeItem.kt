@@ -14,6 +14,11 @@ enum class BuiltInWidgetType(val displayName: String, val description: String) {
     NOTE("Not", "Ana ekranda duran bir not; dokununca yazarsın"),
     COUNTDOWN("Geri Sayım", "Seçtiğin güne kaç gün kaldığı"),
     PHONE_STATE("Telefon Durumu", "Depolama ve bellek; dokununca depolama ayarı açılır"),
+    SUGGESTIONS("Öneriler", "Bu saatlerde en çok açtığın uygulamalar"),
+    ;
+
+    /** Has something of its own behind it; the others only have buttons. */
+    val opens: Boolean get() = this != MEDIA && this != SUGGESTIONS
 }
 
 /**
