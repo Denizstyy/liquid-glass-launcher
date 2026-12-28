@@ -295,6 +295,16 @@ private fun Modifier.miniature(real: DpSize, height: Dp): Modifier = layout { me
     }
 }
 
+/** What the picker shows of a widget that the user fills in. */
+private fun sample(type: BuiltInWidgetType, spanX: Int): HomeItem.BuiltInWidget {
+    val widget = HomeItem.BuiltInWidget("preview_${type.name}_$spanX", type, spanX = spanX, spanY = 2)
+    return when (type) {
+        BuiltInWidgetType.NOTE -> widget.copy(text = "Süt, ekmek\nKitabı geri ver\n19.00 antrenman")
+        BuiltInWidgetType.COUNTDOWN -> widget.copy(text = "Tatil", day = java.time.LocalDate.now().toEpochDay() + 12)
+        else -> widget
+    }
+}
+
 @Composable
 private fun BuiltInPickerCard(type: BuiltInWidgetType, onAdd: (BuiltInWidgetType, Int, Int) -> Unit) {
     val style = LocalGlassStyle.current
@@ -307,10 +317,10 @@ private fun BuiltInPickerCard(type: BuiltInWidgetType, onAdd: (BuiltInWidgetType
             CompositionLocalProvider(LocalGlassBackdrop provides GlassBackdrop.None) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
                     Box(Modifier.miniature(DpSize(150.dp, 150.dp), 96.dp)) {
-                        BuiltInGlassWidget(HomeItem.BuiltInWidget("preview_s_${type.name}", type, spanX = 2, spanY = 2), onOpenSearch = {}, modifier = Modifier.fillMaxSize())
+                        BuiltInGlassWidget(sample(type, 2), onOpenSearch = {}, modifier = Modifier.fillMaxSize())
                     }
                     Box(Modifier.weight(1f, fill = false).miniature(DpSize(300.dp, 150.dp), 96.dp)) {
-                        BuiltInGlassWidget(HomeItem.BuiltInWidget("preview_m_${type.name}", type, spanX = 4, spanY = 2), onOpenSearch = {}, modifier = Modifier.fillMaxSize())
+                        BuiltInGlassWidget(sample(type, 4), onOpenSearch = {}, modifier = Modifier.fillMaxSize())
                     }
                 }
             }

@@ -55,7 +55,15 @@ class TiniModelStore(
     fun start() {
         val f = file
         when {
-            f != null && f.isFile && f.length() == TiniModelInfo.SIZE -> _state.value = ModelState.Ready
+            f != null && f.isFile && f.length() == TiniModelInfo.SIZE -> {
+                // Ended right after the file was put in its place: only Android's own note of the download is left.
+                val id = prefs.getLong(KEY_ID, -1)
+                if (id >= 0) {
+                    prefs.edit().remove(KEY_ID).apply()
+                    downloads.remove(id)
+                }
+                _state.value = ModelState.Ready
+            }
             prefs.getLong(KEY_ID, -1) >= 0 -> follow(prefs.getLong(KEY_ID, -1))
             else -> _state.value = ModelState.Missing
         }
@@ -136,8 +144,9 @@ class TiniModelStore(
                 }
                 when (row.status) {
                     DownloadManager.STATUS_SUCCESSFUL -> {
-                        prefs.edit().remove(KEY_ID).apply()
+                        // Checking takes a while; ended in the middle, it starts over from the same download.
                         finish()
+                        prefs.edit().remove(KEY_ID).apply()
                         // Only after the file has been moved away: remove() also deletes the file it downloaded.
                         downloads.remove(id)
                         return@launch

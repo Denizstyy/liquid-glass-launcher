@@ -1,0 +1,180 @@
+package com.liquidglass.launcher.ui.screens.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.maxLengthTrim
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.liquidglass.launcher.model.HomeItem
+import com.liquidglass.launcher.ui.components.GlassPillButton
+import com.liquidglass.launcher.ui.components.Glyph
+import com.liquidglass.launcher.ui.components.glassTapTarget
+import com.liquidglass.launcher.ui.theme.LocalGlassStyle
+import com.liquidglass.launcher.ui.widgets.TurkishLocale
+import com.liquidglass.launcher.ui.widgets.monthWeeks
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+/** Hands on what is typed after a short pause, and at once when the sheet goes, however it is closed. */
+@Composable
+private fun KeepTyped(state: TextFieldState, onChange: (String) -> Unit) {
+    val latest by rememberUpdatedState(onChange)
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collectLatest {
+            delay(SAVE_AFTER_MS)
+            latest(it)
+        }
+    }
+    DisposableEffect(state) { onDispose { latest(state.text.toString()) } }
+}
+
+private const val SAVE_AFTER_MS = 600L
+
+@Composable
+fun NoteSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDismiss: () -> Unit) {
+    val style = LocalGlassStyle.current
+    val text = rememberTextFieldState(widget.text)
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(widget.id) { focus.requestFocus() }
+    KeepTyped(text, onChange)
+    GlassAlert(onDismiss) {
+        Text("Not", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        BasicTextField(
+            state = text,
+            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 5, maxHeightInLines = 10),
+            inputTransformation = InputTransformation.maxLengthTrim(HomeItem.BuiltInWidget.MAX_NOTE),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = style.content),
+            cursorBrush = SolidColor(style.accent),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(style.content.copy(alpha = 0.10f))
+                .padding(14.dp)
+                .focusRequester(focus)
+                .semantics { contentDescription = "Notun metni" },
+        )
+        GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+private val MONTH = DateTimeFormatter.ofPattern("LLLL yyyy", TurkishLocale)
+private val SPOKEN_DAY = DateTimeFormatter.ofPattern("d MMMM yyyy EEEE", TurkishLocale)
+
+@Composable
+fun CountdownSheet(widget: HomeItem.BuiltInWidget, onTitle: (String) -> Unit, onDay: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+    val style = LocalGlassStyle.current
+    val title = rememberTextFieldState(widget.text)
+    KeepTyped(title, onTitle)
+    val today = remember { LocalDate.now() }
+    val chosen = widget.day?.let(LocalDate::ofEpochDay)
+    var month by remember { mutableStateOf((chosen ?: today).withDayOfMonth(1)) }
+    GlassAlert(onDismiss) {
+        Text("Geri sayım", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        BasicTextField(
+            state = title,
+            lineLimits = TextFieldLineLimits.SingleLine,
+            inputTransformation = InputTransformation.maxLengthTrim(HomeItem.BuiltInWidget.MAX_TITLE),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = style.content, textAlign = TextAlign.Center),
+            cursorBrush = SolidColor(style.accent),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(style.content.copy(alpha = 0.10f))
+                .padding(14.dp)
+                .semantics { contentDescription = "Neye kaldığı" },
+            decorator = { inner ->
+                Box(contentAlignment = Alignment.Center) {
+                    if (title.text.isEmpty()) Text("Neye? (sınav, tatil…)", style = MaterialTheme.typography.bodyLarge, color = style.secondaryContent)
+                    inner()
+                }
+            },
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            GlassPillButton(onClick = { month = month.minusMonths(1) }, glyph = Glyph.Left, contentDescription = "Önceki ay")
+            Text(
+                month.format(MONTH).replaceFirstChar { it.titlecase(TurkishLocale) },
+                style = MaterialTheme.typography.titleSmall,
+                color = style.content,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f),
+            )
+            GlassPillButton(onClick = { month = month.plusMonths(1) }, glyph = Glyph.Right, contentDescription = "Sonraki ay")
+        }
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
+                listOf("Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz").forEach {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = style.secondaryContent, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                }
+            }
+            monthWeeks(month).forEach { week ->
+                Row(Modifier.fillMaxWidth()) {
+                    week.forEach { number ->
+                        val day = number?.let(month::withDayOfMonth)
+                        Box(Modifier.weight(1f).aspectRatio(1f).padding(2.dp), contentAlignment = Alignment.Center) {
+                            if (day != null) {
+                                val isChosen = day == chosen
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .clip(CircleShape)
+                                        .background(if (isChosen) style.accent else if (day == today) style.content.copy(alpha = 0.14f) else Color.Transparent)
+                                        .semantics {
+                                            contentDescription = day.format(SPOKEN_DAY)
+                                            selected = isChosen
+                                        }
+                                        .glassTapTarget { onDay(day) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("$number", style = MaterialTheme.typography.bodyMedium, color = if (isChosen) Color.White else style.content)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
+    }
+}

@@ -2,9 +2,14 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.21.0 ile gelenler
+## Android 1.22.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Üç yeni widget.** "Not" ana ekranda durur, dokununca yazarsınız. "Geri Sayım" sınava, tatile ya da seçtiğiniz başka bir güne kaç gün kaldığını gösterir. "Telefon Durumu" depolamayı ve belleği gösterir.
+- Tini'nin dil modeli denetlenirken uygulama kapanırsa indirme artık baştan başlamaz.
+
+### 1.21.0 ile gelmişti
 
 - **Cam kilit ekranı kendiliğinden geri geliyor.** Android belleği boşaltmak için uygulamayı kapattığında kilit ekranı, siz ana ekranı açana kadar kaybolabiliyordu; düzeltildi.
 - **Uygulama adları telefonun dilini izliyor.** Dili değiştirince adlar hemen yenilenir.

@@ -108,6 +108,8 @@ sealed interface Overlay {
     data object Assistant : Overlay
     /** Which cities the world clock shows. */
     data object WorldCities : Overlay
+    /** Writing a note, or setting up a countdown. */
+    data class EditWidget(val itemId: String) : Overlay
     data class RenameApp(val appKey: String) : Overlay
     data class ChangeIcon(val appKey: String) : Overlay
     /** The hidden apps, to bring them back. */
@@ -495,18 +497,20 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 _uiState.update { it.copy(openFolderId = item.id) }
             }
             is HomeItem.Shortcut -> if (state.isJiggleMode) toggleSelected(item) else send(LauncherEvent.LaunchPinned(item, bounds))
-            is HomeItem.BuiltInWidget -> if (!state.isJiggleMode) onWidgetTap(item.type)
+            is HomeItem.BuiltInWidget -> if (!state.isJiggleMode) onWidgetTap(item)
             is HomeItem.AndroidWidget -> if (!state.isJiggleMode && widgetHost.providerInfo(item.appWidgetId) == null) setUpWidget(item)
         }
     }
 
-    private fun onWidgetTap(type: BuiltInWidgetType) = when (type) {
+    private fun onWidgetTap(widget: HomeItem.BuiltInWidget) = when (widget.type) {
         BuiltInWidgetType.CLOCK_DATE -> send(LauncherEvent.StartIntent(Intent(AlarmClock.ACTION_SHOW_ALARMS), "Saat uygulaması bulunamadı"))
         BuiltInWidgetType.BATTERY_SEARCH -> send(LauncherEvent.StartIntent(Intent(Intent.ACTION_POWER_USAGE_SUMMARY), "Pil ayarı açılamadı"))
         BuiltInWidgetType.CALENDAR ->
             send(LauncherEvent.StartIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR), "Takvim uygulaması bulunamadı"))
         BuiltInWidgetType.WORLD_CLOCK -> _uiState.update { it.copy(overlay = Overlay.WorldCities) }
-        else -> Unit
+        BuiltInWidgetType.NOTE, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
+        BuiltInWidgetType.PHONE_STATE -> send(LauncherEvent.StartIntent(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS), "Depolama ayarı açılamadı"))
+        BuiltInWidgetType.MEDIA -> Unit
     }
 
     /** Adds a city to the world clock or takes it off; a full clock takes no more. */
@@ -514,6 +518,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val shown = it.worldCities
         it.copy(worldCities = if (city.name in shown) shown - city.name else if (shown.size < WorldCity.MAX_SHOWN) shown + city.name else shown)
     }
+
+    fun setWidgetText(itemId: String, text: String) = mutateLayout { LayoutEngine.changeBuiltIn(it, itemId) { widget -> widget.copy(text = text) } }
+
+    fun setWidgetDay(itemId: String, day: java.time.LocalDate) = mutateLayout { LayoutEngine.changeBuiltIn(it, itemId) { widget -> widget.copy(day = day.toEpochDay()) } }
 
     fun resizeWidget(itemId: String, spanX: Int, spanY: Int) {
         val grid = _uiState.value.grid
@@ -1080,6 +1088,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         mutateLayout { LayoutEngine.placeAnywhere(it, widget, grid, currentPage) }
         dismissOverlay()
         scrollToItem(widget.id)
+        // These say nothing yet.
+        if (type == BuiltInWidgetType.NOTE || type == BuiltInWidgetType.COUNTDOWN) _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
     }
 
     fun requestAndroidWidget(entry: WidgetProviderEntry) {
