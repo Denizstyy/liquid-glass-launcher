@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,7 +79,7 @@ internal fun CountdownWidget(title: String, epochDay: Long?, modifier: Modifier)
     val now = rememberWallClock()
     val today = remember(now) { Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate() }
     GlassSurface(modifier = modifier, shape = WidgetShape, pressScaleFactor = 1f) {
-        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
             if (epochDay == null) {
                 Text("Gün seçmek için dokun", color = style.secondaryContent, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.align(Alignment.Center))
                 return@BoxWithConstraints
@@ -146,7 +145,7 @@ internal fun PhoneStateWidget(modifier: Modifier) {
 private fun UsageBar(name: String, usage: Usage?) {
     val style = LocalGlassStyle.current
     val color = if (usage != null && usage.fraction >= 0.9f) GlassColors.SystemRed else style.accent
-    BoxWithConstraints(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wide = maxWidth >= 200.dp
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

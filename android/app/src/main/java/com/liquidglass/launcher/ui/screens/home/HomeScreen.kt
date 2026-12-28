@@ -1595,7 +1595,8 @@ private fun itemName(item: HomeItem, state: HomeUiState): String = when (item) {
     is HomeItem.App -> state.apps[item.appKey]?.label ?: "Uygulama"
     is HomeItem.Folder -> item.folder.name
     is HomeItem.Shortcut -> item.label
-    is HomeItem.BuiltInWidget, is HomeItem.AndroidWidget -> "Widget"
+    is HomeItem.BuiltInWidget -> item.type.displayName
+    is HomeItem.AndroidWidget -> "Widget"
     is HomeItem.WidgetStack -> "Widget yığını"
 }
 
