@@ -2,9 +2,13 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.45.0 ile gelenler
+## Android 1.46.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Tini'nin modeli mobil veriyi sormadan harcamaz:** 1,3 GB'lık dil modelini mobil verideyken indirmeye kalkarsanız önce sorulur: "Wi-Fi'yi bekle" ya da "Yine de indir". Wi-Fi'yi seçerseniz indirme bağlantı gelince kendiliğinden başlar; Wi-Fi yarıda kesilirse mobil veriye geçmez, bekler.
+
+### 1.45.0 ile gelmişti
 
 - **Tini yeni ayarları öğrendi:** "simgeleri yuvarlak yap", "ikonlar şeffaf olsun", "vurgu rengini mor yap", "dock'u zeminsiz yap", "sayfa geçişi küp olsun", "sade camı kapat" demeniz yeterli. Bunlar dil modeli inmeden de çalışır ve "geri al" ile geri döner.
 - **"Sıfırla" düzeltildi:** yalnızca vurgu rengi, dock, sayfa geçişi, sade cam ya da ad yazısı değişmişken Tini "zaten böyleydi" diyordu; artık bunları da varsayılana döndürdüğünü söyler.

@@ -737,7 +737,7 @@ fun HomeScreen(
                     enter = riseEnter(motion),
                     exit = riseExit(motion),
                 ) {
-                    AssistantSheet(state = assistantState, actions = viewModel.assistant)
+                    AssistantSheet(state = assistantState, actions = viewModel.assistant, download = viewModel.modelDownload)
                 }
 
                 // Modal glass sheets.

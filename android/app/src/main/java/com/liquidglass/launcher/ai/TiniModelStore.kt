@@ -37,6 +37,9 @@ class TiniModelStore(
     override val state: StateFlow<ModelState> = _state.asStateFlow()
     private var follower: Job? = null
 
+    /** Whether the next [download] may use mobile data; without it Android waits for Wi-Fi, also when that is lost on the way. */
+    var overMobileData = false
+
     /** App-specific storage: no permission needed, removed with the app. */
     private val dir: File? get() = app.getExternalFilesDir("models")
 
@@ -95,6 +98,7 @@ class TiniModelStore(
             .setDescription("Tini'nin dil modeli indiriliyor")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             .setDestinationUri(Uri.fromFile(part))
+            .setAllowedOverMetered(overMobileData)
             .setAllowedOverRoaming(false)
         val id = try {
             downloads.enqueue(request)

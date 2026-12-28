@@ -116,9 +116,24 @@ private val Suggestions = listOf(
     "Moralim biraz bozuk",
 )
 
+/** Fetching Tini's model, which is over a gigabyte. */
+interface ModelDownload {
+    /** Asked when the button is tapped. */
+    val isMetered: Boolean
+
+    /** Without [overMobileData] Android waits for Wi-Fi. */
+    fun start(overMobileData: Boolean)
+}
+
 /** Full-screen glass chat with Tini, which runs on the phone and can open installed apps. */
 @Composable
-fun AssistantSheet(state: AssistantUiState, actions: AssistantActions) {
+fun AssistantSheet(state: AssistantUiState, actions: AssistantActions, download: ModelDownload) {
+    var askingFor by remember { mutableStateOf<ModelState?>(null) }
+    // The question goes away by itself once the download has begun or failed again.
+    val asking = askingFor != null && askingFor == state.model
+    val onDownload = {
+        if (download.isMetered) askingFor = state.model else download.start(overMobileData = false)
+    }
     val motion = LocalMotion.current
     Box(
         Modifier
@@ -154,10 +169,10 @@ fun AssistantSheet(state: AssistantUiState, actions: AssistantActions) {
                     label = "assistantBody",
                 ) { needsModel ->
                     if (needsModel) {
-                        ModelForm(state, actions)
+                        ModelForm(state, actions, asking, download, onDownload)
                     } else {
                         Column(Modifier.fillMaxSize()) {
-                            if (!state.ready) ModelBar(state.model, actions)
+                            if (!state.ready) ModelBar(state.model, asking, download, onDownload)
                             Conversation(state, actions, Modifier.weight(1f))
                             InputBar(state, actions)
                         }
@@ -461,7 +476,7 @@ private fun InputBar(state: AssistantUiState, actions: AssistantActions) {
 }
 
 @Composable
-private fun ModelForm(state: AssistantUiState, actions: AssistantActions) {
+private fun ModelForm(state: AssistantUiState, actions: AssistantActions, asking: Boolean, download: ModelDownload, onDownload: () -> Unit) {
     val size = TiniModelInfo.gb(TiniModelInfo.SIZE)
     Column(
         Modifier
@@ -473,15 +488,23 @@ private fun ModelForm(state: AssistantUiState, actions: AssistantActions) {
         Paragraph("Modelsiz de uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir. Sohbet etmek, soru sormak ve yazı yazdırmak için dil modelini (${TiniModelInfo.NAME}, $size) bir kez indirmesi gerekiyor. Wi-Fi'da indirmen iyi olur.")
         Spacer(Modifier.height(8.dp))
         when (val m = state.model) {
-            ModelState.Missing, ModelState.Ready -> Choices {
-                ActionPill("Modeli indir ($size)", primary = true) { actions.downloadModel() }
-                ActionPill("Şimdilik modelsiz kullan") { actions.startWithoutModel() }
+            ModelState.Missing, ModelState.Ready -> if (asking) {
+                MobileDataQuestion(download)
+            } else {
+                Choices {
+                    ActionPill("Modeli indir ($size)", primary = true, onClick = onDownload)
+                    ActionPill("Şimdilik modelsiz kullan") { actions.startWithoutModel() }
+                }
             }
             is ModelState.Failed -> {
                 Text(m.message, color = Color(0xFFFF6B60), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 6.dp))
-                Choices {
-                    ActionPill("Yeniden dene", primary = true) { actions.downloadModel() }
-                    ActionPill("Şimdilik modelsiz kullan") { actions.startWithoutModel() }
+                if (asking) {
+                    MobileDataQuestion(download)
+                } else {
+                    Choices {
+                        ActionPill("Yeniden dene", primary = true, onClick = onDownload)
+                        ActionPill("Şimdilik modelsiz kullan") { actions.startWithoutModel() }
+                    }
                 }
             }
             is ModelState.Downloading -> {
@@ -511,6 +534,15 @@ private fun ModelForm(state: AssistantUiState, actions: AssistantActions) {
     }
 }
 
+@Composable
+private fun MobileDataQuestion(download: ModelDownload) {
+    Paragraph("Şu an mobil veridesin: ${TiniModelInfo.gb(TiniModelInfo.SIZE)} internet paketinden düşer.")
+    Choices {
+        ActionPill("Wi-Fi'yi bekle", primary = true) { download.start(overMobileData = false) }
+        ActionPill("Yine de indir") { download.start(overMobileData = true) }
+    }
+}
+
 /** Buttons side by side, or below each other on narrow screens and with large text. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -524,7 +556,7 @@ private fun Choices(buttons: @Composable () -> Unit) {
 
 /** Above a conversation that has no model yet: where it stands, in one line. */
 @Composable
-private fun ModelBar(model: ModelState, actions: AssistantActions) {
+private fun ModelBar(model: ModelState, asking: Boolean, download: ModelDownload, onDownload: () -> Unit) {
     val style = LocalGlassStyle.current
     Column(
         Modifier
@@ -548,11 +580,12 @@ private fun ModelBar(model: ModelState, actions: AssistantActions) {
                 lineHeight = 18.sp,
                 modifier = Modifier.weight(1f).padding(vertical = 4.dp),
             )
-            if (model == ModelState.Missing || model is ModelState.Failed) {
+            if (!asking && (model == ModelState.Missing || model is ModelState.Failed)) {
                 Spacer(Modifier.width(10.dp))
-                ActionPill(if (model is ModelState.Failed) "Yeniden dene" else "İndir (${TiniModelInfo.gb(TiniModelInfo.SIZE)})", primary = true) { actions.downloadModel() }
+                ActionPill(if (model is ModelState.Failed) "Yeniden dene" else "İndir (${TiniModelInfo.gb(TiniModelInfo.SIZE)})", primary = true, onClick = onDownload)
             }
         }
+        if (asking) MobileDataQuestion(download)
         if (model is ModelState.Downloading) ProgressBar(model.fraction)
     }
 }
