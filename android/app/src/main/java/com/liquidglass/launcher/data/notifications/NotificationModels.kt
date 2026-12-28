@@ -88,7 +88,18 @@ data class MediaState(
     val isPlaying: Boolean,
     val canSkipPrevious: Boolean,
     val canSkipNext: Boolean,
-)
+    /** Milliseconds; 0 when the app does not tell, as for live radio. */
+    val duration: Long = 0L,
+    /** Where the song was at [positionAt] (SystemClock.elapsedRealtime). */
+    val position: Long = 0L,
+    val positionAt: Long = 0L,
+    /** Song seconds per second; 0 while it stands still. */
+    val speed: Float = 0f,
+    val canSeek: Boolean = false,
+) {
+    /** Where the song is at [now]. */
+    fun positionAt(now: Long): Long = (position + ((now - positionAt).coerceAtLeast(0L) * speed).toLong()).coerceIn(0L, duration.coerceAtLeast(0L))
+}
 
 /** Pure rules shared by the listener and tests. */
 object NotificationRules {

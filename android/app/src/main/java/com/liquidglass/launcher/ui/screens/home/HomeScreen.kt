@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.model.AccentColor
 import com.liquidglass.launcher.ui.widgets.LocalWidgetText
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.liquidglass.launcher.ui.widgets.LocalAppSuggestions
@@ -687,6 +688,7 @@ fun HomeScreen(
                             isBig = folder.big,
                             onResize = { big: Boolean -> viewModel.resizeFolder(folder.id, big) }
                                 .takeUnless { state.settings.lockLayout || LayoutEngine.pageIndexOf(state.layout, folder.id) < 0 },
+                            onColor = { color: AccentColor? -> viewModel.colorFolder(folder.id, color) }.takeUnless { state.settings.lockLayout },
                             onAppMenu = { app ->
                                 viewModel.onHeldInPlace(DragPayload(HomeItem.App(LayoutEngine.newId("app"), app.key), DragSource.Folder(folder.id)))
                             },

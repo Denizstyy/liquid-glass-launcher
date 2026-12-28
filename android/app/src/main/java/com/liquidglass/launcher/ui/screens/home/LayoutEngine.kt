@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.model.AccentColor
 import androidx.compose.runtime.Immutable
 import com.liquidglass.launcher.model.AppInfo
 import com.liquidglass.launcher.model.BuiltInWidgetType
@@ -613,6 +614,11 @@ object LayoutEngine {
     fun renameFolder(layout: LauncherLayout, folderId: String, name: String): LauncherLayout =
         replaceItem(layout, folderId) { item ->
             if (item is HomeItem.Folder) item.copy(folder = item.folder.copy(name = name)) else item
+        }
+
+    fun colorFolder(layout: LauncherLayout, folderId: String, color: AccentColor?): LauncherLayout =
+        replaceItem(layout, folderId) { item ->
+            if (item is HomeItem.Folder) item.copy(folder = item.folder.copy(color = color)) else item
         }
 
     // ---------------------------------------------------------------- drag & drop

@@ -118,6 +118,8 @@ class NotificationHub(private val ownPackage: String) {
 
     fun skipPrevious() = transport { it.skipToPrevious() }
 
+    fun seekTo(position: Long) = transport { it.seekTo(position) }
+
     fun openMediaApp(): Boolean {
         val intent = mediaController?.sessionActivity ?: return false
         return try {

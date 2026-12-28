@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.widgets
 
+import androidx.compose.ui.platform.LocalDensity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings
@@ -62,12 +63,16 @@ fun MediaGlassCard(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
     onRequestAccess: (() -> Unit)? = null,
+    /** Null where the song can only be looked at. */
+    onSeek: ((Long) -> Unit)? = null,
 ) {
     val style = LocalGlassStyle.current
     GlassSurface(modifier = modifier, shape = RoundedCornerShape(26.dp), pressScaleFactor = 1f) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(14.dp)) {
             val compact = maxWidth < 220.dp
             val artSize = minOf(maxHeight, 96.dp)
+            // The name and artist grow with the font, the buttons don't.
+            val hasProgress = media != null && media.duration > 0L && maxHeight >= 66.dp + 48.dp * LocalDensity.current.fontScale
             when {
                 !connected -> Column(
                     Modifier.fillMaxSize().then(if (onRequestAccess != null) Modifier.glassTapTarget(onRequestAccess) else Modifier),
@@ -102,7 +107,7 @@ fun MediaGlassCard(
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text(media.title, color = style.content, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(media.artist, color = style.secondaryContent, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(media.artist.ifBlank { media.appLabel }, color = style.secondaryContent, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Controls(media, onPlayPause, onNext, onPrevious, Modifier.fillMaxWidth(), small = true)
@@ -121,6 +126,7 @@ fun MediaGlassCard(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        if (hasProgress) SongProgress(media, onSeek)
                         Controls(media, onPlayPause, onNext, onPrevious, Modifier.fillMaxWidth(), small = false)
                     }
                 }
@@ -210,6 +216,7 @@ internal fun MediaHomeWidget(modifier: Modifier) {
         onPrevious = hub::skipPrevious,
         onOpen = { hub.openMediaApp() },
         modifier = modifier,
+        onSeek = hub::seekTo,
         onRequestAccess = {
             try {
                 context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

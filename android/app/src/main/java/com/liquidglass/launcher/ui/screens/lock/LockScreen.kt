@@ -144,6 +144,7 @@ fun LockScreen(
     onToggleTorch: () -> Unit,
     onCamera: () -> Unit,
     onPress: (key: String, NotificationButton) -> Unit = { _, _ -> },
+    onSeek: (Long) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -272,7 +273,8 @@ fun LockScreen(
                             onNext = onNext,
                             onPrevious = onPrevious,
                             onOpen = onOpenMedia,
-                            modifier = Modifier.fillMaxWidth().height(124.dp),
+                            modifier = Modifier.fillMaxWidth().height(if ((model.media?.duration ?: 0L) > 0L) 148.dp else 124.dp),
+                            onSeek = onSeek,
                         )
                     }
                 }

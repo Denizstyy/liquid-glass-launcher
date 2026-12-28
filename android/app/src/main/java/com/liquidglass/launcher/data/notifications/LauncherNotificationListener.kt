@@ -50,7 +50,7 @@ class LauncherNotificationListener : NotificationListenerService() {
     /** What [activeController] plays; null until read. Reading it copies and shrinks the album art. */
     private var song: Song? = null
 
-    private class Song(val title: String, val artist: String, val art: ImageBitmap?)
+    private class Song(val title: String, val artist: String, val art: ImageBitmap?, val duration: Long)
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
         selectController(controllers.orEmpty())
@@ -306,6 +306,11 @@ class LauncherNotificationListener : NotificationListenerService() {
                 isPlaying = state?.state == PlaybackState.STATE_PLAYING || state?.state == PlaybackState.STATE_BUFFERING,
                 canSkipPrevious = actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L,
                 canSkipNext = actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L,
+                duration = if (state == null || state.position < 0) 0L else playing.duration,
+                position = state?.position ?: 0L,
+                positionAt = state?.lastPositionUpdateTime ?: 0L,
+                speed = if (state?.state == PlaybackState.STATE_PLAYING) state.playbackSpeed else 0f,
+                canSeek = actions and PlaybackState.ACTION_SEEK_TO != 0L,
             ),
         )
     }
@@ -320,7 +325,7 @@ class LauncherNotificationListener : NotificationListenerService() {
             ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON))
             ?.let(::downscale)
-        return Song(title, artist, art?.asImageBitmap())
+        return Song(title, artist, art?.asImageBitmap(), metadata.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0L))
     }
 
     /** Album art can be several megapixels; the UI never needs more than ~512px. */

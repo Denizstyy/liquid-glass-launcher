@@ -1,12 +1,12 @@
 {
-  "versionCode": 40,
-  "versionName": "1.37.0",
+  "versionCode": 41,
+  "versionName": "1.38.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "fc38e10970711e8d189117bf7b590eb478b3a2b5487f4d11343026c6a75888fa",
+  "apkSha256": "5734706cc980c09d247df6b2b23f467113916c064fab77360cb486ee6fb32308",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "En çok açtığınız uygulamalar artık aramada ve uygulama kütüphanesinde öne geçiyor. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "Müzik kartı şarkının neresinde olduğunuzu gösteriyor ve şarkıda gezmenizi sağlıyor. Klasörlere renk verebilirsiniz. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }

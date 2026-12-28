@@ -152,7 +152,7 @@ object PhoneBackup {
                 when (keys.size) {
                     0 -> null
                     1 -> HomeItem.App(LayoutEngine.newId("app"), keys[0], item.x, item.y)
-                    else -> item.copy(id = id, folder = FolderItem(id, item.folder.name.trim().ifEmpty { "Klasör" }.take(40), keys))
+                    else -> item.copy(id = id, folder = FolderItem(id, item.folder.name.trim().ifEmpty { "Klasör" }.take(40), keys, item.folder.color))
                 }
             }
             is HomeItem.Shortcut ->

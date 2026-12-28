@@ -2,9 +2,15 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.37.0 ile gelenler
+## Android 1.38.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Şarkının neresindesiniz:** Kilit ekranındaki müzik kartı ve “Şimdi Çalıyor” widget'ı geçen süreyi ve şarkının uzunluğunu gösterir. Müzik uygulaması izin veriyorsa çizgiye dokunup ya da sürükleyip şarkıda gezebilirsiniz.
+- **Renkli klasörler:** Bir klasörü açın, altındaki renklerden birini seçin; “Renksiz” cam görünüme döndürür.
+- **Alçak ekranda klasör:** Uzun bir klasörün altındaki düğmeler artık ekranın dışına itilmez, klasörün içi kayar.
+
+### 1.37.0 ile gelmişti
 
 - **Arama sizi tanıyor:** Yazdığınıza aynı derecede uyan uygulamalardan en çok açtığınız önce gelir; adı daha iyi uyan yine en üsttedir.
 - **Kütüphanede sık kullandıklarınız önde:** Kategorilerde en çok açtığınız uygulamalar başta durur. Sıra, uygulama açılırken değil, ana ekrana dönünce yenilenir.

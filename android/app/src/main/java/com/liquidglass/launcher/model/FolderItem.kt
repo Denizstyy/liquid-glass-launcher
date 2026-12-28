@@ -10,4 +10,6 @@ data class FolderItem(
     val id: String,
     val name: String,
     val appKeys: List<String>,
+    /** Null for plain glass. */
+    val color: AccentColor? = null,
 )
