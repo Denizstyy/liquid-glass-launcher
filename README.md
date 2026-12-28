@@ -2,9 +2,13 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.47.0 ile gelenler
+## Android 1.48.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Ekran okuyucu açık olanı okur:** bir pencere, arama, klasör ya da menü açıkken TalkBack artık arkada kalan ana ekrandaki simgelere geçmez. Pencereler adıyla duyurulur ve "kapat" hareketiyle kapanır.
+
+### 1.47.0 ile gelmişti
 
 - **Tini derslerinizi bilir:** "yarın hangi derslerim var", "şu an hangi ders", "dersin bitmesine kaç dakika kaldı" diye sorun; ana ekrandaki Ders Programı widget'ından yanıtlar.
 - **Tini listenizi tutar:** "yapılacaklarım ne" deyince okur, "listeme süt al ekle" deyince Yapılacaklar widget'ına yazar.

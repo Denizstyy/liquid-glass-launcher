@@ -1,5 +1,7 @@
 package com.liquidglass.launcher
 
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.hasContentDescription
 import android.content.ComponentName
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
@@ -270,5 +272,17 @@ class HomeFlowsTest : LauncherFlows() {
             vm.dismissOverlay()
             assertEquals(Overlay.Settings, vm.uiState.value.overlay)
         }
+    }
+
+    @Test fun aScreenReaderStaysInWhatIsOpen() = launcher {
+        rule.onNode(hasContentDescription("Sayfa 1 / 2", substring = true)).assertExists()
+        vm.openPages()
+        settle()
+        rule.onNode(hasContentDescription("Sayfa 1 / 2", substring = true)).assertDoesNotExist()
+        rule.onNode(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Dismiss))
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss)
+        settle()
+        assertEquals(Overlay.None, vm.uiState.value.overlay)
+        rule.onNode(hasContentDescription("Sayfa 1 / 2", substring = true)).assertExists()
     }
 }

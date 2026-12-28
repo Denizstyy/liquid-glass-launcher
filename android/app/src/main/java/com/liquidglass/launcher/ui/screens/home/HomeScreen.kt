@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.liquidglass.launcher.ui.widgets.LocalLockScreen
 import com.liquidglass.launcher.lock.ScreenLockService
 import com.liquidglass.launcher.model.AccentColor
@@ -303,6 +304,7 @@ fun HomeScreen(
             label = "folderDim",
         )
         val modalOpen = state.overlay !is Overlay.None && state.overlay !is Overlay.Search
+        val covered = state.overlay != Overlay.None || state.openFolderId != null
         val modalAnim = animateFloatAsState(
             targetValue = if (modalOpen) 1f else 0f,
             animationSpec = glide(motion, Timing.OVERVIEW),
@@ -513,7 +515,9 @@ fun HomeScreen(
                                 scaleX = 1f
                                 scaleY = 1f
                             }
-                        },
+                        }
+                        // What lies under a sheet cannot be touched, so a screen reader must not wander into it either.
+                        .then(if (covered) Modifier.clearAndSetSemantics { } else Modifier),
                 ) {
                     if (homeShown) {
                         LiquidGlassTheme(settings = state.settings, palette = wallpaper.palette) {

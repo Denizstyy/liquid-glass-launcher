@@ -1,5 +1,8 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.dismiss
 import com.liquidglass.launcher.ui.components.NotificationButtons
 import com.liquidglass.launcher.data.notifications.NotificationButton
 import com.liquidglass.launcher.model.AppCategory
@@ -96,6 +99,12 @@ fun GlassAlert(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     ) {
         GlassSurface(
             modifier = Modifier
+                // Tells a screen reader that something opened, and gives it the way out.
+                .semantics {
+                    paneTitle = "Pencere"
+                    isTraversalGroup = true
+                    dismiss("Kapat") { onDismiss(); true }
+                }
                 .safeDrawingPadding()
                 .padding(28.dp)
                 .widthIn(max = 360.dp)
