@@ -37,7 +37,7 @@ object PhoneTini : TiniDevice() {
 
     private val LOOK = Regex(
         "ana ?ekran|home screen|duvar kag|arka ?plan|wallpaper|\\btema(yi|mi|sini|y[ia] )?\\b|\\bcam(i|in|imsi|lari)?\\b|bulanik|seffaf|" +
-            "\\b(simge|ikon)|\\bizgara|animasyon|aurora|rozet|bildirim sayi|" +
+            "\\b(simge|ikon)|\\bizgara|animasyon|vurgu reng|sayfa gecis|\\bdock|aurora|rozet|bildirim sayi|" +
             "telefon(u|umu)? (ozellestir|degistir|boya|guzellestir|duzenle|renklendir)|(koyu|acik|karanlik) (mod|tema|gorunum)",
     )
 
@@ -53,6 +53,12 @@ object PhoneTini : TiniDevice() {
         "motion" to Regex("animasyon|hareket|hizli|yavas|sade|motion"),
         "badges" to Regex("bildirim|rozet|sayi|badge"),
         "grain" to Regex("doku|kumlu|grain|puruz"),
+        "icon_shape" to Regex("(simge|ikon).*(sekil|sekli|yuvarlak|kare|damla|yumusak|kose)|(yuvarlak|kare|damla|yumusak).*(simge|ikon)"),
+        "icon_look" to Regex("simge|ikon"),
+        "accent" to Regex("vurgu"),
+        "dock" to Regex("\\bdock"),
+        "page_transition" to Regex("sayfa"),
+        "plain_glass" to Regex("\\bsade|pil"),
         "show_labels" to Regex("\\bad(i|lari|lar)|isim|yazi|etiket|label"),
         "icon_size" to Regex("simge|ikon|buyu|kucu|boyut"),
         "refraction" to Regex("kirilma|cam|lens|refraction"),
@@ -81,6 +87,29 @@ object PhoneTini : TiniDevice() {
         val t = " " + Words.fold(text) + " "
         val out = commonChoices(text)
         Regex("\\b([456]) ?(x|carpi|e|a) ?([567])\\b").find(t)?.let { out["grid"] = "${it.groupValues[1]}x${it.groupValues[3]}" }
+        named(ICON_SHAPES, t)?.let { out["icon_shape"] = it }
+        named(ICON_LOOKS, t)?.let {
+            out["icon_look"] = it
+            // "simgeleri koyu yap" is about the icons, unless dark glass is asked for as well.
+            if (!Regex("(koyu|karanlik) (cam|tema|mod|gorunum)").containsMatchIn(t)) out.remove("theme")
+        }
+        named(DOCKS, t)?.let { out["dock"] = it }
+        named(TRANSITIONS, t)?.let { out["page_transition"] = it }
+        if (Regex("\\bsade (bir )?cam").containsMatchIn(t)) out["plain_glass"] = if (shown(t) == false) "never" else "always"
+        ACCENT.find(text)?.let { word ->
+            // The colours said before the word are the wallpaper's: "duvar kağıdımı mavi, vurgu rengini mor yap".
+            val before = text.substring(0, word.range.first)
+            val after = text.substring(word.range.last + 1)
+            out.remove("wallpaper_color")
+            out.remove("wallpaper_color2")
+            commonChoices(before).filterKeys { it.startsWith("wallpaper") }.let(out::putAll)
+            val own = Words.colors(after).firstOrNull()
+            when {
+                own != null -> out["accent"] = own
+                "duvar kag" in Words.fold(after) -> out["accent"] = "wallpaper"
+                else -> Words.colors(before).lastOrNull()?.takeIf { "duvar kag" !in Words.fold(before) }?.let { out["accent"] = it }
+            }
+        }
         if (Regex("\\baurora").containsMatchIn(t) && shown(t) != false) out["background"] = "aurora"
         if (Regex("bildirim sayi|rozet").containsMatchIn(t)) shown(t)?.let { out["badges"] = it }
         if (Regex("(uygulama|simge) (ad|isim)").containsMatchIn(t)) {
@@ -125,12 +154,25 @@ object PhoneTini : TiniDevice() {
     }
 
     override val plainWords = Regex(
-        "yap|yapsana|yapar|olsun|bir|lutfen|tini|ve|ile|benim|hadi|misin|renk\\w*|tonu\\w*|gec(ir|sin|en|is|isli)?|gradyan|degistir|boya|istiyorum|" +
-            "ana|ekran\\w*|kilit|duvar|kag\\w*|arka|plan\\w*|arkaplan\\w*|cam|tema\\w*|mod\\w*|gorunum\\w*|koyu|karanlik|acik|aydinlik|" +
+        "yap|yapsana|yapar|olsun|bir|lutfen|tini|ve|ile|benim|hadi|misin|ren[kg]\\w*|tonu\\w*|gec(ir|sin|en|is\\w*)?|gradyan|degistir|boya|istiyorum|" +
+            "ana|ekran\\w*|kilit|duvar|kag\\w*|arka|plan\\w*|arkaplan\\w*|cam(i|in|lari)?|tema\\w*|mod\\w*|gorunum\\w*|koyu|karanlik|acik|aydinlik|" +
             "simge\\w*|ikon\\w*|buyu\\w*|kucu\\w*|animasyon\\w*|azalt|kapat|kis|artir|cogalt|bol|sifirla|varsayilan\\w*|eski|hal\\w*|don(dur)?|telefon\\w*|" +
             "saat\\w*|alt|alta|tek|satir|yan|yana|tarih\\w*|bildirim\\w*|sayi\\w*|rozet\\w*|muzik|kart\\w*|fener|kamera|dugme\\w*|kisayol\\w*|goster|gizle|" +
-            "gorunsun|gorunmesin|kaldir|aurora|\\dx\\d|izgara\\w*|uygulama|ad(i|lari|larini)|isim\\w*",
+            "gorunsun|gorunmesin|kaldir|aurora|\\dx\\d|izgara\\w*|uygulama|ad(i|lari|larini)|isim\\w*|" +
+            "vurgu|yuvarlak|kare|damla|yumusak|saydam|seffaf|renkli|tonlu|dock\\w*|yuzen|genis|zeminsiz|sayfa|kup|derinlik|solma|kaydir\\w*|sade|al|ac",
     )
+
+    private val ACCENT = Regex("vurgu", RegexOption.IGNORE_CASE)
+    private const val ICON = "\\b(?:simge|ikon)\\w*"
+
+    /** The icons right next to the word about them, so that "simgeleri büyüt, koyu tema yap" is not about dark icons. */
+    private fun icons(word: String) = Regex("$ICON(?: sekli| seklini| hep| de| da| artik)* (?:$word)\\b(?! (?:cam|tema|mod|gorunum))|\\b(?:$word) $ICON")
+    private val ICON_SHAPES = mapOf("round" to icons("yuvarlak"), "square" to icons("kare"), "drop" to icons("damla"), "soft" to icons("yumusak"))
+    private val ICON_LOOKS = mapOf("dark" to icons("koyu|karanlik"), "clear" to icons("saydam|seffaf"), "tinted" to icons("tonlu|tek ton"), "color" to icons("renkli"))
+    private val DOCKS = mapOf("floating" to "yuzen", "wide" to "genis|tam genislik", "clear" to "zeminsiz|saydam|seffaf").mapValues { (_, w) -> Regex("\\bdock\\w*(?: [a-z]{1,3})? (?:$w)\\b|\\b(?:$w) dock") }
+    private val TRANSITIONS = mapOf("cube" to "kup", "depth" to "derin\\w*", "fade" to "sol(?:ma|arak|sun)", "slide" to "kaydir\\w*").mapValues { (_, w) -> Regex("\\bsayfa gecis\\w* (?:\\w+ )?(?:$w)\\b|\\b(?:$w) sayfa gecis") }
+
+    private fun named(all: Map<String, Regex>, t: String): String? = all.entries.firstOrNull { it.value.containsMatchIn(t) }?.key
 
     private val RESET = Regex("\\b(sifirla|varsayilan|eski hal)")
     private val DARK_WORDS = Regex("siyah|koyu|lacivert|karanlik|black|dark")

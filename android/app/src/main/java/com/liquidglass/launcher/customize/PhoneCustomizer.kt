@@ -1,5 +1,11 @@
 package com.liquidglass.launcher.customize
 
+import com.liquidglass.launcher.model.PlainGlass
+import com.liquidglass.launcher.model.PageTransition
+import com.liquidglass.launcher.model.IconShape
+import com.liquidglass.launcher.model.IconLook
+import com.liquidglass.launcher.model.DockStyle
+import com.liquidglass.launcher.model.AccentColor
 import com.liquidglass.launcher.model.BackdropSource
 import com.liquidglass.launcher.model.GlassThemeMode
 import com.liquidglass.launcher.model.GridPreset
@@ -85,6 +91,12 @@ class PhoneCustomizer(
         private val BACKGROUNDS = mapOf("wallpaper" to BackdropSource.SYSTEM_WALLPAPER, "aurora" to BackdropSource.LIQUID_AURORA)
         private val GRIDS = mapOf("4x5" to GridPreset.GRID_4X5, "4x6" to GridPreset.GRID_4X6, "5x6" to GridPreset.GRID_5X6, "5x7" to GridPreset.GRID_5X7, "6x7" to GridPreset.GRID_6X7)
 
+        private val SHAPES = mapOf("soft" to IconShape.SQUIRCLE, "round" to IconShape.CIRCLE, "square" to IconShape.SQUARE, "drop" to IconShape.TEARDROP)
+        private val LOOKS = mapOf("color" to IconLook.COLOR, "dark" to IconLook.DARK, "clear" to IconLook.CLEAR, "tinted" to IconLook.TINTED)
+        private val DOCKS = mapOf("floating" to DockStyle.FLOATING, "wide" to DockStyle.WIDE, "clear" to DockStyle.CLEAR)
+        private val PAGES = mapOf("slide" to PageTransition.SLIDE, "cube" to PageTransition.CUBE, "depth" to PageTransition.DEPTH, "fade" to PageTransition.FADE)
+        private val PLAIN = mapOf("always" to PlainGlass.ALWAYS, "battery_saver" to PlainGlass.IN_BATTERY_SAVER, "never" to PlainGlass.NEVER)
+
         private val OPTIONS: Map<String, Map<String, Any>> = linkedMapOf(
             "reset" to mapOf("type" to "boolean", "description" to "true: önce ana ekranın tüm görünüm ayarlarını varsayılana döndür"),
             "theme" to AiInput.enumSchema("Cam teması: auto (duvar kâğıdına göre), dark (koyu cam), light (açık cam)", THEMES.keys.toList()),
@@ -94,6 +106,12 @@ class PhoneCustomizer(
             "refraction" to mapOf("type" to "number", "description" to "Cam kenarındaki kırılma, 0 ile 1 arası (varsayılan 0.55)"),
             "shine" to mapOf("type" to "number", "description" to "Cam kenarındaki parlama, 0 ile 1 arası (varsayılan 0.7)"),
             "icon_size" to AiInput.enumSchema("Uygulama simgelerinin boyutu", IconSize.entries.map { it.name.lowercase(Locale.ROOT) }),
+            "icon_shape" to AiInput.enumSchema("Simgelerin şekli: soft (yumuşak köşeli), round (yuvarlak), square (kare), drop (damla)", SHAPES.keys.toList()),
+            "icon_look" to AiInput.enumSchema("Simgelerin boyası: color (kendi renkleri), dark (koyu), clear (saydam), tinted (tek tonlu)", LOOKS.keys.toList()),
+            "accent" to mapOf("type" to "string", "description" to "Vurgu rengi (düğmeler ve açık anahtarlar), #RRGGBB; duvar kâğıdından almak için \"wallpaper\""),
+            "dock" to AiInput.enumSchema("Alttaki dock'un zemini: floating (yüzen), wide (tam genişlik), clear (zeminsiz)", DOCKS.keys.toList()),
+            "page_transition" to AiInput.enumSchema("Sayfa geçişi: slide (kaydır), cube (küp), depth (derinlik), fade (solma)", PAGES.keys.toList()),
+            "plain_glass" to AiInput.enumSchema("Bulanıklıksız sade cam, daha az pil harcar", PLAIN.keys.toList()),
             "show_labels" to mapOf("type" to "boolean", "description" to "Simgelerin altında uygulama adları"),
             "grid" to AiInput.enumSchema("Ana ekran ızgarası: sütun x satır", GRIDS.keys.toList()),
             "motion" to AiInput.enumSchema("Animasyon miktarı: reduced (az), standard (normal), rich (bol)", MotionLevel.entries.map { it.name.lowercase(Locale.ROOT) }),
@@ -121,6 +139,12 @@ class PhoneCustomizer(
             "refraction=${num(s.refractionStrength)}",
             "shine=${num(s.rimIntensity)}",
             "icon_size=${iconSizeOf(s.iconScale).name.lowercase(Locale.ROOT)}",
+            "icon_shape=${keyOf(SHAPES, s.iconShape)}",
+            "icon_look=${keyOf(LOOKS, s.iconLook)}",
+            "accent=${s.accentColor.hex ?: "wallpaper"}",
+            "dock=${keyOf(DOCKS, s.dockStyle)}",
+            "page_transition=${keyOf(PAGES, s.pageTransition)}",
+            "plain_glass=${keyOf(PLAIN, s.plainGlass)}",
             "show_labels=${on(s.showLabels)}",
             "grid=${keyOf(GRIDS, s.gridPreset)}",
             "motion=${s.motionLevel.name.lowercase(Locale.ROOT)}",
@@ -154,6 +178,16 @@ class PhoneCustomizer(
             level("refraction", "kırılma") { s = s.copy(refractionStrength = it) }
             level("shine", "parlama") { s = s.copy(rimIntensity = it) }
             pick("icon_size", "simge boyutu", IconSize.entries.associateBy { it.name.lowercase(Locale.ROOT) }) { s = s.copy(iconScale = it.scale) }
+            pick("icon_shape", "simge şekli", SHAPES) { s = s.copy(iconShape = it) }
+            pick("icon_look", "simge görünümü", LOOKS) { s = s.copy(iconLook = it) }
+            if (changes.containsKey("accent")) {
+                val said = AiInput.string(changes, "accent")?.trim().orEmpty()
+                val accent = if (said.equals("wallpaper", ignoreCase = true)) AccentColor.WALLPAPER else AccentColor.nearest(said)
+                if (accent != null) s = s.copy(accentColor = accent) else rejected.add("vurgu rengi")
+            }
+            pick("dock", "dock", DOCKS) { s = s.copy(dockStyle = it) }
+            pick("page_transition", "sayfa geçişi", PAGES) { s = s.copy(pageTransition = it) }
+            pick("plain_glass", "sade cam", PLAIN) { s = s.copy(plainGlass = it) }
             flag("show_labels", "uygulama adları") { s = s.copy(showLabels = it) }
             pick("grid", "ızgara", GRIDS) { s = s.copy(gridPreset = it) }
             pick("motion", "animasyon", MotionLevel.entries.associateBy { it.name.lowercase(Locale.ROOT) }) { s = s.copy(motionLevel = it) }
@@ -189,6 +223,11 @@ class PhoneCustomizer(
             if (a.iconShape != b.iconShape) add("simge şekli")
             if (a.iconLook != b.iconLook) add("simge görünümü")
             if (a.showLabels != b.showLabels) add("uygulama adları")
+            if (a.labelScale != b.labelScale || a.labelColor != b.labelColor) add("adların yazısı")
+            if (a.accentColor != b.accentColor) add("vurgu rengi")
+            if (a.dockStyle != b.dockStyle || a.dockIconScale != b.dockIconScale) add("dock")
+            if (a.pageTransition != b.pageTransition) add("sayfa geçişi")
+            if (a.plainGlass != b.plainGlass) add("sade cam")
             if (a.gridPreset != b.gridPreset) add("ızgara")
             if (a.motionLevel != b.motionLevel) add("animasyon")
             if (a.notificationBadges != b.notificationBadges) add("bildirim sayıları")

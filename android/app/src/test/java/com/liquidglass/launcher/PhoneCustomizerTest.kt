@@ -1,5 +1,12 @@
 package com.liquidglass.launcher
 
+import com.liquidglass.launcher.model.PlainGlass
+import com.liquidglass.launcher.model.PageTransition
+import com.liquidglass.launcher.model.LabelColor
+import com.liquidglass.launcher.model.IconShape
+import com.liquidglass.launcher.model.IconLook
+import com.liquidglass.launcher.model.DockStyle
+import com.liquidglass.launcher.model.AccentColor
 import com.liquidglass.launcher.ai.PhoneTini
 import com.liquidglass.tini.AiEngine
 import com.liquidglass.tini.TiniDevice
@@ -154,5 +161,62 @@ class PhoneCustomizerTest {
         assertTrue(tools.contains("\"name\":\"customize_phone\""))
         assertFalse(tools.contains("customize_lock_screen"))
         assertTrue(tools.contains("\"enum\":[\"auto\",\"dark\",\"light\"]"))
+    }
+
+    @Test fun newerLooksAreReadToo() {
+        fun said(t: String) = PhoneTini.choices(TiniDevice.Look.LOOK, t)
+        fun one(key: String, value: String, t: String) {
+            assertTrue(t, PhoneTini.aboutLook(Words.fold(t)))
+            assertEquals(t, mapOf<String, Any?>(key to value), said(t))
+            assertTrue(t, PhoneTini.saidPlainly(TiniDevice.Look.LOOK, t))
+        }
+        one("icon_shape", "round", "simgeleri yuvarlak yap")
+        one("icon_shape", "drop", "Damla simgeler olsun")
+        one("icon_look", "dark", "Simgeleri koyu yap")
+        one("icon_look", "clear", "ikonlar şeffaf olsun")
+        one("accent", "#7B3FD1", "vurgu rengini mor yap")
+        one("accent", "wallpaper", "Vurgu rengini duvar kağıdından al")
+        one("dock", "clear", "dock'u zeminsiz yap")
+        one("page_transition", "cube", "sayfa geçişi küp olsun")
+        one("plain_glass", "always", "sade cam yap")
+        one("plain_glass", "never", "sade camı kapat")
+        assertEquals(mapOf<String, Any?>("icon_size" to "large", "theme" to "dark"), said("simgeleri büyüt ve koyu tema yap"))
+        assertEquals(mapOf<String, Any?>("wallpaper_color" to "#1E7BFF", "accent" to "#7B3FD1"), said("duvar kağıdımı mavi, vurgu rengini mor yap"))
+        assertEquals(mapOf<String, Any?>("wallpaper_color" to "#1E7BFF", "accent" to "#7B3FD1"), said("vurgu rengini mor, duvar kağıdımı mavi yap"))
+    }
+
+    @Test fun newerLooksAreApplied() {
+        val result = PhoneCustomizer.applyChanges(
+            LauncherSettings(),
+            mapOf("icon_shape" to "round", "icon_look" to "tinted", "accent" to "#7B3FD1", "dock" to "wide", "page_transition" to "cube", "plain_glass" to "always"),
+        )
+        assertEquals(
+            LauncherSettings(
+                iconShape = IconShape.CIRCLE, iconLook = IconLook.TINTED, accentColor = AccentColor.PURPLE, dockStyle = DockStyle.WIDE,
+                pageTransition = PageTransition.CUBE, plainGlass = PlainGlass.ALWAYS,
+            ),
+            result.settings,
+        )
+        assertEquals(6, result.changed.size)
+        assertEquals(listOf("vurgu rengi"), PhoneCustomizer.applyChanges(LauncherSettings(), mapOf("accent" to "çok güzel")).rejected)
+    }
+
+    /** With only such a look changed, "sıfırla" used to answer that everything was as it was before. */
+    @Test fun resetSeesEveryLook() {
+        val d = LauncherSettings()
+        listOf(
+            d.copy(accentColor = AccentColor.RED), d.copy(dockStyle = DockStyle.CLEAR), d.copy(dockIconScale = 0.9f), d.copy(pageTransition = PageTransition.FADE),
+            d.copy(plainGlass = PlainGlass.NEVER), d.copy(labelScale = 1.2f), d.copy(labelColor = LabelColor.DARK), d.copy(iconShape = IconShape.SQUARE),
+        ).forEach { changed ->
+            val result = PhoneCustomizer.applyChanges(changed, mapOf("reset" to true))
+            assertEquals(d, result.settings)
+            assertEquals(1, result.changed.size)
+        }
+    }
+
+    @Test fun anyColourHasAnAccentNearIt() {
+        mapOf("#1B2A6B" to AccentColor.BLUE, "#FFC93C" to AccentColor.ORANGE, "#2FB36A" to AccentColor.GREEN, "#0A0A0F" to AccentColor.GRAPHITE, "#F4F4F7" to AccentColor.GRAPHITE, "#E5243B" to AccentColor.RED, "#FF5FA2" to AccentColor.PINK)
+            .forEach { (hex, accent) -> assertEquals(hex, accent, AccentColor.nearest(hex)) }
+        AccentColor.entries.forEach { if (it.hex != null) assertEquals(it, AccentColor.nearest(it.hex)) }
     }
 }
