@@ -651,7 +651,7 @@ private fun RoundGlassButton(glyph: Glyph, label: String, active: Boolean, onCli
 
 /** Next alarm (AlarmManager.AlarmClockInfo) in epoch millis, updated when it changes. */
 @Composable
-private fun rememberNextAlarm(): Long? {
+internal fun rememberNextAlarm(): Long? {
     val context = LocalContext.current
     var next by remember { mutableStateOf(readNextAlarm(context)) }
     DisposableEffect(context) {
@@ -672,7 +672,7 @@ private fun readNextAlarm(context: Context): Long? = try {
     null
 }
 
-private fun formatAlarm(context: Context, trigger: Long, now: Long): String {
+internal fun formatAlarm(context: Context, trigger: Long, now: Long): String {
     val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
     val time = SimpleDateFormat(pattern, TurkishLocale).format(Date(trigger))
     val today = Calendar.getInstance().apply { timeInMillis = now }

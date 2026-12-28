@@ -2,9 +2,14 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.52.0 ile gelenler
+## Android 1.53.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **"Bugün" araç takımı:** şimdiki ya da sıradaki dersinizi, yarına kadar bitmesi gereken işleri, alarmınızı ve geri sayımlarınızı tek kartta toplar.
+- **Hazır duvar kağıtları:** camın arkasında güzel duran 12 duvar kağıdı uygulamayla geliyor. Ayarlar › Görünüm › Hazır duvar kağıtları'ndan seçilir; siz onaylamadan duvar kağıdınız değişmez.
+
+### 1.52.0 ile gelmişti
 
 - **Akşam hatırlatması:** açarsanız her akşam 19.00 civarında, ana ekrandaki Yapılacaklar listelerinizden yarına kadar bitmesi gerekenleri tek bir bildirimle söyler. Listeyi düzenlerken "Yarını hatırlat" ile açılır, kapalı gelir.
 

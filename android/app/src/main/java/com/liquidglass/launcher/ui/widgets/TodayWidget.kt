@@ -1,0 +1,129 @@
+package com.liquidglass.launcher.ui.widgets
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.liquidglass.launcher.model.BuiltInWidgetType
+import com.liquidglass.launcher.model.HomeItem
+import com.liquidglass.launcher.model.Timetable
+import com.liquidglass.launcher.model.TodoList
+import com.liquidglass.launcher.ui.components.GlassGlyph
+import com.liquidglass.launcher.ui.components.Glyph
+import com.liquidglass.launcher.ui.glass.GlassSurface
+import com.liquidglass.launcher.ui.screens.lock.formatAlarm
+import com.liquidglass.launcher.ui.screens.lock.rememberNextAlarm
+import com.liquidglass.launcher.ui.theme.GlassColors
+import com.liquidglass.launcher.ui.theme.LocalGlassStyle
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+
+/** The launcher's own widgets that are on the home screen, for the one that sums them up. */
+val LocalHomeLists = compositionLocalOf<List<HomeItem.BuiltInWidget>> { emptyList() }
+
+/** One line of the day: [about] is how far away it is; [presses] when it is due today or was before. */
+internal data class DayLine(val glyph: Glyph, val text: String, val about: String, val presses: Boolean = false)
+
+private val HEADING = DateTimeFormatter.ofPattern("d MMMM EEEE", TurkishLocale)
+private const val NEAR_DAYS = 60L
+
+/** The lesson, what is to be done by tomorrow, [alarm] and the days counted down to, in that order. */
+internal fun dayLines(widgets: List<HomeItem.BuiltInWidget>, now: ZonedDateTime, alarm: String?): List<DayLine> {
+    val today = now.toLocalDate()
+    val minute = now.hour * 60 + now.minute
+    fun of(type: BuiltInWidgetType) = widgets.filter { it.type == type }
+
+    val lessons = of(BuiltInWidgetType.TIMETABLE).mapNotNull { table ->
+        val day = now.dayOfWeek
+        val lesson = Timetable.current(table.text, day, minute)
+            ?: Timetable.lessons(table.text, day).firstOrNull { it.start != null && it.start > minute }
+        lesson?.let { DayLine(Glyph.List, it.name, lessonStatus(table.text, day, now)) }
+    }.take(1)
+    val open = of(BuiltInWidgetType.TODO).flatMap { TodoList.parse(it.text) }.filterNot { it.done }
+    val todos = TodoList.ordered(open, today).mapNotNull { todo ->
+        val (name, day) = TodoList.due(todo.text, today)
+        if (day == null || day > today.plusDays(1)) null else DayLine(Glyph.Check, name, TodoList.until(day, today), presses = day <= today)
+    }
+    val days = of(BuiltInWidgetType.COUNTDOWN).mapNotNull { count ->
+        val day = count.day?.let(LocalDate::ofEpochDay)?.takeIf { it >= today && it <= today.plusDays(NEAR_DAYS) } ?: return@mapNotNull null
+        day to DayLine(Glyph.Sparkle, count.text.ifBlank { "Geri sayım" }, TodoList.until(day, today))
+    }.sortedBy { it.first }.map { it.second }
+    return lessons + todos + listOfNotNull(alarm?.let { DayLine(Glyph.Alarm, "Alarm", it) }) + days
+}
+
+/** The day at a glance, put together from the other widgets. */
+@Composable
+internal fun TodayWidget(modifier: Modifier) {
+    val context = LocalContext.current
+    val widgets = LocalHomeLists.current
+    val now = rememberWallClock()
+    val time = remember(now) { Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()) }
+    // One further away than tomorrow is no news.
+    val alarm = rememberNextAlarm()?.takeIf { Instant.ofEpochMilli(it).atZone(time.zone).toLocalDate() <= time.toLocalDate().plusDays(1) }
+    TodayCard(time, dayLines(widgets, time, alarm?.let { formatAlarm(context, it, now) }), modifier)
+}
+
+@Composable
+internal fun TodayCard(time: ZonedDateTime, lines: List<DayLine>, modifier: Modifier) {
+    val style = LocalGlassStyle.current
+    GlassSurface(modifier = modifier, shape = RoundedCornerShape(26.dp), pressScaleFactor = 1f) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
+            val row = maxOf(26.dp, with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.fontSize.toDp() } * 1.6f)
+            val heading = maxHeight >= row * 2
+            val room = ((maxHeight - if (heading) row else 0.dp) / row).toInt().coerceAtLeast(1)
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+                if (heading) {
+                    val hidden = (lines.size - room).coerceAtLeast(0)
+                    Row(Modifier.fillMaxWidth().height(row), verticalAlignment = Alignment.CenterVertically) {
+                        Text(time.format(HEADING), Modifier.weight(1f), color = style.accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (hidden > 0) Text("+$hidden", color = style.secondaryContent, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                }
+                if (lines.isEmpty()) {
+                    Text(
+                        "Bugün için bir şey yok. Ders programın, günü olan işlerin, alarmın ve geri sayımların burada toplanır.",
+                        color = style.secondaryContent,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = if (heading) room.coerceAtMost(4) else 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                lines.take(room).forEach { line ->
+                    Row(Modifier.fillMaxWidth().height(row).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                        GlassGlyph(line.glyph, style.secondaryContent, size = 15.dp)
+                        Text(
+                            line.text,
+                            Modifier.weight(1f).padding(horizontal = 10.dp),
+                            color = style.content,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(line.about, color = if (line.presses) GlassColors.SystemOrange else style.secondaryContent, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+    }
+}

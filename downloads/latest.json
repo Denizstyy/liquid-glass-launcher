@@ -1,12 +1,12 @@
 {
-  "versionCode": 55,
-  "versionName": "1.52.0",
+  "versionCode": 56,
+  "versionName": "1.53.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "378341b9143f679a3a614746d5078107187fd8959ab5c117d715a7d0ab472c5b",
+  "apkSha256": "96495c64ec80137415d0b4a7dbb95f406ca3f4fc62bd1a9765c3ebf5ad8ddce4",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "İsterseniz her akşam 19.00 civarında yarına yetişmesi gereken işleriniz bildirimle hatırlatılır (Yapılacaklar listesini düzenlerken \"Yarını hatırlat\"). 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "\"Bugün\" araç takımı dersinizi, işlerinizi, alarmınızı ve geri sayımlarınızı bir arada gösterir. Ayrıca 12 hazır duvar kağıdı geldi (Ayarlar › Görünüm). 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }

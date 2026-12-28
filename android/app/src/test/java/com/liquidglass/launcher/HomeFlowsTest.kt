@@ -285,4 +285,30 @@ class HomeFlowsTest : LauncherFlows() {
         assertEquals(Overlay.None, vm.uiState.value.overlay)
         rule.onNode(hasContentDescription("Sayfa 1 / 2", substring = true)).assertExists()
     }
+
+    @Test
+    fun aWallpaperOfTheLauncherIsSetOnlyWhenAgreedTo() = launcher {
+        val manager = android.app.WallpaperManager.getInstance(app)
+        fun set() = org.robolectric.Shadows.shadowOf(manager).getBitmap(android.app.WallpaperManager.FLAG_SYSTEM)
+        val before = set()
+        vm.openSettings()
+        settle()
+        vm.openWallpapers()
+        settle()
+        picture("wallpapers")
+        rule.onNode(hasContentDescription("Kuzey ışıkları")).performTouchInput { down(center); up() }
+        settle()
+        assertEquals(before, set())
+        assertEquals(Overlay.Wallpapers, vm.uiState.value.overlay)
+        back()
+        assertEquals(Overlay.Settings, vm.uiState.value.overlay)
+        vm.useWallpaper(com.liquidglass.launcher.customize.GlassWallpaper.AURORA)
+        waitFor("the wallpaper") { set() != before }
+        val picture = android.graphics.Bitmap.createBitmap(200, 400, android.graphics.Bitmap.Config.ARGB_8888)
+        com.liquidglass.launcher.customize.GlassWallpaper.AURORA.draw(android.graphics.Canvas(picture), 200, 400)
+        // Dark above, green light on the right.
+        val light = picture.getPixel((picture.width * 0.85f).toInt(), (picture.height * 0.24f).toInt())
+        assertTrue(android.graphics.Color.green(light) > 120 && android.graphics.Color.red(light) < 90)
+        assertEquals(Overlay.None, vm.uiState.value.overlay)
+    }
 }
