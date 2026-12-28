@@ -137,6 +137,7 @@ fun RemovalSheet(
             is HomeItem.Shortcut -> Triple("“${item.label}” kısayolu kaldırılsın mı?", "Uygulaması yerinde kalır.", "Kısayolu Kaldır")
             is HomeItem.BuiltInWidget -> Triple("“${item.type.displayName}” widget'ı kaldırılsın mı?", null, "Widget'ı Kaldır")
             is HomeItem.AndroidWidget -> Triple("Widget kaldırılsın mı?", null, "Widget'ı Kaldır")
+            is HomeItem.WidgetStack -> Triple("Widget yığını kaldırılsın mı?", "İçindeki ${item.widgets.size} widget da kalkar.", "Yığını Kaldır")
             null -> Triple("Öğe bulunamadı", null, "Tamam")
         }
         if (app != null) AppIconImage(app, 56.dp)

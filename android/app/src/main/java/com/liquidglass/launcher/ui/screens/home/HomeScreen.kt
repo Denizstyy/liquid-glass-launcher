@@ -11,6 +11,9 @@ import androidx.compose.foundation.ScrollState
 import com.liquidglass.launcher.data.apps.OwnIcon
 import com.liquidglass.launcher.ui.components.glassTapTarget
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -145,6 +148,7 @@ import com.liquidglass.launcher.model.GridConfig
 import com.liquidglass.launcher.model.HomeItem
 import com.liquidglass.launcher.model.HomePage
 import com.liquidglass.launcher.model.isWidget
+import com.liquidglass.launcher.model.singleWidgets
 import com.liquidglass.launcher.ui.widgets.LocalWorldCities
 import androidx.compose.foundation.layout.BoxWithConstraints
 import com.liquidglass.launcher.ui.components.AppIconView
@@ -851,7 +855,7 @@ fun HomeScreen(
                     exit = sheetExit(motion),
                 ) {
                     val asked = (state.overlay as? Overlay.EditWidget)?.let { open ->
-                        state.layout.pages.firstNotNullOfOrNull { page -> page.items.firstOrNull { it.id == open.itemId } } as? HomeItem.BuiltInWidget
+                        LayoutEngine.widgets(state.layout).firstOrNull { it.id == open.itemId } as? HomeItem.BuiltInWidget
                     }
                     val widget = held(asked, hold = asked == null)
                     when (widget?.type) {
@@ -859,6 +863,24 @@ fun HomeScreen(
                         BuiltInWidgetType.COUNTDOWN ->
                             CountdownSheet(widget, { viewModel.setWidgetText(widget.id, it) }, { viewModel.setWidgetDay(widget.id, it) }, viewModel::dismissOverlay)
                         else -> Unit
+                    }
+                }
+                AnimatedVisibility(
+                    visible = state.overlay is Overlay.WidgetStack,
+                    enter = sheetEnter(motion),
+                    exit = sheetExit(motion),
+                ) {
+                    val asked = (state.overlay as? Overlay.WidgetStack)?.let { LayoutEngine.findItem(state.layout, it.itemId) as? HomeItem.WidgetStack }
+                    val stack = held(asked, hold = asked == null)
+                    if (stack != null) {
+                        WidgetStackSheet(
+                            stack = stack,
+                            onMove = { widget, by -> viewModel.moveInStack(stack.id, widget.id, by) },
+                            onSetUp = viewModel::setUpAgain,
+                            onTakeOut = { viewModel.takeFromStack(stack.id, it.id) },
+                            onRemove = { viewModel.removeFromStack(stack.id, it.id) },
+                            onDismiss = viewModel::dismissOverlay,
+                        )
                     }
                 }
                 AnimatedVisibility(
@@ -1302,13 +1324,12 @@ private fun HomePageGrid(
                     widgets.forEach { item ->
                         key(item.id) {
                             Box(Modifier.fillMaxSize()) {
-                                val info = remember(item.id) { (item as? HomeItem.AndroidWidget)?.let { host.providerInfo(it.appWidgetId) } }
-                                val hasSetup = when (item) {
-                                    is HomeItem.BuiltInWidget -> item.type in SET_UP_BY_TAP
-                                    else -> info != null && host.canConfigureAgain(info)
-                                }
+                                val singles = item.singleWidgets
+                                val infos = remember(singles.map { it.id }) { singles.map { widget -> (widget as? HomeItem.AndroidWidget)?.let { host.providerInfo(it.appWidgetId) } } }
+                                val hasSetup = item is HomeItem.WidgetStack || hasSetup(item, infos.firstOrNull(), host)
                                 if (hasSetup) SetupBadge(onClick = { viewModel.setUpAgain(item) }, modifier = Modifier.align(Alignment.TopEnd))
-                                val limits = spanLimits(item, info, cellWidth, cellHeight, grid)
+                                val each = singles.mapIndexed { i, widget -> spanLimits(widget, infos[i], cellWidth, cellHeight, grid) }
+                                val limits = if (item is HomeItem.WidgetStack) stackLimits(item, each) else each.first()
                                 if (!limits.isFixed) {
                                     ResizeGrip(item, limits, cellWidth, cellHeight, { x, y -> viewModel.resizeWidget(item.id, x, y) }, Modifier.align(Alignment.BottomEnd))
                                 }
@@ -1321,8 +1342,6 @@ private fun HomePageGrid(
     }
 }
 
-/** The launcher's own widgets that open a sheet of their own. */
-private val SET_UP_BY_TAP = setOf(BuiltInWidgetType.NOTE, BuiltInWidgetType.COUNTDOWN, BuiltInWidgetType.WORLD_CLOCK)
 
 /** Places each child at its item's cell; children must map 1:1 (in order) to [items]. */
 @Composable
@@ -1399,18 +1418,18 @@ private fun HomeItemCell(
                     dragState.start(payload, info, arranging = isJiggleState.value)
                     if (isJiggleState.value) viewModel.onDragStarted(payload)
                 },
-                pass = if (item is HomeItem.AndroidWidget) PointerEventPass.Initial else PointerEventPass.Main,
+                pass = if (item.singleWidgets.any { it is HomeItem.AndroidWidget }) PointerEventPass.Initial else PointerEventPass.Main,
                 opens = item is HomeItem.App || item is HomeItem.Shortcut || item is HomeItem.Folder || (item is HomeItem.BuiltInWidget && item.type != BuiltInWidgetType.MEDIA),
                 onMenu = { if (!isJiggleState.value) viewModel.onHeldInPlace(DragPayload(item, source)) },
                 // A long press that starts on a widget's button is still for the widget.
-                overButtons = item is HomeItem.BuiltInWidget || item is HomeItem.Folder && item.big,
+                overButtons = item.isWidget || item is HomeItem.Folder && item.big,
                 tapLabel = if (!selectable) "Aç" else if (selected) "Seçimi kaldır" else "Seç",
             ),
         contentAlignment = Alignment.Center,
     ) {
-        val bounce = if (state.isJiggleMode || item is HomeItem.AndroidWidget) Modifier else Modifier.pressBounce()
+        val bounce = if (state.isJiggleMode || item is HomeItem.AndroidWidget || item is HomeItem.WidgetStack) Modifier else Modifier.pressBounce()
         Box(Modifier.jiggle(state.isJiggleMode, item.id.hashCode()).then(bounce), contentAlignment = Alignment.Center) {
-            ItemVisual(item, state, iconSize, isMergeTarget, badge, showLabel, viewModel::openSearch, viewModel::setUpWidget, viewModel::onAppTap)
+            ItemVisual(item, state, iconSize, isMergeTarget, badge, showLabel, viewModel::openSearch, viewModel::setUpWidget, viewModel::onAppTap, viewModel::showInStack, { viewModel.onItemTap(it, null) })
         }
     }
 }
@@ -1420,6 +1439,17 @@ private fun itemName(item: HomeItem, state: HomeUiState): String = when (item) {
     is HomeItem.Folder -> item.folder.name
     is HomeItem.Shortcut -> item.label
     is HomeItem.BuiltInWidget, is HomeItem.AndroidWidget -> "Widget"
+    is HomeItem.WidgetStack -> "Widget yığını"
+}
+
+/** A widget grows a little while another is held over it to be stacked. */
+@Composable
+private fun Modifier.stackTarget(active: Boolean): Modifier {
+    val scale = animateFloatAsState(if (active) 1.05f else 1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow), label = "stackTarget")
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
 }
 
 /** Visual of a home item without gestures (also used by the drag preview). */
@@ -1434,6 +1464,8 @@ private fun ItemVisual(
     onOpenSearch: () -> Unit = {},
     onSetUpWidget: (HomeItem.AndroidWidget) -> Unit = {},
     onAppTap: ((AppInfo, Rect?) -> Unit)? = null,
+    onShown: (stackId: String, index: Int) -> Unit = { _, _ -> },
+    onOpenWidget: ((HomeItem) -> Unit)? = null,
 ) {
     when (item) {
         is HomeItem.App -> {
@@ -1477,7 +1509,7 @@ private fun ItemVisual(
                 item.folder.appKeys.mapNotNull { state.apps[it]?.packageName }.distinct().sumOf { counts[it] ?: 0 }
             },
         )
-        is HomeItem.BuiltInWidget -> Box(Modifier.fillMaxSize().padding(6.dp)) {
+        is HomeItem.BuiltInWidget -> Box(Modifier.fillMaxSize().stackTarget(isMergeTarget).padding(6.dp)) {
             BuiltInGlassWidget(item = item, onOpenSearch = onOpenSearch, modifier = Modifier.fillMaxSize())
             // In edit mode the widget is moved as a whole; its buttons stay out of reach underneath.
             if (state.isJiggleMode) {
@@ -1485,9 +1517,19 @@ private fun ItemVisual(
             }
             if (badge != null) Box(Modifier.align(Alignment.TopStart)) { badge() }
         }
-        is HomeItem.AndroidWidget -> Box(Modifier.fillMaxSize().padding(6.dp)) {
+        is HomeItem.AndroidWidget -> Box(Modifier.fillMaxSize().stackTarget(isMergeTarget).padding(6.dp)) {
             AndroidWidgetContainer(item = item, interactive = !state.isJiggleMode, onSetUp = onSetUpWidget, modifier = Modifier.fillMaxSize())
             if (badge != null) Box(Modifier.align(Alignment.TopStart)) { badge() }
+        }
+        is HomeItem.WidgetStack -> Box(Modifier.fillMaxSize().stackTarget(isMergeTarget)) {
+            WidgetStackView(item, swipes = !state.isJiggleMode, onShown = { onShown(item.id, it) }) { widget ->
+                // The cell is not a button for screen readers here, so each widget is its own.
+                val opens = onOpenWidget != null && !state.isJiggleMode && widget is HomeItem.BuiltInWidget && widget.type != BuiltInWidgetType.MEDIA
+                Box(if (opens) Modifier.semantics(mergeDescendants = true) { role = Role.Button; onClick("Aç") { onOpenWidget?.invoke(widget); true } } else Modifier) {
+                    ItemVisual(widget, state, iconSize, isMergeTarget = false, badge = null, onOpenSearch = onOpenSearch, onSetUpWidget = onSetUpWidget)
+                }
+            }
+            if (badge != null) Box(Modifier.align(Alignment.TopStart).padding(6.dp)) { badge() }
         }
     }
 }

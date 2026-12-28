@@ -29,6 +29,10 @@ private val TIPS: List<Pair<String, List<Tip>>> = listOf(
         Tip("Aşağı kaydır", "Arama ya da bildirimler; Ayarlar › Ana Ekran'dan seçilir."),
         Tip("Yukarı kaydır", "Uygulama Kütüphanesi."),
     ) + if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) listOf(Tip("Boş yere iki kez dokun", "Ekranı kilitler; önce Ayarlar › Ana Ekran'dan açılır.")) else emptyList(),
+    "Widget'lar" to listOf(
+        Tip("Widget'ı aynı boydaki bir widget'ın üstüne bırak", "Üst üste dururlar; yukarı aşağı kaydırınca değişirler."),
+        Tip("Düzenlerken köşesinden çek", "Widget büyür ya da küçülür."),
+    ),
     "Arama" to listOf(
         Tip("12*7 ya da 5 mil", "Hesaplar ve çevirir."),
         Tip("wifi, pil, ızgara", "Telefonun ve Liquid Glass'ın ayarlarını bulur."),

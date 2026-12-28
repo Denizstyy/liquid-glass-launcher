@@ -7,6 +7,7 @@ import com.liquidglass.launcher.model.HomePage
 import com.liquidglass.launcher.model.LauncherLayout
 import com.liquidglass.launcher.model.appKeys
 import com.liquidglass.launcher.model.isWidget
+import com.liquidglass.launcher.model.singleWidgets
 import com.liquidglass.launcher.ui.screens.home.DragPayload
 import com.liquidglass.launcher.ui.screens.home.DragSource
 import com.liquidglass.launcher.ui.screens.home.DropTarget
@@ -36,11 +37,15 @@ class LayoutRandomTest {
         if (layout.dock.size > grid.dockCapacity) return "too many in the dock"
         if (layout.dock.withIndex().any { (i, item) -> item.x != i || item.isWidget || item.spanX > 1 }) return "a disordered dock: ${layout.dock}"
         if (layout.pages.isEmpty()) return "no page"
+        all.filterIsInstance<HomeItem.WidgetStack>().firstOrNull { stack ->
+            stack.widgets.size !in 2..HomeItem.WidgetStack.MAX || stack.shown !in stack.widgets.indices ||
+                stack.widgets.any { it is HomeItem.WidgetStack || !it.isWidget || it.spanX != stack.spanX || it.spanY != stack.spanY }
+        }?.let { return "a wrong stack: $it" }
         return null
     }
 
     private fun content(layout: LauncherLayout): Map<String, Int> =
-        (layout.pages.flatMap { it.items } + layout.dock).flatMap { item -> item.appKeys.ifEmpty { listOf(item.id) } }.groupingBy { it }.eachCount()
+        (layout.pages.flatMap { it.items } + layout.dock).flatMap { item -> item.appKeys.ifEmpty { item.singleWidgets.map { it.id }.ifEmpty { listOf(item.id) } } }.groupingBy { it }.eachCount()
 
     @Test fun nothingIsLostHoweverIconsAreMoved() {
         repeat(400) { seed ->
@@ -66,13 +71,15 @@ class LayoutRandomTest {
                         val page = LayoutEngine.pageIndexOf(layout, merge)
                         return if (page < 0) DropTarget.Dock(on.x, merge) else DropTarget.Cell(page, on.x, on.y, merge)
                     }
+                    val below = items.firstOrNull { LayoutEngine.canStack(item, it) }
+                    if (below != null && random.nextInt(3) > 0) return DropTarget.Cell(LayoutEngine.pageIndexOf(layout, below.id), below.x, below.y, below.id)
                     return if (random.nextInt(4) == 0) DropTarget.Dock(random.nextInt(7)) else DropTarget.Cell(random.nextInt(layout.pages.size + 1), random.nextInt(grid.columns), random.nextInt(grid.rows))
                 }
-                when (random.nextInt(13)) {
+                when (random.nextInt(14)) {
                     0, 1 -> { val key = apps.random(random); layout = LayoutEngine.addApp(layout, key, grid, random.nextInt(layout.pages.size)); step = "add $key"; keeps = false }
                     2 -> {
-                        val widget = HomeItem.BuiltInWidget(LayoutEngine.newId("w"), BuiltInWidgetType.NOTE, 0, 0, random.nextInt(1, 5), random.nextInt(1, 4))
-                        if (items.count { it.isWidget } < 5) layout = LayoutEngine.placeAnywhere(layout, widget, grid, random.nextInt(layout.pages.size)); step = "add $widget"; keeps = false
+                        val widget = HomeItem.BuiltInWidget(LayoutEngine.newId("w"), BuiltInWidgetType.NOTE, 0, 0, random.nextInt(1, 3), random.nextInt(1, 3))
+                        if (items.sumOf { it.singleWidgets.size } < 9) layout = LayoutEngine.placeAnywhere(layout, widget, grid, random.nextInt(layout.pages.size)); step = "add $widget"; keeps = false
                     }
                     3, 4, 5, 6 -> {
                         val p = payload() ?: return@repeat
@@ -98,6 +105,17 @@ class LayoutRandomTest {
                         val folder = items.filterIsInstance<HomeItem.Folder>().randomOrNull(random) ?: return@repeat
                         layout = LayoutEngine.resizeFolder(layout, folder.id, random.nextInt(4) > 0, grid) ?: layout
                         step = "resize $folder"; keeps = true
+                    }
+                    12 -> {
+                        val stack = items.filterIsInstance<HomeItem.WidgetStack>().randomOrNull(random) ?: return@repeat
+                        val widget = stack.widgets.random(random).id
+                        layout = when (random.nextInt(4)) {
+                            0 -> LayoutEngine.showInStack(layout, stack.id, random.nextInt(-1, 7))
+                            1 -> LayoutEngine.moveInStack(layout, stack.id, widget, random.nextInt(-2, 3))
+                            2 -> LayoutEngine.takeFromStack(layout, stack.id, widget, grid)
+                            else -> LayoutEngine.takeFromStack(layout, stack.id, "none", grid)
+                        }
+                        step = "stack $stack"; keeps = true
                     }
                     10 -> {
                         val page = random.nextInt(layout.pages.size)

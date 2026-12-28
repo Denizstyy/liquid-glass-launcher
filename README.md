@@ -2,9 +2,13 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.27.0 ile gelenler
+## Android 1.28.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Widget yığını.** Ana ekranı düzenlerken bir widget'ı aynı boydaki başka bir widget'ın tam üstüne bırakın: üst üste dururlar, yukarı aşağı kaydırınca değişirler. Yandaki noktalar hangisinde olduğunuzu gösterir. Düzenlerken kalem simgesi yığını açar; sırasını değiştirebilir, widget'ları ayırabilir ya da kaldırabilirsiniz.
+
+### 1.27.0 ile gelmişti
 
 - **Widget'ların düğmeleri çalışıyor.** Başka uygulamaların widget'larındaki düğmelere dokunmak hiçbir şey yapmıyordu; artık basılıyor. Listeleri yine kaydırılıyor.
 - **Daha az iş, daha akıcı ekran.** Arama yazarken, uygulama menüsü ya da ayarlar açılırken arkadaki ana ekran simgeleri artık yeniden kurulmuyor. Önceden her harfte her simge iki kez yeniden kuruluyordu.

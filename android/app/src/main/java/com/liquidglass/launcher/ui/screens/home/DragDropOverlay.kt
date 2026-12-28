@@ -235,7 +235,9 @@ fun resolveDropTarget(
         val sy = min(item.spanY, grid.rows)
         val cx = ((topLeft.x - g.left) / cellW + 0.5f).toInt().coerceIn(0, grid.columns - sx)
         val cy = ((topLeft.y - g.top) / cellH + 0.5f).toInt().coerceIn(0, grid.rows - sy)
-        return DropTarget.Cell(currentPage, cx, cy)
+        // Right on top of a widget of its size: they become a stack.
+        val below = page.items.firstOrNull { it.x == cx && it.y == cy && LayoutEngine.canStack(item, it) }
+        return DropTarget.Cell(currentPage, cx, cy, mergeWithId = below?.id)
     }
     return DropTarget.None
 }

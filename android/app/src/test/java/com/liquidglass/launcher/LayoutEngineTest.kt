@@ -98,12 +98,12 @@ class LayoutEngineTest {
     }
 
     @Test
-    fun drop_removeAndroidWidget_requestsWidgetDeletion() {
+    fun drop_removeAndroidWidget_leavesItsIdToBeDeleted() {
         val w = HomeItem.AndroidWidget("w", 42, "pkg/.Provider", 0, 0, 2, 2)
         val outcome = LayoutEngine.applyDrop(layoutOf(w), DragPayload(w, DragSource.Page(0)), DropTarget.RemoveFromHome, grid, names)
         assertTrue(outcome.accepted)
         assertTrue(outcome.layout.pages[0].items.isEmpty())
-        assertEquals(DropEffect.DeleteWidget(42), outcome.effect)
+        assertEquals(setOf(42), LayoutEngine.widgetIds(layoutOf(w)) - LayoutEngine.widgetIds(outcome.layout))
     }
 
     @Test

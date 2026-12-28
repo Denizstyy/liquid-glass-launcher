@@ -114,8 +114,11 @@ object PhoneBackup {
         val pages = layout.pages.map { page ->
             page.copy(
                 items = page.items.mapNotNull { item ->
-                    if (item !is HomeItem.AndroidWidget) return@mapNotNull item
-                    idFor(item)?.let { item.copy(appWidgetId = it) }.also { if (it == null) dropped++ }
+                    fun bound(widget: HomeItem): HomeItem? {
+                        if (widget !is HomeItem.AndroidWidget) return widget
+                        return idFor(widget)?.let { widget.copy(appWidgetId = it) }.also { if (it == null) dropped++ }
+                    }
+                    if (item is HomeItem.WidgetStack) LayoutEngine.restack(item, item.widgets.mapNotNull(::bound)) else bound(item)
                 },
             )
         }
@@ -161,6 +164,16 @@ object PhoneBackup {
                 }
             is HomeItem.BuiltInWidget -> item.copy(id = LayoutEngine.newId("widget"))
             is HomeItem.AndroidWidget -> item.copy(id = LayoutEngine.newId("awidget"))
+            is HomeItem.WidgetStack -> {
+                val widgets = item.widgets.mapNotNull { widget ->
+                    when (widget) {
+                        is HomeItem.BuiltInWidget -> widget.copy(id = LayoutEngine.newId("widget"))
+                        is HomeItem.AndroidWidget -> widget.copy(id = LayoutEngine.newId("awidget"))
+                        else -> null
+                    }
+                }
+                LayoutEngine.restack(item.copy(id = LayoutEngine.newId("stack")), widgets.take(HomeItem.WidgetStack.MAX))
+            }
         }
 
         /** The key [saved] has here; another version of an app may start from another activity. */

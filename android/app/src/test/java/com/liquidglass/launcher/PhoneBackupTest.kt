@@ -68,6 +68,7 @@ class PhoneBackupTest {
                 is HomeItem.Folder -> i.folder.name + i.folder.appKeys
                 is HomeItem.BuiltInWidget -> i.type.name
                 is HomeItem.AndroidWidget -> i.provider + i.appWidgetId
+                is HomeItem.WidgetStack -> i.widgets.size
             }
             "$what@${i.x},${i.y},${i.spanX}x${i.spanY}"
         }.sorted().toString()
