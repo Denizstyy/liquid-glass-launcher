@@ -75,7 +75,7 @@ fun WallpapersSheet(onUse: (GlassWallpaper) -> Unit, onDismiss: () -> Unit, dail
                                 .clip(shape)
                                 .border(if (wallpaper == chosen) 3.dp else 1.dp, if (wallpaper == chosen) style.accent else Color.White.copy(alpha = 0.25f), shape),
                         )
-                        Text(wallpaper.displayName, style = MaterialTheme.typography.labelSmall, color = style.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(wallpaper.displayName, style = MaterialTheme.typography.labelSmall, color = style.content, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

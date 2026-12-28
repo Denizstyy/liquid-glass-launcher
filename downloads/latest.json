@@ -1,12 +1,12 @@
 {
-  "versionCode": 63,
-  "versionName": "1.60.0",
+  "versionCode": 64,
+  "versionName": "1.61.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "6b13da70793ce2643ac2075b5f0d7f8df72df2c3ad6d96fe3438c523e4d1c0fe",
+  "apkSha256": "c5020bb6f111d60e060a41daeea881690e2e03f5bb6eac6ea225392227bd0688",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "Yazı boyutu büyükken ve küçük araç takımlarında kesilen yazılar düzeltildi. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "Ayarlarda, araç takımı seçicide ve küçük saatte büyük yazı boyutunda kesilen yazılar düzeltildi. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }
