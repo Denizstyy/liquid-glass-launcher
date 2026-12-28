@@ -3,6 +3,7 @@ package com.liquidglass.launcher.ui.components
 import androidx.compose.foundation.Image
 import com.liquidglass.launcher.ui.theme.GlassColors
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -85,17 +86,25 @@ fun AppIconImage(app: AppInfo, size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+fun launcherLabelStyle(): TextStyle {
+    val base = MaterialTheme.typography.labelMedium
+    val scale = LocalGlassStyle.current.iconLabelScale
+    if (scale == 1f) return base
+    return base.copy(fontSize = base.fontSize * scale, lineHeight = if (base.lineHeight.isSp) base.lineHeight * scale else base.lineHeight)
+}
+
 /** Single-line, ellipsized, shadowed label used under home screen items. */
 @Composable
 fun LauncherLabel(text: String, maxWidth: Dp, modifier: Modifier = Modifier, color: Color? = null) {
     val style = LocalGlassStyle.current
-    val textColor = color ?: style.labelColor
+    val textColor = color ?: style.iconLabelColor
     Text(
         text = text,
         modifier = modifier.widthIn(max = maxWidth),
-        style = MaterialTheme.typography.labelMedium.copy(
+        style = launcherLabelStyle().copy(
             color = textColor,
-            shadow = if (color == null) Shadow(style.labelShadow, Offset(0f, 1f), 4f) else null,
+            shadow = if (color == null) Shadow(style.iconLabelShadow, Offset(0f, 1f), 4f) else null,
         ),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

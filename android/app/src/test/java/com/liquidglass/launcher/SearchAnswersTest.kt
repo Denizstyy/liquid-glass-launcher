@@ -65,7 +65,7 @@ class SearchAnswersTest {
     }
 
     @Test fun ordinarySearchesGetNoAnswer() {
-        for (query in listOf("", "5", "5 km", "saat", "2048", "5 kg km", "1/2/2026", "0532 123 45 67", "mil", "7 zip", "in 5", "9gag", "3 in 1", "f 5", "1 in 5")) {
+        for (query in listOf("", "5", "5 km", "saat", "2048", "5 kg km", "0532 123 45 67", "mil", "7 zip", "in 5", "9gag", "3 in 1", "f 5", "1 in 5")) {
             assertNull(query, value(query))
         }
     }
@@ -96,5 +96,34 @@ class SearchAnswersTest {
                 throw AssertionError("“$query”: $e", e)
             }
         }
+    }
+
+    @Test fun daysAreCounted() {
+        val today = java.time.LocalDate.of(2026, 12, 28)
+        fun of(query: String) = com.liquidglass.launcher.data.search.DateAnswers.answer(query, today)?.value
+        assertEquals("155 gün kaldı", of("1 Haziran"))
+        assertEquals("155 gün kaldı", of("1 haziran'a kaç gün var?"))
+        assertEquals("142 gün kaldı", of("19 Mayıs ne zaman"))
+        assertEquals("Bugün", of("28 aralık"))
+        assertEquals("Yarın", of("29 Aralık"))
+        assertEquals("the next leap year", "428 gün kaldı", of("29 şubat"))
+        assertEquals("Dün", of("27.12.2026"))
+        assertEquals("a date, not a division", "330 gün oldu", of("1/2/2026"))
+        assertEquals("a year that is named is kept", "365 gün oldu", of("28 aralık 2025"))
+        assertEquals("7 Nisan 2027 Çarşamba", of("100 gün sonra"))
+        assertEquals("14 Aralık 2026 Pazartesi", of("2 hafta önce"))
+        for (query in listOf("31 şubat", "45 mart", "mart", "3 ay", "12.5.7", "99999 yıl sonra", "1.13.2026", "", "7 cüceler")) assertEquals(query, null, of(query))
+    }
+
+    @Test fun timersAndAlarmsAreOffered() {
+        fun of(query: String) = com.liquidglass.launcher.data.search.DirectAction.ofTime(query)?.title
+        assertEquals("Zamanlayıcı başlat: 10 dk", of("10 dk"))
+        assertEquals("Zamanlayıcı başlat: 10 dk", of("Zamanlayıcı 10 dakika"))
+        assertEquals("Zamanlayıcı başlat: 1 sa 30 dk", of("1 saat 30 dk"))
+        assertEquals("Zamanlayıcı başlat: 1 dk 30 sn", of("90sn sayaç"))
+        assertEquals("Alarm kur: 07.30", of("alarm 7.30"))
+        assertEquals("Alarm kur: 07.30", of("07:30"))
+        assertEquals("Alarm kur: 06.00", of("6 alarm"))
+        for (query in listOf("7.30", "7", "25:00", "alarm", "alarm 7.75", "0 dk", "30 sa", "saat", "10 dk km", "112")) assertEquals(query, null, of(query))
     }
 }

@@ -153,6 +153,7 @@ import com.liquidglass.launcher.ui.widgets.LocalWorldCities
 import androidx.compose.foundation.layout.BoxWithConstraints
 import com.liquidglass.launcher.ui.components.AppIconView
 import com.liquidglass.launcher.ui.components.LocalBadgeStyle
+import com.liquidglass.launcher.ui.components.launcherLabelStyle
 import com.liquidglass.launcher.ui.components.ShortcutIconView
 import com.liquidglass.launcher.ui.components.BaseIconSize
 import com.liquidglass.launcher.ui.components.DoubleTapDetector
@@ -1230,7 +1231,7 @@ private val GridPaddingY = 4.dp
 @Composable
 private fun labelLineHeight(): Int {
     val measurer = rememberTextMeasurer(cacheSize = 1)
-    val label = MaterialTheme.typography.labelMedium
+    val label = launcherLabelStyle()
     return remember(measurer, label, LocalDensity.current) { measurer.measure("Ağ", label, maxLines = 1).size.height }
 }
 

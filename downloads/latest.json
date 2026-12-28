@@ -1,12 +1,12 @@
 {
-  "versionCode": 33,
-  "versionName": "1.30.0",
+  "versionCode": 34,
+  "versionName": "1.31.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "2dc3d774c35f1abdbe4b56e592a3fed670b7f04cf58411daf6d89ab75577b20f",
+  "apkSha256": "1873b3010e7ca167431497624189a0726c5eee837b155daf2713fa00f91bca58",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "Klonlanmış ikinci uygulamalar ve iş uygulamaları, pil tasarrufunda sade cam, yazım hatasını affeden arama, uygulama menüsünden widget ekleme, nokta rozetler, kilitli uygulamalar listesi. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "Aramadan zamanlayıcı ve alarm kurma, tarih hesabı, ikon etiketlerinin boyutu ve rengi. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }

@@ -185,4 +185,15 @@ class HomeFlowsTest : LauncherFlows() {
         assertEquals("off means off", dock("glass-full-again"), dock("glass-never"))
         saver(false)
     }
+
+    @Test fun namesFollowTheirSettings() = launcher {
+        listOf("Oyun 1", "Oyun 2", "Notlar").forEach { vm.addToHome(appOf(it).key) }
+        settle()
+        fun name() = rule.onAllNodesWithText("Notlar", useUnmergedTree = true).fetchSemanticsNodes().first().size.height
+        val usual = name()
+        vm.updateSettings { it.copy(labelScale = 1.4f, labelColor = com.liquidglass.launcher.model.LabelColor.DARK) }
+        settle()
+        picture("labels-large-dark")
+        org.junit.Assert.assertTrue("$usual to ${name()}", name() > usual * 1.25f)
+    }
 }

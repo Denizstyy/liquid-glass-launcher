@@ -22,6 +22,9 @@ data class LauncherSettings(
     /** What the icons are painted with. */
     val iconLook: IconLook = IconLook.COLOR,
     val showLabels: Boolean = true,
+    /** Size of the names under the icons, over the phone's own font size. */
+    val labelScale: Float = 1f,
+    val labelColor: LabelColor = LabelColor.AUTO,
     val iconPackPackage: String? = null,
     val dockStyle: DockStyle = DockStyle.FLOATING,
     /** Like [iconScale], for the icons in the dock. */
@@ -106,6 +109,7 @@ data class LauncherSettings(
         glassAlpha = glassAlpha.finiteOr(0.4f).coerceIn(0f, 1f),
         rimIntensity = rimIntensity.finiteOr(0.7f).coerceIn(0f, 1f),
         iconScale = iconScale.finiteOr(1f).coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE),
+        labelScale = labelScale.finiteOr(1f).coerceIn(MIN_LABEL_SCALE, MAX_LABEL_SCALE),
         dockIconScale = dockIconScale.finiteOr(1f).coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE),
         worldCities = WorldCity.of(worldCities).map { it.name },
         hiddenApps = hiddenApps.distinct(),
@@ -155,6 +159,8 @@ data class LauncherSettings(
             iconShape = d.iconShape,
             iconLook = d.iconLook,
             showLabels = d.showLabels,
+            labelScale = d.labelScale,
+            labelColor = d.labelColor,
             dockStyle = d.dockStyle,
             dockIconScale = d.dockIconScale,
             themeMode = d.themeMode,
@@ -170,6 +176,8 @@ data class LauncherSettings(
         const val MAX_APP_NAME = 40
         const val MIN_ICON_SCALE = 0.8f
         const val MAX_ICON_SCALE = 1.15f
+        const val MIN_LABEL_SCALE = 0.8f
+        const val MAX_LABEL_SCALE = 1.4f
         const val DEFAULT_LOCK_CLOCK_COLOR = "#FFFFFF"
         const val DEFAULT_LOCK_DIM = 0.3f
         const val MAX_LOCK_DIM = 0.85f

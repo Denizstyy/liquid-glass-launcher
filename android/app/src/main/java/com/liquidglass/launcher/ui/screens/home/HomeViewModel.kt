@@ -426,7 +426,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         return AppSearchEngine.search(query, apps).copy(
             answer = answer,
             // "2026-1990" is a sum, not a number to call.
-            direct = if (answer == null) DirectAction.of(query) else emptyList(),
+            direct = listOfNotNull(DirectAction.ofTime(query)).ifEmpty { if (answer == null) DirectAction.of(query) else emptyList() },
             phoneSettings = if (settings.searchPhoneSettings) PhoneSetting.search(query) else emptyList(),
             launcherSettings = LauncherSetting.search(query),
         )

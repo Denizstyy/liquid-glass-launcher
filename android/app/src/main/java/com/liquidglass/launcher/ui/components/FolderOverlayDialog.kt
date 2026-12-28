@@ -153,7 +153,7 @@ fun BigFolderView(
     )
     val inside = remember(folder.appKeys, apps) { folder.appKeys.mapNotNull { apps[it] } }
     BoxWithConstraints(modifier.fillMaxSize().semantics { contentDescription = "${folder.name} klasörü, ${inside.size} uygulama" }, contentAlignment = Alignment.Center) {
-        val label = if (showLabel) IconLabelGap + 18.dp else 0.dp
+        val label = if (showLabel) IconLabelGap + 18.dp * style.iconLabelScale else 0.dp
         val side = minOf(maxWidth, maxHeight - label) - 12.dp
         val padding = side * 0.09f
         val gap = side * 0.06f
