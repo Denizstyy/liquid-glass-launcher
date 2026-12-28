@@ -597,7 +597,7 @@ private fun NotificationRow(notification: LockNotification, onOpen: () -> Unit, 
 }
 
 @Composable
-private fun ShortcutRow(shortcut: AppShortcut, onClick: () -> Unit, onPin: (() -> Unit)?) {
+internal fun ShortcutRow(shortcut: AppShortcut, onClick: () -> Unit, onPin: (() -> Unit)? = null, showApp: Boolean = false) {
     val style = LocalGlassStyle.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
@@ -613,7 +613,10 @@ private fun ShortcutRow(shortcut: AppShortcut, onClick: () -> Unit, onPin: (() -
                 GlassGlyph(Glyph.Bolt, style.content, size = 26.dp)
             }
             Spacer(Modifier.width(8.dp))
-            Text(shortcut.label, style = MaterialTheme.typography.bodyLarge, color = style.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(shortcut.label, Modifier.weight(1f, fill = showApp), style = MaterialTheme.typography.bodyLarge, color = style.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (showApp && shortcut.app != null) {
+                Text(shortcut.app.label, Modifier.padding(start = 12.dp).widthIn(max = 130.dp), style = MaterialTheme.typography.bodyMedium, color = style.secondaryContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         if (onPin != null) {
             Box(

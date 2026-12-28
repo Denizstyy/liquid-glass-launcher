@@ -716,6 +716,7 @@ fun HomeScreen(
                         webEnabled = state.settings.searchWeb,
                         onCopyAnswer = viewModel::copyAnswer,
                         onDirect = viewModel::openDirect,
+                        onShortcut = viewModel::openFound,
                         onPhoneSetting = viewModel::openPhoneSetting,
                         onLauncherSetting = viewModel::openLauncherSetting,
                         assistantEnabled = state.settings.assistantEnabled,

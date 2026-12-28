@@ -388,6 +388,12 @@ fun LauncherSettingsScreen(
                         onCheckedChange = { v -> onUpdate { it.copy(searchAnswers = v) } },
                     )
                     GlassSwitchRow(
+                        label = "Uygulama kısayolları",
+                        subtitle = "Yeni sekme, yeni mesaj gibi; simgelerin menüsündekiler",
+                        checked = settings.searchShortcuts,
+                        onCheckedChange = { v -> onUpdate { it.copy(searchShortcuts = v) } },
+                    )
+                    GlassSwitchRow(
                         label = "Telefon ayarları",
                         subtitle = "Wi-Fi, pil, ekran gibi ayar sayfaları",
                         checked = settings.searchPhoneSettings,

@@ -44,7 +44,7 @@ class PinningLauncherApps : ShadowLauncherApps() {
     override fun getShortcuts(query: LauncherApps.ShortcutQuery, user: UserHandle): List<ShortcutInfo> {
         val flags = LauncherApps.ShortcutQuery::class.java.getDeclaredField("mQueryFlags").apply { isAccessible = true }.getInt(query)
         val pkg = LauncherApps.ShortcutQuery::class.java.getDeclaredField("mPackage").apply { isAccessible = true }.get(query)
-        return known.filter { it.`package` == pkg && (flags != LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED || it.id in pinned[pkg].orEmpty()) }
+        return known.filter { (pkg == null || it.`package` == pkg) && (flags != LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED || it.id in pinned[pkg].orEmpty()) }
     }
 
     @Implementation
@@ -205,5 +205,36 @@ class PinnedShortcutTest : LauncherFlows() {
         val widget = LayoutEngine.widgets(state.layout).filterIsInstance<HomeItem.AndroidWidget>().single()
         assertEquals(provider.flattenToString(), widget.provider)
         assertEquals(widget.appWidgetId, told)
+    }
+
+    @Test
+    fun searchFindsWhatAppsOfferUnlessTheyAreHiddenOrLocked() = launcher {
+        shadowOf(service).setHasShortcutHostPermission(true)
+        PinningLauncherApps.known += shortcut("com.example.notes", "new", "Yeni not")
+        PinningLauncherApps.known += shortcut("com.example.notes", "chat", "Ayşe Yılmaz")
+        val notes = state.apps.values.first { it.packageName == "com.example.notes" }
+        fun found(text: String): List<String> {
+            vm.openSearch()
+            settle()
+            vm.onQueryChange(text)
+            waitFor("results") { state.searchResults.query == text }
+            settle()
+            return state.searchResults.shortcuts.map { it.label }
+        }
+        assertEquals(listOf("Yeni not"), found("yeni n"))
+        picture("search-shortcut")
+        assertEquals(listOf("Ayşe Yılmaz"), found("yilmaz"))
+        assertEquals(listOf("Yeni not"), found("notlar yeni"))
+        assertEquals("the app's name alone", emptyList<String>(), found("notl"))
+        found("yeni no")
+        rule.onNodeWithText("Yeni not").performClick()
+        settle()
+        assertEquals(null, state.overlay.takeIf { it == com.liquidglass.launcher.ui.screens.home.Overlay.Search })
+
+        vm.updateSettings { it.copy(lockedApps = listOf(notes.key)) }
+        assertEquals(emptyList<String>(), found("ayse"))
+        vm.closeSearch()
+        vm.updateSettings { it.copy(lockedApps = emptyList(), searchShortcuts = false) }
+        assertEquals(emptyList<String>(), found("ayse y"))
     }
 }
