@@ -117,6 +117,25 @@ class SearchFlowsTest : LauncherFlows() {
         for (query in listOf("2026", "12345", "not", "rapor.pdf", "com.whatsapp", "3.5", "a@b", "")) assertEquals(query, emptyList<DirectAction>(), of(query))
     }
 
+    /** The icons behind the search are drawn again only when this changes. */
+    @Test fun typingLeavesTheHomeScreenAlone() = launcher {
+        val home = vm.uiState.value.forHome()
+        val cells = vm.uiState.value.forCells()
+        vm.openSearch()
+        val covered = vm.uiState.value.forHome()
+        vm.onQueryChange("not")
+        waitFor("the results") { vm.uiState.value.searchResults.query == "not" }
+        assertEquals(covered, vm.uiState.value.forHome())
+        assertEquals(cells, vm.uiState.value.forCells())
+        vm.showAppActions(appOf("Notlar"))
+        assertEquals("which sheet it is makes no difference", covered, vm.uiState.value.forHome())
+        vm.dismissOverlay()
+        vm.closeSearch()
+        assertEquals(home, vm.uiState.value.forHome())
+        vm.addToHome(appOf("Notlar").key)
+        assertEquals(false, cells == vm.uiState.value.forCells())
+    }
+
     @Test fun ownSettingsByOtherNames() {
         fun first(query: String) = LauncherSetting.search(query).firstOrNull()
         assertEquals(LauncherSetting.GRID, first("ızgara"))
