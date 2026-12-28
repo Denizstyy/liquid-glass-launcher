@@ -91,6 +91,12 @@ internal fun LockLookControls(
         onCheckedChange = { v -> onUpdate { it.copy(lockShowInfoChips = v) } },
     )
     GlassSwitchRow(
+        label = "Ders ve bugünün işleri",
+        subtitle = "Ana ekrandaki Ders Programı'ndan ders, Yapılacaklar'dan yalnızca sayı",
+        checked = settings.lockShowToday,
+        onCheckedChange = { v -> onUpdate { it.copy(lockShowToday = v) } },
+    )
+    GlassSwitchRow(
         label = "Fener ve kamera kısayolları",
         checked = settings.lockShowShortcuts,
         onCheckedChange = { v -> onUpdate { it.copy(lockShowShortcuts = v) } },

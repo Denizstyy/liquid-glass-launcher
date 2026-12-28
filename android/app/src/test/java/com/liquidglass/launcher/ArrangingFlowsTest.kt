@@ -1,5 +1,6 @@
 package com.liquidglass.launcher
 
+import com.liquidglass.launcher.model.appKeys
 import com.liquidglass.launcher.data.notifications.LockVisibility
 import com.liquidglass.launcher.data.notifications.RawNotification
 import org.junit.Assert.assertFalse
@@ -397,5 +398,27 @@ class ArrangingFlowsTest : LauncherFlows() {
         settle()
         tap(rule.onNodeWithText("Renksiz"))
         assertEquals(null, LayoutEngine.findFolder(state.layout, folder.id)?.folder?.color)
+    }
+
+    @Test fun moreAppsAreChosenForAFolder() = launcher {
+        vm.addToHome(appOf("Notlar").key)
+        val folder = folderOf("Oyun 1", "Oyun 2")
+        vm.openFolder(folder.id)
+        settle()
+        onScreen("Uygulama ekle").performClick()
+        settle()
+        assertEquals(Overlay.FolderApps(folder.id), state.overlay)
+        onScreen("Oyun 3").performClick()
+        onScreen("Notlar").performClick()
+        settle()
+        picture("folder-add")
+        assertEquals("nothing before it is agreed to", listOf("Oyun 1", "Oyun 2"), namesIn(folder.id))
+        onScreen("Ekle (2)").performClick()
+        settle()
+        assertEquals(setOf("Oyun 1", "Oyun 2", "Oyun 3", "Notlar"), namesIn(folder.id).toSet())
+        assertEquals("the folder is still open", folder.id, state.openFolderId)
+        picture("folder-added")
+        val all = (state.layout.pages.flatMap { it.items } + state.layout.dock).flatMap { it.appKeys }
+        assertEquals("each app is there once", all.distinct(), all)
     }
 }

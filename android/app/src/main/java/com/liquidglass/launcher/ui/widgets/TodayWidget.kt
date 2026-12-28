@@ -51,15 +51,9 @@ private const val NEAR_DAYS = 60L
 /** The lesson, what is to be done by tomorrow, [alarm] and the days counted down to, in that order. */
 internal fun dayLines(widgets: List<HomeItem.BuiltInWidget>, now: ZonedDateTime, alarm: String?): List<DayLine> {
     val today = now.toLocalDate()
-    val minute = now.hour * 60 + now.minute
     fun of(type: BuiltInWidgetType) = widgets.filter { it.type == type }
 
-    val lessons = of(BuiltInWidgetType.TIMETABLE).mapNotNull { table ->
-        val day = now.dayOfWeek
-        val lesson = Timetable.current(table.text, day, minute)
-            ?: Timetable.lessons(table.text, day).firstOrNull { it.start != null && it.start > minute }
-        lesson?.let { DayLine(Glyph.List, it.name, lessonStatus(table.text, day, now)) }
-    }.take(1)
+    val lessons = listOfNotNull(lessonLine(widgets, now))
     val open = of(BuiltInWidgetType.TODO).flatMap { TodoList.parse(it.text) }.filterNot { it.done }
     val todos = TodoList.ordered(open, today).mapNotNull { todo ->
         val (name, day) = TodoList.due(todo.text, today)
@@ -71,6 +65,21 @@ internal fun dayLines(widgets: List<HomeItem.BuiltInWidget>, now: ZonedDateTime,
     }.sortedBy { it.first }.map { it.second }
     return lessons + todos + listOfNotNull(alarm?.let { DayLine(Glyph.Alarm, "Alarm", it) }) + days
 }
+
+/** The lesson that is on, or else the next one today. */
+internal fun lessonLine(widgets: List<HomeItem.BuiltInWidget>, now: ZonedDateTime): DayLine? =
+    widgets.filter { it.type == BuiltInWidgetType.TIMETABLE }.firstNotNullOfOrNull { table ->
+        val day = now.dayOfWeek
+        val minute = now.hour * 60 + now.minute
+        val lesson = Timetable.current(table.text, day, minute)
+            ?: Timetable.lessons(table.text, day).firstOrNull { it.start != null && it.start > minute }
+        lesson?.let { DayLine(Glyph.List, it.name, lessonStatus(table.text, day, now)) }
+    }
+
+/** How many things of the to-do lists are due today or were before. */
+internal fun dueCount(widgets: List<HomeItem.BuiltInWidget>, today: LocalDate): Int =
+    widgets.filter { it.type == BuiltInWidgetType.TODO }.flatMap { TodoList.parse(it.text) }
+        .count { todo -> !todo.done && TodoList.due(todo.text, today).second?.let { it <= today } == true }
 
 /** The day at a glance, put together from the other widgets. */
 @Composable

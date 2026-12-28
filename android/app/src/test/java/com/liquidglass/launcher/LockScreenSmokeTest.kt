@@ -76,4 +76,19 @@ class LockScreenSmokeTest {
         ),
         name = "android-lock-styled",
     )
+
+    @Test @Config(sdk = [35]) fun theLessonAndTheWorkOfTheDay() {
+        val all = java.time.DayOfWeek.entries.joinToString("\n") { "#${it.value}\n00.00-23.59 Matematik" }
+        val today = java.time.LocalDate.now()
+        val lists = listOf(
+            com.liquidglass.launcher.model.HomeItem.BuiltInWidget("a", com.liquidglass.launcher.model.BuiltInWidgetType.TIMETABLE, text = all),
+            com.liquidglass.launcher.model.HomeItem.BuiltInWidget("b", com.liquidglass.launcher.model.BuiltInWidgetType.TODO, y = 2, text = "Fizik ödevi ${today.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.forLanguageTag("tr-TR")))}\nEkmek al"),
+        )
+        val now = today.atTime(12, 0).atZone(java.time.ZoneId.systemDefault())
+        assertEquals("Matematik", com.liquidglass.launcher.ui.widgets.lessonLine(lists, now)?.text)
+        assertEquals(1, com.liquidglass.launcher.ui.widgets.dueCount(lists, today))
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>() as LauncherApplication
+        kotlinx.coroutines.runBlocking { ctx.container.preferences.saveLayout(com.liquidglass.launcher.model.LauncherLayout(pages = listOf(com.liquidglass.launcher.model.HomePage("p", lists)))) }
+        preview(LauncherSettings(lockShowToday = true), name = "lock-today")
+    }
 }

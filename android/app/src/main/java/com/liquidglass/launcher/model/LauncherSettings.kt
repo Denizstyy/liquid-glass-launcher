@@ -87,6 +87,8 @@ data class LauncherSettings(
     val lockShowDate: Boolean = true,
     /** Charging and next-alarm chips under the clock. */
     val lockShowInfoChips: Boolean = true,
+    /** The lesson of the timetable widget and how much of the to-do lists is due, among those chips. Read by whoever holds the phone, so it is asked for. */
+    val lockShowToday: Boolean = false,
     /** Torch and camera buttons at the bottom. */
     val lockShowShortcuts: Boolean = true,
     /** A short line under the clock (owner contact, a motto); blank for none. */
@@ -158,6 +160,7 @@ data class LauncherSettings(
             lockDim = d.lockDim,
             lockShowDate = d.lockShowDate,
             lockShowInfoChips = d.lockShowInfoChips,
+            lockShowToday = d.lockShowToday,
             lockShowShortcuts = d.lockShowShortcuts,
             lockMessage = d.lockMessage,
         )
@@ -187,6 +190,7 @@ data class LauncherSettings(
             enableNoise = d.enableNoise,
             plainGlass = d.plainGlass,
             notificationBadges = d.notificationBadges,
+            badgeStyle = d.badgeStyle,
             motionLevel = d.motionLevel,
             pageTransition = d.pageTransition,
         )

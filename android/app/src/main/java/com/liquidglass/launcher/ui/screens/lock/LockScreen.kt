@@ -1,5 +1,11 @@
 package com.liquidglass.launcher.ui.screens.lock
 
+import java.time.ZoneId
+import java.time.Instant
+import com.liquidglass.launcher.ui.widgets.lessonLine
+import com.liquidglass.launcher.ui.widgets.dueCount
+import com.liquidglass.launcher.model.HomeItem
+import androidx.compose.foundation.layout.FlowRow
 import com.liquidglass.launcher.ui.components.NotificationButtons
 import com.liquidglass.launcher.data.notifications.NotificationButton
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -125,6 +131,8 @@ data class LockScreenModel(
     val torchAvailable: Boolean,
     val torchOn: Boolean,
     val preview: Boolean,
+    /** The launcher's own widgets on the home screen, for what is on today. */
+    val homeLists: List<HomeItem.BuiltInWidget> = emptyList(),
 )
 
 /**
@@ -252,7 +260,7 @@ fun LockScreen(
                     modifier = Modifier.padding(horizontal = 32.dp, vertical = 2.dp),
                 )
             }
-            if (model.settings.lockShowInfoChips) InfoChips()
+            InfoChips(model.settings.lockShowInfoChips, if (model.settings.lockShowToday) model.homeLists else emptyList())
             Spacer(Modifier.height(18.dp))
             val showMedia = model.settings.lockShowMedia && model.media != null
             val showList = model.settings.lockShowNotifications
@@ -431,18 +439,27 @@ private fun ClockBlock(settings: LauncherSettings) {
 }
 
 @Composable
-private fun InfoChips() {
+private fun InfoChips(phone: Boolean, lists: List<HomeItem.BuiltInWidget>) {
     val battery = rememberBatteryStatus()
     val nextAlarm = rememberNextAlarm()
     val context = LocalContext.current
     val now = rememberWallClock()
     val alarmText = remember(nextAlarm, now) { nextAlarm?.let { formatAlarm(context, it, now) } }
-    if (!battery.charging && alarmText == null) return
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (battery.charging) {
+    val time = remember(now) { Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()) }
+    val lesson = lessonLine(lists, time)
+    val due = dueCount(lists, time.toLocalDate())
+    if (!(phone && (battery.charging || alarmText != null)) && lesson == null && due == 0) return
+    FlowRow(
+        Modifier.padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (lesson != null) Chip(lesson.glyph, Color.White, "${lesson.text} · ${lesson.about}")
+        if (due > 0) Chip(Glyph.Check, Color.White, "Bugün $due iş")
+        if (phone && battery.charging) {
             Chip(Glyph.Bolt, GlassColors.SystemGreen, if (battery.percent >= 100) "Tam dolu" else "Şarj oluyor · %${battery.percent}")
         }
-        if (alarmText != null) Chip(Glyph.Alarm, Color.White, alarmText)
+        if (phone && alarmText != null) Chip(Glyph.Alarm, Color.White, alarmText)
     }
 }
 
@@ -452,7 +469,7 @@ private fun Chip(glyph: Glyph, tint: Color, text: String) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             GlassGlyph(glyph, tint, size = 13.dp)
             Spacer(Modifier.width(6.dp))
-            Text(text, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            Text(text, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.lock
 
+import com.liquidglass.launcher.ui.screens.home.LayoutEngine
+import com.liquidglass.launcher.model.HomeItem
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.liquidglass.launcher.ui.applyOrientation
 import android.app.KeyguardManager
@@ -96,6 +98,10 @@ class LockScreenActivity : ComponentActivity() {
             container.preferences.settings.map { it.autoRotate }.distinctUntilChanged().collect(::applyOrientation)
         }
 
+        val homeLists = container.preferences.layout.map { layout ->
+            layout?.let(LayoutEngine::widgets).orEmpty().filterIsInstance<HomeItem.BuiltInWidget>()
+        }
+
         setContent {
             // Until they are read there is only the wallpaper: another look, or texts that should stay hidden, would flash by.
             val loaded by container.preferences.settings.collectAsStateWithLifecycle(initialValue = null)
@@ -104,6 +110,7 @@ class LockScreenActivity : ComponentActivity() {
             val notifications by container.notificationHub.state.collectAsStateWithLifecycle()
             val media by container.notificationHub.media.collectAsStateWithLifecycle()
             val apps by appsByPackage.collectAsStateWithLifecycle(initialValue = emptyMap())
+            val lists by homeLists.collectAsStateWithLifecycle(initialValue = emptyList())
             val torchOn by torch.isOn.collectAsStateWithLifecycle()
             val unlocked by isUnlocked.collectAsStateWithLifecycle()
             val preview by isPreview.collectAsStateWithLifecycle()
@@ -131,6 +138,7 @@ class LockScreenActivity : ComponentActivity() {
                                 torchAvailable = torch.isAvailable,
                                 torchOn = torchOn,
                                 preview = preview,
+                                homeLists = lists,
                             ),
                             onUnlock = { onCancelled -> unlock(onCancelled) { } },
                             onOpenNotification = { key -> unlock({}) { container.notificationHub.open(key) } },
