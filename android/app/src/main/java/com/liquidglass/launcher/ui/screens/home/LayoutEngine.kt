@@ -10,6 +10,8 @@ import com.liquidglass.launcher.model.HomePage
 import com.liquidglass.launcher.model.LauncherLayout
 import com.liquidglass.launcher.model.appKeys
 import com.liquidglass.launcher.model.isWidget
+import com.liquidglass.launcher.model.singleWidgets
+import com.liquidglass.launcher.model.withSpan
 import java.util.UUID
 import kotlin.math.min
 
@@ -43,7 +45,6 @@ val DropTarget.mergeId: String?
 
 sealed interface DropEffect {
     data class Uninstall(val appKey: String) : DropEffect
-    data class DeleteWidget(val appWidgetId: Int) : DropEffect
 }
 
 data class DropOutcome(val layout: LauncherLayout, val accepted: Boolean, val effect: DropEffect? = null)
@@ -320,15 +321,81 @@ object LayoutEngine {
     fun shortcuts(layout: LauncherLayout): List<HomeItem.Shortcut> =
         (layout.pages.flatMap { it.items } + layout.dock).filterIsInstance<HomeItem.Shortcut>()
 
-    fun widgetIds(layout: LauncherLayout): Set<Int> =
-        layout.pages.flatMap { it.items }.filterIsInstance<HomeItem.AndroidWidget>().mapTo(HashSet()) { it.appWidgetId } - NO_WIDGET
+    /** Every widget, those in stacks too. */
+    fun widgets(layout: LauncherLayout): List<HomeItem> = layout.pages.flatMap { page -> page.items.flatMap { it.singleWidgets } }
 
-    /** Widget [itemId] shows [appWidgetId] from now on, in the same place. */
-    fun withWidgetId(layout: LauncherLayout, itemId: String, appWidgetId: Int): LauncherLayout = layout.copy(
+    fun widgetIds(layout: LauncherLayout): Set<Int> =
+        widgets(layout).filterIsInstance<HomeItem.AndroidWidget>().mapTo(HashSet()) { it.appWidgetId } - NO_WIDGET
+
+    /** Changes one widget, also when it is in a stack. */
+    private fun changeWidget(layout: LauncherLayout, id: String, change: (HomeItem) -> HomeItem): LauncherLayout = layout.copy(
         pages = layout.pages.map { page ->
-            page.copy(items = page.items.map { if (it is HomeItem.AndroidWidget && it.id == itemId) it.copy(appWidgetId = appWidgetId) else it })
+            if (page.items.none { item -> item.singleWidgets.any { it.id == id } }) return@map page
+            page.copy(
+                items = page.items.map { item ->
+                    when {
+                        item is HomeItem.WidgetStack -> item.copy(widgets = item.widgets.map { if (it.id == id) change(it) else it })
+                        item.id == id -> change(item)
+                        else -> item
+                    }
+                },
+            )
         },
     )
+
+    /** Widget [itemId] shows [appWidgetId] from now on, in the same place. */
+    fun withWidgetId(layout: LauncherLayout, itemId: String, appWidgetId: Int): LauncherLayout =
+        changeWidget(layout, itemId) { if (it is HomeItem.AndroidWidget) it.copy(appWidgetId = appWidgetId) else it }
+
+    // ---------------------------------------------------------------- widget stacks
+
+    /** Whether [item] can go on top of [other]: both widgets, of one size, and not too many. */
+    fun canStack(item: HomeItem, other: HomeItem): Boolean =
+        item.isWidget && other.isWidget && item.id != other.id && item.spanX == other.spanX && item.spanY == other.spanY &&
+            item.singleWidgets.size + other.singleWidgets.size <= HomeItem.WidgetStack.MAX
+
+    /** [item] on top of [other], in its place. */
+    private fun stacked(other: HomeItem, item: HomeItem): HomeItem.WidgetStack {
+        val below = other.singleWidgets
+        val id = (other as? HomeItem.WidgetStack)?.id ?: newId("stack")
+        val front = below.size + ((item as? HomeItem.WidgetStack)?.shown ?: 0)
+        return HomeItem.WidgetStack(id, below + item.singleWidgets, other.x, other.y, other.spanX, other.spanY, shown = front)
+    }
+
+    private fun changeStack(layout: LauncherLayout, stackId: String, change: (HomeItem.WidgetStack) -> HomeItem?): LauncherLayout =
+        replaceItem(layout, stackId) { if (it is HomeItem.WidgetStack) change(it) else it }
+
+    fun showInStack(layout: LauncherLayout, stackId: String, index: Int): LauncherLayout =
+        changeStack(layout, stackId) { if (index in it.widgets.indices) it.copy(shown = index) else it }
+
+    /** Widget [id] of a stack goes one place up or down; the one in front stays in front. */
+    fun moveInStack(layout: LauncherLayout, stackId: String, id: String, by: Int): LauncherLayout = changeStack(layout, stackId) { stack ->
+        val at = stack.widgets.indexOfFirst { it.id == id }
+        if (at < 0 || at + by !in stack.widgets.indices) return@changeStack stack
+        val order = moved(stack.widgets, stack.widgets[at], at + by)
+        stack.copy(widgets = order, shown = order.indexOf(stack.front).coerceAtLeast(0))
+    }
+
+    /** [stack] with only [widgets] in it: one stands there by itself, none leaves nothing. */
+    fun restack(stack: HomeItem.WidgetStack, widgets: List<HomeItem>): HomeItem? = when (widgets.size) {
+        0 -> null
+        1 -> widgets[0].withSpan(stack.spanX, stack.spanY).moveTo(stack.x, stack.y)
+        else -> {
+            val front = widgets.indexOfFirst { it.id == stack.front?.id }
+            stack.copy(widgets = widgets.map { it.withSpan(stack.spanX, stack.spanY) }, shown = if (front < 0) 0 else front)
+        }
+    }
+
+    /** Takes widget [id] out of its stack and off the home screen. */
+    fun removeFromStack(layout: LauncherLayout, stackId: String, id: String): LauncherLayout =
+        changeStack(layout, stackId) { stack -> restack(stack, stack.widgets.filterNot { it.id == id }) }
+
+    /** Widget [id] stands by itself again, on the page of its stack when that has room. */
+    fun takeFromStack(layout: LauncherLayout, stackId: String, id: String, grid: GridConfig): LauncherLayout {
+        val page = pageIndexOf(layout, stackId)
+        val widget = (findItem(layout, stackId) as? HomeItem.WidgetStack)?.widgets?.firstOrNull { it.id == id } ?: return layout
+        return placeAnywhere(removeFromStack(layout, stackId, id), widget, grid, page)
+    }
 
     /** Fits every item into [grid] (after a grid size change), moving what no longer fits. */
     fun reflow(layout: LauncherLayout, grid: GridConfig): LauncherLayout {
@@ -351,8 +418,8 @@ object LayoutEngine {
     }
 
     fun clampSpan(item: HomeItem, grid: GridConfig): HomeItem = when (item) {
-        is HomeItem.BuiltInWidget -> item.copy(spanX = item.spanX.coerceIn(1, grid.columns), spanY = item.spanY.coerceIn(1, grid.rows))
-        is HomeItem.AndroidWidget -> item.copy(spanX = item.spanX.coerceIn(1, grid.columns), spanY = item.spanY.coerceIn(1, grid.rows))
+        is HomeItem.BuiltInWidget, is HomeItem.AndroidWidget, is HomeItem.WidgetStack ->
+            item.withSpan(item.spanX.coerceIn(1, grid.columns), item.spanY.coerceIn(1, grid.rows))
         else -> item
     }
 
@@ -367,17 +434,11 @@ object LayoutEngine {
         val occ = occupancy(page.items, grid, exclude = setOf(id))
         val size = listOf(spanX to spanY, spanX to item.spanY, item.spanX to spanY)
             .firstOrNull { (x, y) -> x > 0 && y > 0 && fits(occ, item.x, item.y, x, y, grid) } ?: return layout
-        return replaceItem(layout, id) {
-            when (it) {
-                is HomeItem.BuiltInWidget -> it.copy(spanX = size.first, spanY = size.second)
-                is HomeItem.AndroidWidget -> it.copy(spanX = size.first, spanY = size.second)
-                else -> it
-            }
-        }
+        return replaceItem(layout, id) { it.withSpan(size.first, size.second) }
     }
 
     fun changeBuiltIn(layout: LauncherLayout, id: String, change: (HomeItem.BuiltInWidget) -> HomeItem.BuiltInWidget): LauncherLayout =
-        replaceItem(layout, id) { if (it is HomeItem.BuiltInWidget) change(it) else it }
+        changeWidget(layout, id) { if (it is HomeItem.BuiltInWidget) change(it) else it }
 
     /** First free spot starting at [startPage]; appends a page when everything is full. */
     fun placeAnywhere(layout: LauncherLayout, item: HomeItem, grid: GridConfig, startPage: Int = 0): LauncherLayout {
@@ -583,7 +644,6 @@ object LayoutEngine {
             DropTarget.RemoveFromHome -> DropOutcome(
                 layout = base,
                 accepted = true,
-                effect = (item as? HomeItem.AndroidWidget)?.let { DropEffect.DeleteWidget(it.appWidgetId) },
             )
             DropTarget.Uninstall -> if (item is HomeItem.App) {
                 DropOutcome(layout, accepted = true, effect = DropEffect.Uninstall(item.appKey))
@@ -679,6 +739,12 @@ object LayoutEngine {
                 pages[target.page] = page.copy(items = page.items.map { if (it.id == other.id) merged else it })
                 return DropOutcome(base.copy(pages = pages), accepted = true)
             }
+        }
+
+        val below = target.mergeWithId?.let { id -> page.items.firstOrNull { it.id == id } }
+        if (below != null && canStack(item, below)) {
+            pages[target.page] = page.copy(items = page.items.map { if (it.id == below.id) stacked(below, item) else it })
+            return DropOutcome(base.copy(pages = pages), accepted = true)
         }
 
         val spanX = item.spanX.coerceAtMost(grid.columns)

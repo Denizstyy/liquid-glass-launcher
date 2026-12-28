@@ -56,6 +56,8 @@ import com.liquidglass.launcher.model.AppInfo
 import com.liquidglass.launcher.model.BuiltInWidgetType
 import com.liquidglass.launcher.model.GridConfig
 import com.liquidglass.launcher.model.HomeItem
+import com.liquidglass.launcher.model.isWidget
+import com.liquidglass.launcher.model.singleWidgets
 import com.liquidglass.launcher.model.appKeys
 import com.liquidglass.launcher.model.LauncherLayout
 import com.liquidglass.launcher.model.LauncherSettings
@@ -111,6 +113,8 @@ sealed interface Overlay {
     data object WorldCities : Overlay
     /** Writing a note, or setting up a countdown. */
     data class EditWidget(val itemId: String) : Overlay
+    /** The widgets of a stack, to order, take out or remove. */
+    data class WidgetStack(val itemId: String) : Overlay
     data class RenameApp(val appKey: String) : Overlay
     data class ChangeCategory(val appKey: String) : Overlay
     data class ChangeIcon(val appKey: String) : Overlay
@@ -531,6 +535,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             is HomeItem.Shortcut -> if (state.isJiggleMode) toggleSelected(item) else send(LauncherEvent.LaunchPinned(item, bounds))
             is HomeItem.BuiltInWidget -> if (!state.isJiggleMode) onWidgetTap(item)
             is HomeItem.AndroidWidget -> if (!state.isJiggleMode && widgetHost.providerInfo(item.appWidgetId) == null) setUpWidget(item)
+            is HomeItem.WidgetStack -> item.front?.let { onItemTap(it, bounds) }
         }
     }
 
@@ -554,6 +559,30 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun setWidgetText(itemId: String, text: String) = mutateLayout { LayoutEngine.changeBuiltIn(it, itemId) { widget -> widget.copy(text = text) } }
 
     fun setWidgetDay(itemId: String, day: java.time.LocalDate) = mutateLayout { LayoutEngine.changeBuiltIn(it, itemId) { widget -> widget.copy(day = day.toEpochDay()) } }
+
+    fun showInStack(stackId: String, index: Int) = mutateLayout { LayoutEngine.showInStack(it, stackId, index) }
+
+    fun moveInStack(stackId: String, widgetId: String, by: Int) = mutateLayout { LayoutEngine.moveInStack(it, stackId, widgetId, by) }
+
+    /** The widget stands on the page by itself again. */
+    fun takeFromStack(stackId: String, widgetId: String) {
+        val grid = _uiState.value.grid
+        mutateLayout { LayoutEngine.takeFromStack(it, stackId, widgetId, grid) }
+        closeEmptiedStack(stackId)
+        scrollToItem(widgetId)
+    }
+
+    fun removeFromStack(stackId: String, widgetId: String) {
+        val before = _uiState.value.layout
+        val widget = LayoutEngine.widgets(before).firstOrNull { it.id == widgetId } ?: return
+        commitLayout(LayoutEngine.removeFromStack(before, stackId, widgetId), release = false)
+        offerUndo(listOf(widget), before, removedText(widget))
+        closeEmptiedStack(stackId)
+    }
+
+    private fun closeEmptiedStack(stackId: String) {
+        if (LayoutEngine.findItem(_uiState.value.layout, stackId) !is HomeItem.WidgetStack) dismissOverlay()
+    }
 
     fun resizeWidget(itemId: String, spanX: Int, spanY: Int) {
         val grid = _uiState.value.grid
@@ -662,6 +691,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val removed = target == DropTarget.RemoveFromHome && outcome.accepted
         commitLayout(layout, release = !removed)
         if (removed) offerUndo(listOf(payload.item), state.layout, removedText(payload.item))
+        if (payload.item.isWidget && target.mergeId != null && outcome.accepted) offerUndo(emptyList(), state.layout, "Üst üste: kaydırınca değişir")
         (outcome.effect as? DropEffect.Uninstall)?.let { state.apps[it.appKey] }?.let(::requestUninstall)
     }
 
@@ -717,6 +747,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             is HomeItem.Shortcut -> item.label
             is HomeItem.BuiltInWidget -> item.type.displayName
             is HomeItem.AndroidWidget -> "Widget"
+            is HomeItem.WidgetStack -> "Widget yığını"
         }
         return "“$name” kaldırıldı"
     }
@@ -728,7 +759,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         _uiState.update { it.copy(removed = null) }
         val now = _uiState.value.layout
         releaseShortcuts(done.before, now)
-        val widgets = done.items.filterIsInstance<HomeItem.AndroidWidget>().map { it.appWidgetId } - LayoutEngine.widgetIds(now)
+        val widgets = done.items.flatMap { it.singleWidgets }.filterIsInstance<HomeItem.AndroidWidget>().map { it.appWidgetId } - LayoutEngine.widgetIds(now)
         if (widgets.isNotEmpty()) viewModelScope.launch(Dispatchers.IO) { widgets.forEach(widgetHost::deleteId) }
     }
 
@@ -1050,6 +1081,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         when (item) {
             is HomeItem.BuiltInWidget -> onWidgetTap(item)
             is HomeItem.AndroidWidget -> send(LauncherEvent.ConfigureWidget(item.appWidgetId))
+            is HomeItem.WidgetStack -> _uiState.update { it.copy(overlay = Overlay.WidgetStack(item.id)) }
             else -> Unit
         }
     }
@@ -1186,7 +1218,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             // Android may have ended the launcher while the widget's setup screen was open.
             val ready = uiState.first { it.isReady }
             val grid = ready.grid
-            val waiting = ready.layout.pages.flatMap { it.items }.firstOrNull { it.id == itemId } as? HomeItem.AndroidWidget
+            val waiting = LayoutEngine.widgets(ready.layout).firstOrNull { it.id == itemId } as? HomeItem.AndroidWidget
             if (waiting != null) {
                 mutateLayout { LayoutEngine.withWidgetId(it, waiting.id, appWidgetId) }
                 widgetHost.release(appWidgetId)
@@ -1398,7 +1430,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
      * that need the user's yes stay in their place, waiting for a tap; the second value counts them.
      */
     private fun bindWidgets(layout: LauncherLayout, now: LauncherLayout): Pair<LauncherLayout, Int> {
-        val free = now.pages.flatMap { it.items }.filterIsInstance<HomeItem.AndroidWidget>()
+        val free = LayoutEngine.widgets(now).filterIsInstance<HomeItem.AndroidWidget>()
             .filter { widgetHost.providerInfo(it.appWidgetId) != null }.toMutableList()
         var waiting = 0
         return PhoneBackup.withWidgets(layout) { widget ->

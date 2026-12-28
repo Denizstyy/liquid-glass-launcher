@@ -118,10 +118,51 @@ sealed interface HomeItem {
     ) : HomeItem {
         override fun moveTo(x: Int, y: Int): HomeItem = copy(x = x, y = y)
     }
+
+    /**
+     * Two or more [widgets] in one place, swiped through; [shown] is the one in front. Each of them has
+     * the stack's size; where they lie themselves means nothing.
+     */
+    @Immutable
+    @Serializable
+    @SerialName("widget_stack")
+    data class WidgetStack(
+        override val id: String,
+        val widgets: List<HomeItem>,
+        override val x: Int = 0,
+        override val y: Int = 0,
+        override val spanX: Int = 2,
+        override val spanY: Int = 2,
+        val shown: Int = 0,
+    ) : HomeItem {
+        /** Null only when a damaged store left the stack empty. */
+        val front: HomeItem? get() = widgets.getOrNull(shown) ?: widgets.firstOrNull()
+        override fun moveTo(x: Int, y: Int): HomeItem = copy(x = x, y = y)
+
+        companion object {
+            const val MAX = 6
+        }
+    }
 }
 
 val HomeItem.isWidget: Boolean
-    get() = this is HomeItem.BuiltInWidget || this is HomeItem.AndroidWidget
+    get() = this is HomeItem.BuiltInWidget || this is HomeItem.AndroidWidget || this is HomeItem.WidgetStack
+
+/** The single widgets this item consists of; none for icons. */
+val HomeItem.singleWidgets: List<HomeItem>
+    get() = when (this) {
+        is HomeItem.WidgetStack -> widgets
+        is HomeItem.BuiltInWidget, is HomeItem.AndroidWidget -> listOf(this)
+        else -> emptyList()
+    }
+
+/** A widget over that many cells, with everything stacked in it; an icon stays as it is. */
+fun HomeItem.withSpan(spanX: Int, spanY: Int): HomeItem = when (this) {
+    is HomeItem.BuiltInWidget -> copy(spanX = spanX, spanY = spanY)
+    is HomeItem.AndroidWidget -> copy(spanX = spanX, spanY = spanY)
+    is HomeItem.WidgetStack -> copy(spanX = spanX, spanY = spanY, widgets = widgets.map { it.withSpan(spanX, spanY) })
+    else -> this
+}
 
 /** App keys referenced by this item (folders reference several). */
 val HomeItem.appKeys: List<String>

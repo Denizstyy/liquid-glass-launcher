@@ -42,6 +42,7 @@ fun spanLimits(item: HomeItem, info: AppWidgetProviderInfo?, cellWidth: Float, c
     val columns = grid.columns
     val rows = grid.rows
     if (item is HomeItem.BuiltInWidget) return SpanLimits(minOf(2, item.spanX)..columns, minOf(2, item.spanY)..rows)
+    if (item is HomeItem.WidgetStack) return SpanLimits(item.spanX..item.spanX, item.spanY..item.spanY)
     if (info == null || cellWidth <= 0f || cellHeight <= 0f) return SpanLimits(item.spanX..item.spanX, item.spanY..item.spanY)
     fun axis(flag: Int, least: Int, cell: Float, now: Int, most: Int): IntRange {
         if (info.resizeMode and flag == 0) return now..now
@@ -51,6 +52,16 @@ fun spanLimits(item: HomeItem, info: AppWidgetProviderInfo?, cellWidth: Float, c
         axis(AppWidgetProviderInfo.RESIZE_HORIZONTAL, info.minResizeWidth.takeIf { it > 0 } ?: info.minWidth, cellWidth, item.spanX, columns),
         axis(AppWidgetProviderInfo.RESIZE_VERTICAL, info.minResizeHeight.takeIf { it > 0 } ?: info.minHeight, cellHeight, item.spanY, rows),
     )
+}
+
+/** A stack takes the sizes that all its widgets take; an axis they do not agree on stays as it is. */
+fun stackLimits(stack: HomeItem.WidgetStack, limits: List<SpanLimits>): SpanLimits {
+    fun common(ranges: List<IntRange>, now: Int): IntRange {
+        val least = ranges.maxOfOrNull { it.first } ?: now
+        val most = ranges.minOfOrNull { it.last } ?: now
+        return if (now in least..most) least..most else now..now
+    }
+    return SpanLimits(common(limits.map { it.x }, stack.spanX), common(limits.map { it.y }, stack.spanY))
 }
 
 /**
