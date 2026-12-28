@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.lock
 
+import com.liquidglass.launcher.ui.components.NotificationButtons
+import com.liquidglass.launcher.data.notifications.NotificationButton
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
@@ -141,6 +143,7 @@ fun LockScreen(
     onOpenMedia: () -> Unit,
     onToggleTorch: () -> Unit,
     onCamera: () -> Unit,
+    onPress: (key: String, NotificationButton) -> Unit = { _, _ -> },
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -292,6 +295,7 @@ fun LockScreen(
                                     more = if (open) 0 else group.items.size - 1,
                                     onMore = { opened += group.packageName },
                                     onOpen = { onOpenNotification(n.key) },
+                                    onPress = { onPress(n.key, it) },
                                     // A pile goes as a whole.
                                     onDismiss = { (if (open) listOf(n) else group.items).forEach { onDismissNotification(it.key) } },
                                     modifier = Modifier.animateItem(),
@@ -487,9 +491,14 @@ private fun NotificationCard(
     more: Int,
     onMore: () -> Unit,
     onOpen: () -> Unit,
+    onPress: (NotificationButton) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Its whole text and its buttons, for one that has more than fits.
+    var unfolded by remember { mutableStateOf(false) }
+    var isCut by remember(notification.text) { mutableStateOf(false) }
+    val unfolds = more == 0 && (isCut || notification.buttons.isNotEmpty())
     val style = LocalGlassStyle.current
     val scope = rememberCoroutineScope()
     val offsetX = remember { Animatable(0f) }
@@ -550,6 +559,14 @@ private fun NotificationCard(
                             modifier = Modifier.weight(1f),
                         )
                         Text(relativeTime(notification.postTime, now), color = style.secondaryContent, style = MaterialTheme.typography.labelSmall)
+                        if (unfolds) {
+                            Box(
+                                Modifier
+                                    .glassTapTarget { unfolded = !unfolded }
+                                    .semantics { contentDescription = if (unfolded) "Bildirimi daralt" else "Bildirimi genişlet" }
+                                    .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            ) { GlassGlyph(if (unfolded) Glyph.Up else Glyph.Down, style.secondaryContent, size = 14.dp) }
+                        }
                     }
                     if (notification.title.isNotBlank()) {
                         Text(notification.title, color = style.content, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -559,10 +576,12 @@ private fun NotificationCard(
                             notification.text,
                             color = if (notification.redacted) style.secondaryContent else style.content,
                             style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 3,
+                            maxLines = if (unfolds && unfolded) 12 else 3,
                             overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { if (!unfolded) isCut = it.hasVisualOverflow },
                         )
                     }
+                    if (unfolds && unfolded) NotificationButtons(notification.buttons, onPress, Modifier.padding(top = 4.dp))
                     if (more > 0) {
                         Text(
                             "$more bildirim daha",

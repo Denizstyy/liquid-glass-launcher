@@ -6,6 +6,18 @@ import androidx.compose.ui.graphics.ImageBitmap
 /** How much of a notification may be shown while the device is locked. */
 enum class LockVisibility { PUBLIC, PRIVATE, SECRET }
 
+/** One of the buttons an app puts under its notification, such as "Okundu" or "Yanıtla". */
+@Immutable
+data class NotificationButton(
+    /** Its place among the notification's own actions. */
+    val index: Int,
+    val title: String,
+    /** Wants words to send back. */
+    val takesText: Boolean,
+    /** Opens something, or may only be used by whoever can unlock the phone. */
+    val needsUnlock: Boolean,
+)
+
 /**
  * Platform-free snapshot of one posted notification. Built by the listener service from a
  * StatusBarNotification so the filtering rules below can be unit tested on the JVM.
@@ -28,6 +40,7 @@ data class RawNotification(
     /** Title/text of Notification.publicVersion, used when [lockVisibility] is PRIVATE. */
     val publicTitle: String?,
     val publicText: String?,
+    val buttons: List<NotificationButton> = emptyList(),
 )
 
 /** A notification ready to render on the lock screen. */
@@ -40,9 +53,11 @@ data class LockNotification(
     val text: String,
     val postTime: Long,
     val redacted: Boolean,
+    /** Only where the notification is shown in full. */
+    val buttons: List<NotificationButton> = emptyList(),
 ) {
     /** Tells that something came and from which app, and nothing of what it says. */
-    fun withoutContent(): LockNotification = copy(title = "", text = "İçerik gizli", redacted = true)
+    fun withoutContent(): LockNotification = copy(title = "", text = "İçerik gizli", redacted = true, buttons = emptyList())
 }
 
 /** The notifications of one app, newest first. */
@@ -120,7 +135,7 @@ object NotificationRules {
     fun byPackage(items: List<RawNotification>, ownPackage: String): Map<String, List<LockNotification>> =
         shown(items, ownPackage).filter { it.title.isNotBlank() || it.text.isNotBlank() }.map { it.inFull() }.groupBy { it.packageName }
 
-    private fun RawNotification.inFull() = LockNotification(key, packageName, appLabel, title, text, postTime, redacted = false)
+    private fun RawNotification.inFull() = LockNotification(key, packageName, appLabel, title, text, postTime, redacted = false, buttons = buttons)
 
     /** Newest first, without what runs on (calls, music, downloads) and without summaries that repeat others. */
     private fun shown(items: List<RawNotification>, ownPackage: String): Sequence<RawNotification> {

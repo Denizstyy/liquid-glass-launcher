@@ -74,4 +74,32 @@ class NotificationListenerTest {
         looper.idle()
         assertEquals("İki", hub.media.value!!.title)
     }
+
+    /** The buttons under a notification do what the app meant, with the words typed in when it asks for some. */
+    @Test fun buttonsReachTheAppThatPostedThem() {
+        fun intent(name: String) = android.app.PendingIntent.getBroadcast(app, 0, android.content.Intent(name).setPackage(app.packageName), android.app.PendingIntent.FLAG_MUTABLE)
+        fun action(title: String, name: String) = Notification.Action.Builder(null, title, intent(name))
+        val message = Notification.Builder(app, "c").setContentTitle("Ayşe").setContentText("Merhaba").setSmallIcon(1).setVisibility(Notification.VISIBILITY_PUBLIC)
+            .addAction(action("Okundu", "read").build())
+            .addAction(action("Yanıtla", "reply").addRemoteInput(android.app.RemoteInput.Builder("words").build()).build())
+            .addAction(action("Aç", "x").setAuthenticationRequired(true).build())
+            .build()
+        val listener = connect()
+        shadowOf(listener).addActiveNotification("com.example.chat", 1, message)
+        listener.onNotificationPosted(null)
+        looper.idleFor(Duration.ofSeconds(2))
+        val shown = hub.state.value.lockItems.single()
+        assertEquals(listOf("Okundu", "Yanıtla", "Aç"), shown.buttons.map { it.title })
+        assertEquals(listOf(false, true, false), shown.buttons.map { it.takesText })
+        assertEquals(listOf(false, false, true), shown.buttons.map { it.needsUnlock })
+        assertEquals("hidden with the text", 0, shown.withoutContent().buttons.size)
+
+        assertTrue(hub.press(shown.key, 0))
+        assertEquals("read", shadowOf(app).broadcastIntents.last().action)
+        assertTrue(hub.press(shown.key, 1, "Geliyorum"))
+        val sent = shadowOf(app).broadcastIntents.last()
+        assertEquals("reply", sent.action)
+        assertEquals("Geliyorum", android.app.RemoteInput.getResultsFromIntent(sent).getCharSequence("words").toString())
+        assertEquals("one that is gone", false, hub.press("nothing", 0))
+    }
 }

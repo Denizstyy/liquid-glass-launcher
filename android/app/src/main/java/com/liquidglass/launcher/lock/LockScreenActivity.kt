@@ -141,6 +141,14 @@ class LockScreenActivity : ComponentActivity() {
                             onOpenMedia = { unlock({}) { container.notificationHub.openMediaApp() } },
                             onToggleTorch = { torch.toggle() },
                             onCamera = ::openCamera,
+                            onPress = { key, button ->
+                                when {
+                                    // Written on the app's own screen: nobody types here before the phone is unlocked.
+                                    button.takesText -> unlock({}) { container.notificationHub.open(key) }
+                                    button.needsUnlock -> unlock({}) { container.notificationHub.press(key, button.index) }
+                                    else -> container.notificationHub.press(key, button.index)
+                                }
+                            },
                         )
                     }
                 }

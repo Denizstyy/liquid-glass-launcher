@@ -1,5 +1,8 @@
 package com.liquidglass.launcher.data.notifications
 
+import android.content.Intent
+import android.app.RemoteInput
+import android.app.Notification
 import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.media.session.MediaController
@@ -26,7 +29,7 @@ class NotificationHub(private val ownPackage: String) {
     private var actions: Map<String, NotificationAction> = emptyMap()
     private var mediaController: MediaController? = null
 
-    internal class NotificationAction(val contentIntent: PendingIntent?, val autoCancel: Boolean, val clearable: Boolean)
+    internal class NotificationAction(val contentIntent: PendingIntent?, val autoCancel: Boolean, val clearable: Boolean, val buttons: List<Notification.Action> = emptyList())
 
     internal fun attach(service: LauncherNotificationListener) {
         listener = service
@@ -69,6 +72,29 @@ class NotificationHub(private val ownPackage: String) {
             false
         } catch (e: RuntimeException) {
             Log.w(TAG, "open failed", e)
+            false
+        }
+    }
+
+    /** Presses one of the notification's own buttons, with [answer] when it takes text. False when it is gone. */
+    fun press(key: String, index: Int, answer: String? = null): Boolean {
+        val context = listener ?: return false
+        val button = actions[key]?.buttons?.getOrNull(index) ?: return false
+        val intent = button.actionIntent ?: return false
+        val filled = answer?.let { text ->
+            val inputs = button.remoteInputs ?: return false
+            Intent().also { fill ->
+                RemoteInput.addResultsToIntent(inputs, fill, Bundle().apply { inputs.filter { it.allowFreeFormInput }.forEach { putCharSequence(it.resultKey, text) } })
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) RemoteInput.setResultsSource(fill, RemoteInput.SOURCE_FREE_FORM_INPUT)
+            }
+        }
+        return try {
+            intent.send(context, 0, filled, null, null, null, launchOptions())
+            true
+        } catch (e: PendingIntent.CanceledException) {
+            false
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "button failed", e)
             false
         }
     }

@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.ui.components.NotificationButtons
+import com.liquidglass.launcher.data.notifications.NotificationButton
 import com.liquidglass.launcher.model.AppCategory
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.selectableGroup
@@ -198,6 +200,35 @@ fun WorldCitiesSheet(shown: List<String>, onToggle: (WorldCity) -> Unit, onDismi
             }
         }
         GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+fun ReplySheet(ask: Overlay.Reply, onSend: (String) -> Unit, onDismiss: () -> Unit) {
+    val style = LocalGlassStyle.current
+    val text = rememberTextFieldState()
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(ask) { focus.requestFocus() }
+    GlassAlert(onDismiss) {
+        Text(ask.to, style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (ask.message.isNotBlank()) {
+            Text(ask.message, style = MaterialTheme.typography.bodySmall, color = style.secondaryContent, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        }
+        BasicTextField(
+            state = text,
+            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 5),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = style.content),
+            cursorBrush = SolidColor(style.accent),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(style.content.copy(alpha = 0.10f))
+                .padding(horizontal = 14.dp, vertical = 14.dp)
+                .focusRequester(focus)
+                .semantics { contentDescription = "Yanıt" },
+        )
+        GlassPillButton(onClick = { onSend(text.text.toString()) }, text = "Gönder", accent = true, modifier = Modifier.fillMaxWidth())
+        GlassPillButton(onClick = onDismiss, text = "Vazgeç", modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -461,6 +492,7 @@ interface AppActions {
     fun pinShortcut(shortcut: AppShortcut)
     fun openNotification(key: String)
     fun clearNotification(key: String)
+    fun pressButton(notification: LockNotification, button: NotificationButton)
     fun addToHome()
     fun addToDock()
     fun moveOffDock()
@@ -502,7 +534,7 @@ fun AppActionsSheet(app: AppInfo?, place: AppPlace, notifications: List<LockNoti
             )
         }
         Column {
-            notifications.take(SHOWN_NOTIFICATIONS).forEach { NotificationRow(it, onOpen = { actions.openNotification(it.key) }, onClear = { actions.clearNotification(it.key) }) }
+            notifications.take(SHOWN_NOTIFICATIONS).forEach { NotificationRow(it, onOpen = { actions.openNotification(it.key) }, onClear = { actions.clearNotification(it.key) }, onPress = { button -> actions.pressButton(it, button) }) }
             if (notifications.isNotEmpty()) MenuDivider()
             shortcuts.forEach { shortcut -> ShortcutRow(shortcut, onClick = { actions.openShortcut(shortcut) }, onPin = { actions.pinShortcut(shortcut) }.takeUnless { place.locked || app.user != 0L }) }
             if (shortcuts.isNotEmpty()) {
@@ -545,7 +577,7 @@ private fun MenuDivider() =
     Spacer(Modifier.padding(horizontal = 18.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(LocalGlassStyle.current.content.copy(alpha = 0.14f)))
 
 @Composable
-private fun NotificationRow(notification: LockNotification, onOpen: () -> Unit, onClear: () -> Unit) {
+private fun NotificationRow(notification: LockNotification, onOpen: () -> Unit, onClear: () -> Unit, onPress: (NotificationButton) -> Unit) = Column {
     val style = LocalGlassStyle.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).glassTapTarget(onOpen).padding(horizontal = 18.dp, vertical = 8.dp)) {
@@ -561,6 +593,7 @@ private fun NotificationRow(notification: LockNotification, onOpen: () -> Unit, 
             contentAlignment = Alignment.Center,
         ) { GlassGlyph(Glyph.Close, style.secondaryContent, size = 14.dp) }
     }
+    NotificationButtons(notification.buttons, onPress, Modifier.padding(horizontal = 18.dp))
 }
 
 @Composable
