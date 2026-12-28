@@ -63,7 +63,11 @@ object HomeLists {
         if (!new.isNullOrEmpty() || ASKS_LIST.matches(folded)) {
             val list = texts(BuiltInWidgetType.TODO).firstOrNull() ?: return Answer("Ana ekranında Yapılacaklar widget'ı yok. Eklersen listeni okuyabilir, içine yazabilirim.")
             if (!new.isNullOrEmpty()) return Answer("Yapılacaklara ekledim: $new.", list.id, new)
-            val left = TodoList.parse(list.text).filterNot { it.done }.map { it.text }
+            val today = now.toLocalDate()
+            val left = TodoList.ordered(TodoList.parse(list.text), today).filterNot { it.done }.map { todo ->
+                val (name, day) = TodoList.due(todo.text, today)
+                if (day == null) name else "$name (${TodoList.until(day, today)})"
+            }
             return Answer(
                 when {
                     left.isNotEmpty() -> "Yapılacakların: ${left.joinToString(", ")}."

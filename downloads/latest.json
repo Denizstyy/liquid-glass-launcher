@@ -1,12 +1,12 @@
 {
-  "versionCode": 52,
-  "versionName": "1.49.0",
+  "versionCode": 53,
+  "versionName": "1.50.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "09820ba60c86172209e6342747629e525dbc8cdad9da7a61239b6d6937cb2e9d",
+  "apkSha256": "eec613052f25484a6fc4efc3348ff0fab68250ef47d7cbded83659e6884e8a46",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "Odak modu geldi: seçtiğiniz uygulamalar açılmadan önce bekletip sorar; isterseniz yalnızca ders saatlerinizde çalışır. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "Yapılacaklar listesindeki işlere gün verilebiliyor (\"Fizik ödevi 15 ocak\"); en yakını üstte durur ve kaç gün kaldığı yazar. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }

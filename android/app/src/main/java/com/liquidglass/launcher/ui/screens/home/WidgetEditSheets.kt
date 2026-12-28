@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import androidx.compose.ui.text.TextRange
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.key
 import java.time.DayOfWeek
@@ -87,7 +89,7 @@ fun NoteSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDism
     GlassAlert(onDismiss) {
         val list = widget.type == BuiltInWidgetType.TODO
         Text(if (list) "Yapılacaklar" else "Not", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
-        if (list) Text("Her satıra bir iş yaz; bitince ana ekranda dokun", style = MaterialTheme.typography.bodySmall, color = style.secondaryContent, textAlign = TextAlign.Center)
+        if (list) Text("Her satıra bir iş yaz; bitince ana ekranda dokun. Günü de olabilir: “Fizik ödevi 15 ocak”", style = MaterialTheme.typography.bodySmall, color = style.secondaryContent, textAlign = TextAlign.Center)
         BasicTextField(
             state = text,
             lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 5, maxHeightInLines = 10),
@@ -103,6 +105,27 @@ fun NoteSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDism
                 .focusRequester(focus)
                 .semantics { contentDescription = if (list) "Yapılacaklar listesi" else "Notun metni" },
         )
+        if (list) {
+            // For the line that is being written.
+            val today = remember { LocalDate.now() }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Bugün" to 0L, "Yarın" to 1L, "Haftaya" to 7L).forEach { (name, days) ->
+                    GlassPillButton(
+                        onClick = {
+                            val (new, end) = TodoList.withDue(text.text.toString(), text.selection.end, today.plusDays(days), today)
+                            if (new.length <= HomeItem.BuiltInWidget.MAX_NOTE) {
+                                text.edit {
+                                    replace(0, length, new)
+                                    selection = TextRange(end)
+                                }
+                            }
+                        },
+                        text = name,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
         if (list && TodoList.DONE.trim() in text.text) {
             GlassPillButton(onClick = { text.setTextAndPlaceCursorAtEnd(TodoList.withoutDone(text.text.toString())) }, text = "Bitenleri sil", modifier = Modifier.fillMaxWidth())
         }

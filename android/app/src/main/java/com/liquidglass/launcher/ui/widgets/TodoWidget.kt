@@ -1,5 +1,9 @@
 package com.liquidglass.launcher.ui.widgets
 
+import java.time.ZoneId
+import java.time.LocalDate
+import java.time.Instant
+import com.liquidglass.launcher.ui.theme.GlassColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -44,9 +48,16 @@ val LocalWidgetText = staticCompositionLocalOf<(id: String, text: String) -> Uni
 /** Things to do: a tap on one ticks it off, one anywhere else opens the list. What is left comes first. */
 @Composable
 internal fun TodoWidget(id: String, text: String, modifier: Modifier) {
+    val now = rememberWallClock()
+    val today = remember(now) { Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate() }
+    TodoCard(id, text, today, modifier)
+}
+
+@Composable
+internal fun TodoCard(id: String, text: String, today: LocalDate, modifier: Modifier) {
     val style = LocalGlassStyle.current
     val change = LocalWidgetText.current
-    val todos = remember(text) { TodoList.parse(text).sortedBy { it.done } }
+    val todos = remember(text, today) { TodoList.ordered(TodoList.parse(text), today) }
     val left = todos.count { !it.done }
     GlassSurface(modifier = modifier, shape = RoundedCornerShape(26.dp), pressScaleFactor = 1f) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -72,6 +83,7 @@ internal fun TodoWidget(id: String, text: String, modifier: Modifier) {
                     )
                 }
                 todos.take(room).forEach { todo ->
+                    val (name, day) = remember(todo.text, today) { TodoList.due(todo.text, today) }
                     Row(
                         // As wide as its words: beside them the widget is tapped, which opens the list.
                         Modifier
@@ -88,7 +100,7 @@ internal fun TodoWidget(id: String, text: String, modifier: Modifier) {
                             contentAlignment = Alignment.Center,
                         ) { if (todo.done) GlassGlyph(Glyph.Check, Color.White, size = 11.dp) }
                         Text(
-                            todo.text,
+                            name,
                             color = if (todo.done) style.secondaryContent else style.content,
                             style = MaterialTheme.typography.bodyMedium,
                             textDecoration = if (todo.done) TextDecoration.LineThrough else null,
@@ -96,6 +108,20 @@ internal fun TodoWidget(id: String, text: String, modifier: Modifier) {
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false).padding(start = 10.dp, end = 6.dp),
                         )
+                        if (day != null && !todo.done) {
+                            Text(
+                                TodoList.until(day, today),
+                                color = when {
+                                    day < today -> GlassColors.SystemRed
+                                    day <= today.plusDays(1) -> GlassColors.SystemOrange
+                                    else -> style.secondaryContent
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(end = 6.dp),
+                            )
+                        }
                     }
                 }
             }

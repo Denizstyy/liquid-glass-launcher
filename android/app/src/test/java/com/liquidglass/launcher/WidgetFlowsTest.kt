@@ -479,4 +479,45 @@ val activity = ActivityInfo().apply {
         picture("timers-small")
         assertEquals(listOf(5, 10, 25), com.liquidglass.launcher.ui.widgets.timersFor(3))
     }
+
+    @Test fun thingsToDoMayHaveADay() {
+        val today = java.time.LocalDate.of(2026, 12, 28)
+        fun due(text: String) = TodoList.due(text, today).let { (name, day) -> name to day?.toString() }
+        assertEquals("Fizik ödevi" to "2027-01-15", due("Fizik ödevi 15 ocak"))
+        assertEquals("Fizik ödevi" to "2027-01-15", due("15 Ocak'a kadar: Fizik ödevi"))
+        assertEquals("Kitap" to "2028-02-29", due("Kitap (29 ŞUBAT 2028)"))
+        assertEquals("nearest, not next" to "2026-12-20", due("nearest, not next 20 aralık"))
+        for (no in listOf("Dişçi 15.10", "31 şubat", "3 martı say", "Oda 115 ocak", "Ocak ayı")) assertEquals(no to null, due(no))
+        assertEquals("15 ocak" to "2027-01-15", due("15 ocak"))
+
+        val list = TodoList.parse("Süt al\nFizik 15 ocak\n✓ Bitti 1 ocak\nTarih 29 aralık\nEkmek")
+        assertEquals(listOf("Tarih 29 aralık", "Fizik 15 ocak", "Süt al", "Ekmek", "Bitti 1 ocak"), TodoList.ordered(list, today).map { it.text })
+        assertEquals(listOf("2 gün geçti", "bugün", "yarın", "7 gün"), listOf(-2L, 0L, 1L, 7L).map { TodoList.until(today.plusDays(it), today) })
+
+        assertEquals("a\nb 29 Aralık\nc" to 14, TodoList.withDue("a\nb\nc", 2, today.plusDays(1), today).let { it.first to it.second + 1 })
+        assertEquals("b 4 Ocak", TodoList.withDue("b 29 Aralık", 0, today.plusDays(7), today).first)
+        assertEquals("28 Aralık", TodoList.withDue("", 0, today, today).first)
+        assertEquals("28 Aralık", TodoList.withDue("29 Aralık", 3, today, today).first)
+    }
+
+    @Test fun theSoonestThingToDoIsOnTop() = launcher {
+        vm.addBuiltInWidget(BuiltInWidgetType.TODO, 4, 2)
+        settle()
+        rule.onNodeWithContentDescription("Yapılacaklar listesi").performTextInput("Süt al\nFizik ödevi")
+        rule.onNodeWithText("Yarın").performTouchInput { down(center); up() }
+        settle()
+        picture("todo-day-sheet")
+        vm.dismissOverlay()
+        settle()
+        val names = listOf("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık")
+        val day = java.time.LocalDate.now().plusDays(1)
+        assertEquals("Süt al\nFizik ödevi ${day.dayOfMonth} ${names[day.monthValue - 1]}", widget(BuiltInWidgetType.TODO).text)
+        rule.onNodeWithText("yarın", useUnmergedTree = true).assertIsDisplayed()
+        val tops = listOf("Fizik ödevi", "Süt al").map { rule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y }
+        assertEquals(tops.sorted(), tops)
+        picture("todo-day")
+        rule.onNodeWithText("Fizik ödevi").performTouchInput { down(center); up() }
+        settle()
+        assertEquals(true, widget(BuiltInWidgetType.TODO).text.lines()[1].startsWith("✓ Fizik ödevi"))
+    }
 }
