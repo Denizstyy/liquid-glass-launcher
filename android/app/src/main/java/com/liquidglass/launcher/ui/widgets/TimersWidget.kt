@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.widgets
 
+import androidx.compose.ui.platform.LocalDensity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -50,13 +51,13 @@ internal fun TimersWidget(modifier: Modifier) {
     GlassSurface(modifier = modifier, shape = RoundedCornerShape(26.dp), pressScaleFactor = 1f) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp)) {
             val titled = maxHeight >= 88.dp
-            val height = maxHeight - if (titled) 24.dp else 0.dp
+            val height = maxHeight - if (titled) headingHeight() else 0.dp
             val (columns, rows) = controlGrid(maxWidth.value, height.value, TIMERS.size)
             val button = minOf(maxWidth / columns - 8.dp, height / rows - 6.dp).coerceIn(30.dp, 58.dp)
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
                 if (titled) {
                     Text(
-                        "Zamanlayıcı · dakika",
+                        if (this@BoxWithConstraints.maxWidth < 170.dp * LocalDensity.current.fontScale) "Dakika" else "Zamanlayıcı · dakika",
                         color = style.accent,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,

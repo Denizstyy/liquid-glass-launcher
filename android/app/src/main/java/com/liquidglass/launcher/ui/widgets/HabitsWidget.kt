@@ -57,8 +57,11 @@ internal fun HabitsWidget(id: String, text: String, modifier: Modifier) {
             }
             val row = maxOf(32.dp, with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.fontSize.toDp() } * 1.4f + 8.dp)
             val heading = maxHeight >= row * 3
-            val room = ((maxHeight - if (heading) 24.dp else 0.dp) / row).toInt().coerceAtLeast(1)
+            val top = headingHeight()
+            val room = ((maxHeight - if (heading) top else 0.dp) / row).toInt().coerceAtLeast(1)
             val week = maxWidth >= 230.dp
+            // Beside large letters the name needs all of a small widget.
+            val counted = week || maxWidth >= 120.dp * LocalDensity.current.fontScale
             Column(Modifier.fillMaxSize()) {
                 if (heading) {
                     val done = habits.count { today in it.days }
@@ -70,7 +73,7 @@ internal fun HabitsWidget(id: String, text: String, modifier: Modifier) {
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.height(24.dp),
+                        modifier = Modifier.height(top),
                     )
                 }
                 habits.take(room).forEachIndexed { index, habit ->
@@ -107,7 +110,7 @@ internal fun HabitsWidget(id: String, text: String, modifier: Modifier) {
                                 }
                             }
                         }
-                        if (week || streak > 0) {
+                        if (week || counted && streak > 0) {
                             Text(
                                 if (streak > 0) "$streak gün" else "",
                                 color = style.secondaryContent,

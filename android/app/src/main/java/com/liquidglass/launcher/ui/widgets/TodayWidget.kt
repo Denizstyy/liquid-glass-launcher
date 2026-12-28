@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.widgets
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,8 @@ val LocalHomeLists = compositionLocalOf<List<HomeItem.BuiltInWidget>> { emptyLis
 internal data class DayLine(val glyph: Glyph, val text: String, val about: String, val presses: Boolean = false)
 
 private val HEADING = DateTimeFormatter.ofPattern("d MMMM EEEE", TurkishLocale)
+private val SHORT_HEADING = DateTimeFormatter.ofPattern("d MMM EEE", TurkishLocale)
+private const val SHORT_ABOUT = 6
 private const val NEAR_DAYS = 60L
 
 /** The lesson, what is to be done by tomorrow, [alarm] and the days counted down to, in that order. */
@@ -100,12 +103,14 @@ internal fun TodayCard(time: ZonedDateTime, lines: List<DayLine>, modifier: Modi
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
             val row = maxOf(26.dp, with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.fontSize.toDp() } * 1.6f)
             val heading = maxHeight >= row * 2
+            val short = maxWidth < 170.dp * LocalDensity.current.fontScale
+            val aboutWidth = maxWidth * 0.5f
             val room = ((maxHeight - if (heading) row else 0.dp) / row).toInt().coerceAtLeast(1)
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                 if (heading) {
                     val hidden = (lines.size - room).coerceAtLeast(0)
                     Row(Modifier.fillMaxWidth().height(row), verticalAlignment = Alignment.CenterVertically) {
-                        Text(time.format(HEADING), Modifier.weight(1f), color = style.accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(time.format(if (short) SHORT_HEADING else HEADING), Modifier.weight(1f), color = style.accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (hidden > 0) Text("+$hidden", color = style.secondaryContent, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                 }
@@ -129,7 +134,8 @@ internal fun TodayCard(time: ZonedDateTime, lines: List<DayLine>, modifier: Modi
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text(line.about, color = if (line.presses) GlassColors.SystemOrange else style.secondaryContent, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                        // The name comes first where there is little room.
+                        if (!short || line.about.length <= SHORT_ABOUT) Text(line.about, color = if (line.presses) GlassColors.SystemOrange else style.secondaryContent, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = aboutWidth))
                     }
                 }
             }

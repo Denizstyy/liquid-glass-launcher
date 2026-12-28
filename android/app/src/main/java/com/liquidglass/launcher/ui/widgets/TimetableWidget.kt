@@ -67,15 +67,16 @@ internal fun TimetableCard(text: String, time: ZonedDateTime, modifier: Modifier
             val lessons = remember(text, day) { Timetable.lessons(text, day) }
             val isToday = day == time.dayOfWeek && lessons.indices.any { i -> (Timetable.endOf(lessons, i) ?: Int.MAX_VALUE) > minute }
             val row = maxOf(24.dp, with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.fontSize.toDp() } * 1.5f)
-            val heading = maxHeight >= row * 2 + 24.dp
-            val room = ((maxHeight - if (heading) 24.dp else 0.dp) / row).toInt().coerceAtLeast(1)
+            val top = headingHeight()
+            val heading = maxHeight >= row * 2 + top
+            val room = ((maxHeight - if (heading) top else 0.dp) / row).toInt().coerceAtLeast(1)
             fun isOver(index: Int) = isToday && (Timetable.endOf(lessons, index) ?: Int.MAX_VALUE) <= minute
             // Those that are over make way when there is no room for all.
             val first = lessons.indices.firstOrNull { !isOver(it) } ?: 0
             val from = minOf(first, (lessons.size - room).coerceAtLeast(0))
             Column(Modifier.fillMaxSize()) {
                 if (heading) {
-                    Row(Modifier.fillMaxWidth().height(24.dp).semantics(mergeDescendants = true) {}) {
+                    Row(Modifier.fillMaxWidth().height(top).semantics(mergeDescendants = true) {}) {
                         Text(
                             day.getDisplayName(TextStyle.FULL, TurkishLocale).replaceFirstChar { it.titlecase(TurkishLocale) },
                             color = style.accent,

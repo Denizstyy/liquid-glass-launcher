@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 
 /** What each release brought, newest first. A test keeps the first one at the version being built. */
 internal val NEWS: List<Pair<String, List<Tip>>> = listOf(
+    "1.60.0" to listOf(
+        Tip("Büyük yazı daha rahat okunur", "Telefonda yazı boyutunu büyüttüğünde ya da widget'ı küçülttüğünde başlıklar artık kesilmez, adlara da daha çok yer kalır."),
+    ),
     "1.59.0" to listOf(
         Tip("Bazı uygulamalar kilit ekranında sussun", "Ayarlar › Kilit Ekranı › İçeriği gizlenecek uygulamalar: seçtiklerinin bildirimi görünür, ne yazdığı görünmez."),
         Tip("Ne kadar çalıştığını gör", "Çalışma widget'ı bugünkü ve son yedi gündeki süreni yazar. Tini'ye “bugün ne kadar çalıştım” diye de sorabilirsin."),
