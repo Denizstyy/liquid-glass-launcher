@@ -232,6 +232,14 @@ private val CategoryColumns = object : GridCells {
     }
 }
 
+/** Four apps side by side on a phone, more where there is room. */
+private val AppColumns = object : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        val fitting = (availableSize + spacing) / (112.dp.roundToPx() + spacing)
+        return with(GridCells.Fixed(fitting.coerceAtLeast(4))) { calculateCrossAxisCellSizes(availableSize, spacing) }
+    }
+}
+
 internal fun filterSections(sections: List<AlphaSection>, filter: String): List<AlphaSection> {
     val q = AppSearchEngine.normalize(filter)
     if (q.isEmpty()) return sections
@@ -461,7 +469,7 @@ private fun ExpandedCategory(group: LibraryCategory, iconSize: Dp, onAppTap: (Ap
                     GlassPillButton(onClick = onClose, glyph = Glyph.Close, contentDescription = "Kapat")
                 }
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(4),
+                    columns = AppColumns,
                     contentPadding = PaddingValues(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {

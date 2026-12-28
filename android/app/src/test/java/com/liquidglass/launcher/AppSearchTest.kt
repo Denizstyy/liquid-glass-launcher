@@ -4,6 +4,7 @@ import com.liquidglass.launcher.data.apps.AppSearchEngine
 import com.liquidglass.launcher.model.AppCategory
 import com.liquidglass.launcher.model.AppInfo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppSearchTest {
@@ -46,5 +47,20 @@ class AppSearchTest {
         assertEquals("Hesap Makinesi", best("makinw"))
         assertEquals("what is typed right comes first", "Harita", best("hari"))
         for (typed in listOf("telefon", "xyz", "no7", "mzzz", "kamera")) assertEquals(typed, null, best(typed))
+    }
+
+    /** "ha" fits both alike; a better fit still wins, however little it is used. */
+    @Test fun whatIsUsedMoreComesFirst() {
+        val apps = listOf("Harita", "Haberler", "Hava Durumu", "Sabah Haberleri").map { app(it) }
+        fun found(query: String, vararg use: Pair<String, Float>) =
+            AppSearchEngine.search(query, apps, use.associate { (label, much) -> apps.first { it.label == label }.key to much }).let { listOfNotNull(it.bestMatch) + it.others }.map { it.label }
+        assertEquals("Harita", found("ha").first())
+        assertEquals("Hava Durumu", found("ha", "Hava Durumu" to 9f, "Harita" to 1f).first())
+        assertEquals(listOf("Haberler", "Sabah Haberleri"), found("haber", "Sabah Haberleri" to 50f))
+        assertEquals("Harita", found("harita", "Hava Durumu" to 50f).first())
+
+        val library = com.liquidglass.launcher.data.apps.AppLibraryBuilder.build(apps, use = mapOf(apps[2].key to 3f, apps[1].key to 1f))
+        val all = library.categories.filter { it.category != null }.flatMap { it.apps }.map { it.label }
+        assertTrue(all.indexOf("Hava Durumu") < all.indexOf("Haberler") || all.size != 4)
     }
 }

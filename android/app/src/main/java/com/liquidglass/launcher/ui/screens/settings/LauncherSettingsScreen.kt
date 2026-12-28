@@ -395,7 +395,7 @@ fun LauncherSettingsScreen(
                     )
                     GlassSwitchRow(
                         label = "Son kullanılan uygulamalar",
-                        subtitle = "Aramada ve Öneriler widget'ında; yalnızca bu telefonda tutulur, kapatınca silinir",
+                        subtitle = "Aramada, kütüphanede ve Öneriler widget'ında; yalnızca bu telefonda tutulur, kapatınca silinir",
                         checked = settings.searchRecents,
                         onCheckedChange = { v -> onUpdate { it.copy(searchRecents = v) } },
                     )

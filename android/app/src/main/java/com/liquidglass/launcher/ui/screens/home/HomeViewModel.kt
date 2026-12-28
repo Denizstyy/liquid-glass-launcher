@@ -350,6 +350,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private var recentKeys: List<String> = emptyList()
     private var habits = AppHabits()
 
+    /** How much each app is opened, as of the last return to the launcher: the library holds still while one opens. */
+    private val use = MutableStateFlow<Map<String, Float>>(emptyMap())
+
     /** Kept out of [uiState], which every icon follows. */
     private val _suggestions = MutableStateFlow(AppSuggestions())
     val suggestions: StateFlow<AppSuggestions> = _suggestions.asStateFlow()
@@ -377,8 +380,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 .collect { results -> _uiState.update { it.copy(searchResults = results) } }
         }
         viewModelScope.launch {
-            visibleApps
-                .mapLatest { apps -> withContext(Dispatchers.Default) { AppLibraryBuilder.build(apps) } }
+            combine(visibleApps, use) { apps, use -> apps to use }
+                .mapLatest { (apps, use) -> withContext(Dispatchers.Default) { AppLibraryBuilder.build(apps, use = use) } }
                 .collect { library -> _uiState.update { it.copy(library = library) } }
         }
         viewModelScope.launch {
@@ -444,7 +447,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private fun search(query: String, apps: List<AppInfo>): SearchResults {
         val settings = _uiState.value.settings
         val answer = if (settings.searchAnswers) SearchAnswers.answer(query) else null
-        return AppSearchEngine.search(query, apps).copy(
+        return AppSearchEngine.search(query, apps, use.value).copy(
             answer = answer,
             // "2026-1990" is a sum, not a number to call.
             direct = listOfNotNull(DirectAction.ofTime(query)).ifEmpty { if (answer == null) DirectAction.of(query) else emptyList() },
@@ -696,6 +699,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun refreshSuggestions() {
         val state = _uiState.value
         if (!state.isReady) return
+        use.value = habits.use()
         // The dock is always in sight.
         val docked = state.layout.dock.mapNotNull { (it as? HomeItem.App)?.appKey }.toSet()
         val likely = if (state.settings.searchRecents) (habits.likelyAt(LocalDateTime.now().hour) + recentKeys).distinct() else emptyList()
