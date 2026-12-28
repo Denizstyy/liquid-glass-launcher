@@ -492,7 +492,7 @@ fun HomeScreen(
                                     )
                                 }
                                 HomeContent(
-                                    state = state,
+                                    state = unchanged(state.forHome()),
                                     pagerState = pagerState,
                                     dragState = dragState,
                                     hoverTarget = hoverTarget,
@@ -1006,6 +1006,15 @@ fun HomeScreen(
     }
 }
 
+/** The same instance for as long as [value] equals it, so that what takes it is skipped at once. */
+@Composable
+private fun <T : Any> unchanged(value: T): T {
+    val last = remember { arrayOf<Any>(value) }
+    if (last[0] != value) last[0] = value
+    @Suppress("UNCHECKED_CAST")
+    return last[0] as T
+}
+
 @Composable
 private fun HomeContent(
     state: HomeUiState,
@@ -1059,6 +1068,7 @@ private fun HomeContent(
                 wantLabel = state.settings.showLabels,
             )
             SideEffect { onIconFit(fit) }
+            val cells = unchanged(state.forCells())
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
@@ -1092,7 +1102,7 @@ private fun HomeContent(
                         page = page,
                         pageIndex = index,
                         grid = grid,
-                        state = state,
+                        state = cells,
                         fit = fit,
                         dragState = dragState,
                         hoverTarget = hoverTarget,
@@ -1147,6 +1157,7 @@ private fun HomeContent(
             if (state.layout.dock.isEmpty()) {
                 Spacer(Modifier.weight(1f))
             }
+            val cells = unchanged(state.forCells())
             state.layout.dock.forEachIndexed { dockIndex, item ->
                 key(item.id) {
                     HomeItemCell(
@@ -1154,7 +1165,7 @@ private fun HomeContent(
                         entranceKey = entranceTick,
                         item = item,
                         source = DragSource.Dock,
-                        state = state,
+                        state = cells,
                         iconSize = dockIconSize,
                         showLabel = false,
                         dragState = dragState,

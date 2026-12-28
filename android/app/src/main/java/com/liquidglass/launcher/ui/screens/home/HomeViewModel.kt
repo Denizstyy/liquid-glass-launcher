@@ -166,6 +166,30 @@ data class HomeUiState(
 ) {
     val isCodeMode: Boolean get() = settings.codeMode
     val grid: GridConfig get() = settings.gridPreset.toConfig()
+
+    /** What the pages, the App Library and the dock depend on; the rest changes with every letter typed in search. */
+    fun forHome(): HomeUiState = HomeUiState(
+        isReady = isReady,
+        layout = layout,
+        apps = apps,
+        allApps = allApps,
+        settings = settings,
+        isJiggleMode = isJiggleMode,
+        selected = selected,
+        openFolderId = openFolderId,
+        // Which one it is makes no difference there.
+        overlay = if (overlay == Overlay.None) Overlay.None else Overlay.Settings,
+        library = library,
+    )
+
+    /** What a single icon or widget depends on. */
+    fun forCells(): HomeUiState = forHome().copy(
+        allApps = emptyList(),
+        openFolderId = null,
+        overlay = Overlay.None,
+        library = LibraryState.Empty,
+        settings = settings.copy(searchWeb = true, searchAnswers = true, searchRecents = true, searchPhoneSettings = true),
+    )
 }
 
 /** One-shot effects; delivered exactly once through a Channel. */

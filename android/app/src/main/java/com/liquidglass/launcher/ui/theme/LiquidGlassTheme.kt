@@ -87,24 +87,27 @@ fun LiquidGlassTheme(
     content: @Composable () -> Unit,
 ) {
     val style = remember(settings, palette, accent) { resolveGlassStyle(settings, palette, accent) }
-    val colors = if (style.isLight) {
-        lightColorScheme(
-            primary = style.accent,
-            onPrimary = Color.White,
-            surface = GlassColors.LightTint,
-            onSurface = GlassColors.Ink,
-            background = Color.Transparent,
-            onBackground = GlassColors.Ink,
-        )
-    } else {
-        darkColorScheme(
-            primary = style.accent,
-            onPrimary = Color.White,
-            surface = GlassColors.DarkTint,
-            onSurface = GlassColors.Snow,
-            background = Color.Transparent,
-            onBackground = GlassColors.Snow,
-        )
+    // A new scheme redraws every text under it, so it is made only when its colours change.
+    val colors = remember(style.isLight, style.accent) {
+        if (style.isLight) {
+            lightColorScheme(
+                primary = style.accent,
+                onPrimary = Color.White,
+                surface = GlassColors.LightTint,
+                onSurface = GlassColors.Ink,
+                background = Color.Transparent,
+                onBackground = GlassColors.Ink,
+            )
+        } else {
+            darkColorScheme(
+                primary = style.accent,
+                onPrimary = Color.White,
+                surface = GlassColors.DarkTint,
+                onSurface = GlassColors.Snow,
+                background = Color.Transparent,
+                onBackground = GlassColors.Snow,
+            )
+        }
     }
     MaterialTheme(colorScheme = colors, typography = LauncherTypography) {
         CompositionLocalProvider(LocalGlassStyle provides style, content = content)

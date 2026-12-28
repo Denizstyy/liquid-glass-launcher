@@ -68,7 +68,8 @@ suspend fun AwaitPointerEventScope.awaitPressOutcome(
                 outcome = if (checkConsumption && change.isConsumed) {
                     PressOutcome.Cancel
                 } else {
-                    change.consume()
+                    // Consumed before the view underneath has seen it, the release would reach it as a cancel.
+                    if (checkConsumption) change.consume()
                     PressOutcome.Tap
                 }
                 break
