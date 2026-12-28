@@ -102,6 +102,7 @@ fun LauncherSettingsScreen(
     onHiddenApps: () -> Unit = {},
     onLockedApps: () -> Unit = {},
     onFocusApps: () -> Unit = {},
+    onWallpapers: () -> Unit = {},
     onTips: () -> Unit = {},
     onNews: () -> Unit = {},
     onResetLayout: () -> Unit,
@@ -242,6 +243,7 @@ fun LauncherSettingsScreen(
                             GlassActionRow("Duvar kağıdı erişimi ver", onRequestWallpaperAccess, glyph = Glyph.Wallpaper)
                         }
                     }
+                    GlassActionRow("Hazır duvar kağıtları", onWallpapers, glyph = Glyph.Sparkle)
                     GlassActionRow("Duvar kağıdını değiştir", onChangeWallpaper, glyph = Glyph.Wallpaper)
                 }
 

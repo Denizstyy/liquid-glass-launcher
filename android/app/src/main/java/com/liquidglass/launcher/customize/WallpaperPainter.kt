@@ -12,13 +12,22 @@ import android.util.Log
 import java.io.IOException
 
 /**
- * Paints a plain colour or a top-to-bottom gradient as the system wallpaper, for Tini. Runs on the
+ * Paints a plain colour, a top-to-bottom gradient or a [GlassWallpaper] as the system wallpaper. Runs on the
  * caller's (background) thread; returns false when Android refuses, never throws.
  */
 class WallpaperPainter(context: Context) {
     private val appContext = context.applicationContext
 
-    fun paint(top: Int, bottom: Int): Boolean {
+    fun paint(top: Int, bottom: Int): Boolean = paint { canvas, width, height ->
+        val paint = Paint(Paint.DITHER_FLAG).apply {
+            shader = LinearGradient(0f, 0f, 0f, height.toFloat(), OPAQUE or top, OPAQUE or bottom, Shader.TileMode.CLAMP)
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    }
+
+    fun paint(wallpaper: GlassWallpaper): Boolean = paint(wallpaper::draw)
+
+    private fun paint(draw: (Canvas, Int, Int) -> Unit): Boolean {
         val manager = try {
             WallpaperManager.getInstance(appContext)
         } catch (e: RuntimeException) {
@@ -37,10 +46,7 @@ class WallpaperPainter(context: Context) {
             return false
         }
         return try {
-            val paint = Paint(Paint.DITHER_FLAG).apply {
-                shader = LinearGradient(0f, 0f, 0f, height.toFloat(), OPAQUE or top, OPAQUE or bottom, Shader.TileMode.CLAMP)
-            }
-            Canvas(bitmap).drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+            draw(Canvas(bitmap), width, height)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 manager.setBitmap(bitmap, null, true, WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
             } else {

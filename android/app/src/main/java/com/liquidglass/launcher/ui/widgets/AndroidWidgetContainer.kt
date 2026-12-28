@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.widgets
 
+import com.liquidglass.launcher.model.TodoList
 import androidx.compose.foundation.text.input.maxLengthTrim
 import com.liquidglass.launcher.ui.components.glassTapTarget
 import com.liquidglass.launcher.data.widgets.WidgetPreview
@@ -298,6 +299,10 @@ private fun Modifier.miniature(real: DpSize, height: Dp): Modifier = layout { me
     }
 }
 
+/** What the picker sums up in the preview of the day. */
+private val SAMPLES = listOf(BuiltInWidgetType.TIMETABLE, BuiltInWidgetType.COUNTDOWN).map { sample(it, 4) } +
+    HomeItem.BuiltInWidget("preview_today", BuiltInWidgetType.TODO, text = TodoList.withDue("Fizik ödevi", 0, java.time.LocalDate.now().plusDays(1), java.time.LocalDate.now()).first)
+
 /** What the picker shows of a widget that the user fills in. */
 private fun sample(type: BuiltInWidgetType, spanX: Int): HomeItem.BuiltInWidget {
     val widget = HomeItem.BuiltInWidget("preview_${type.name}_$spanX", type, spanX = spanX, spanY = 2)
@@ -321,7 +326,7 @@ private fun BuiltInPickerCard(type: BuiltInWidgetType, onAdd: (BuiltInWidgetType
             Text(type.description, color = style.secondaryContent, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(10.dp))
             // Scaled glass would look up the wallpaper at the wrong place, so the previews go without it.
-            CompositionLocalProvider(LocalGlassBackdrop provides GlassBackdrop.None, LocalAppSuggestions provides LocalAppSuggestions.current.copy(onTap = null), LocalControlsWork provides false) {
+            CompositionLocalProvider(LocalGlassBackdrop provides GlassBackdrop.None, LocalAppSuggestions provides LocalAppSuggestions.current.copy(onTap = null), LocalControlsWork provides false, LocalHomeLists provides SAMPLES) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
                     Box(Modifier.miniature(DpSize(150.dp, 150.dp), 96.dp)) {
                         BuiltInGlassWidget(sample(type, 2), onOpenSearch = {}, modifier = Modifier.fillMaxSize())

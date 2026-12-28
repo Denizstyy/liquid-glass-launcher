@@ -17,6 +17,7 @@ enum class BuiltInWidgetType(val displayName: String, val description: String) {
     SUGGESTIONS("Öneriler", "Bu saatlerde en çok açtığın uygulamalar"),
     TODO("Yapılacaklar", "Dokununca işaretlenen bir liste"),
     TIMETABLE("Ders Programı", "Günün dersleri; şu anki ders ve kalan süre"),
+    TODAY("Bugün", "Dersin, yarına kadar işlerin, alarmın ve geri sayımların bir arada"),
     TIMERS("Zamanlayıcı", "5, 10, 25 dakika… tek dokunuşta saat uygulamasında"),
     CONTROLS("Kontroller", "Fener, titreşim, Wi-Fi, ses, ekranı kilitleme ve daha fazlası"),
     ;

@@ -24,7 +24,7 @@ enum class LauncherSetting(val title: String, val section: SettingsSection, word
     BLUR("Bulanıklık ve cam yoğunluğu", SettingsSection.GLASS, "cam,saydamlık,kırılma,kenar parlaklığı,gürültü"),
     THEME("Koyu ve açık cam", SettingsSection.LOOK, "tema,karanlık mod,koyu tema,açık tema,görünüm"),
     ACCENT("Vurgu rengi", SettingsSection.LOOK, "renk,düğme rengi,mavi,mor,yeşil,material you"),
-    WALLPAPER("Duvar kağıdı", SettingsSection.LOOK, "arka plan,aurora"),
+    WALLPAPER("Duvar kağıdı", SettingsSection.LOOK, "arka plan,aurora,hazır duvar kağıtları,gradyan"),
     GRID("Izgara", SettingsSection.HOME, "sütun,satır,ana ekran düzeni,simge sayısı"),
     ICON_SIZE("İkon boyutu", SettingsSection.HOME, "simge boyutu,büyük ikon,küçük ikon"),
     ICON_LOOK("İkon görünümü", SettingsSection.HOME, "simge rengi,koyu ikon,saydam ikon,tonlu ikon,renkli ikon"),

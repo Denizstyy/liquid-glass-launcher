@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.model.BackdropSource
+import com.liquidglass.launcher.customize.GlassWallpaper
 import com.liquidglass.launcher.reminder.TodoReminder
 import com.liquidglass.launcher.data.search.HomeNote
 import com.liquidglass.launcher.model.FocusMode
@@ -148,6 +150,7 @@ sealed interface Overlay {
     /** The hidden apps, to bring them back. */
     data object HiddenApps : Overlay
     data object LockedApps : Overlay
+    data object Wallpapers : Overlay
     data object FocusApps : Overlay
     /** The focus mode holds back [app]. */
     data class FocusAsk(val app: String, val why: String) : Overlay
@@ -726,7 +729,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private fun onWidgetTap(widget: HomeItem.BuiltInWidget) = when (widget.type) {
         BuiltInWidgetType.CLOCK_DATE -> send(LauncherEvent.StartIntent(Intent(AlarmClock.ACTION_SHOW_ALARMS), "Saat uygulaması bulunamadı"))
         BuiltInWidgetType.BATTERY_SEARCH -> send(LauncherEvent.StartIntent(Intent(Intent.ACTION_POWER_USAGE_SUMMARY), "Pil ayarı açılamadı"))
-        BuiltInWidgetType.CALENDAR ->
+        BuiltInWidgetType.CALENDAR, BuiltInWidgetType.TODAY ->
             send(LauncherEvent.StartIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR), "Takvim uygulaması bulunamadı"))
         BuiltInWidgetType.WORLD_CLOCK -> _uiState.update { it.copy(overlay = Overlay.WorldCities) }
         BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO, BuiltInWidgetType.TIMETABLE, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
@@ -1193,6 +1196,20 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun openHiddenApps() = _uiState.update { it.copy(overlay = Overlay.HiddenApps) }
 
+    fun openWallpapers() = _uiState.update { it.copy(overlay = Overlay.Wallpapers) }
+
+    fun useWallpaper(wallpaper: GlassWallpaper) {
+        // To the home screen, where it shows.
+        _uiState.update { it.copy(overlay = Overlay.None) }
+        viewModelScope.launch {
+            if (withContext(Dispatchers.IO) { wallpaperPainter.paint(wallpaper) }) {
+                updateSettings { it.copy(backdropSource = BackdropSource.SYSTEM_WALLPAPER) }
+            } else {
+                send(LauncherEvent.Message("Telefon duvar kağıdını değiştirmeye izin vermedi."))
+            }
+        }
+    }
+
     fun openFocusApps() = _uiState.update { it.copy(overlay = Overlay.FocusApps) }
 
     fun openLockedApps() = _uiState.update { it.copy(overlay = Overlay.LockedApps) }
@@ -1463,7 +1480,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 send(LauncherEvent.HideKeyboard)
             }
             // Asked from the settings, so "no" goes back there.
-            Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm, Overlay.HiddenApps, Overlay.LockedApps, Overlay.FocusApps, Overlay.Tips, is Overlay.LocalBackups -> _uiState.update { it.copy(overlay = Overlay.Settings) }
+            Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm, Overlay.HiddenApps, Overlay.LockedApps, Overlay.FocusApps, Overlay.Wallpapers, Overlay.Tips, is Overlay.LocalBackups -> _uiState.update { it.copy(overlay = Overlay.Settings) }
             is Overlay.WhatsNew -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
             is Overlay.ScreenLockAccess -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
             is Overlay.AppActions -> _uiState.update { it.copy(overlay = if (overlay.fromSearch) Overlay.Search else Overlay.None) }
