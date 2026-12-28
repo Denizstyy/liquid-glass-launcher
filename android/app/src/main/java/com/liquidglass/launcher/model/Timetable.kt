@@ -30,6 +30,12 @@ object Timetable {
         if (lines.isBlank()) null else "#${d.value}\n$lines"
     }.joinToString("\n")
 
+    /** The whole week as anyone can read it. */
+    fun written(text: String): String = DayOfWeek.entries.mapNotNull { day ->
+        val lessons = textOf(text, day).trim()
+        if (lessons.isEmpty()) null else day.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.forLanguageTag("tr-TR")) + "\n" + lessons
+    }.joinToString("\n\n")
+
     /** The lessons of [day] in the order of their times; those without a time come last. */
     fun lessons(text: String, day: DayOfWeek): List<Lesson> {
         val read = textOf(text, day).lines().map { it.trim() }.filter { it.isNotEmpty() }.take(MAX_LINES).map { line ->

@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.lock
 
+import com.liquidglass.launcher.model.PlainGlass
 import com.liquidglass.launcher.ui.components.hapticsIf
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.liquidglass.launcher.ui.screens.home.LayoutEngine
@@ -120,7 +121,8 @@ class LockScreenActivity : ComponentActivity() {
             val backdrop = remember(wallpaper.images) {
                 GlassBackdrop(wallpaper.images.sharp, wallpaper.images.blurredSmall, viewport) { 0.5f }
             }
-            LiquidGlassTheme(settings = settings, palette = wallpaper.palette) {
+            val careful by container.crashGuard.careful.collectAsStateWithLifecycle()
+            LiquidGlassTheme(settings = if (careful) settings.copy(plainGlass = PlainGlass.ALWAYS) else settings, palette = wallpaper.palette) {
                 CompositionLocalProvider(
                     LocalGlassBackdrop provides backdrop,
                     LocalIconCache provides container.iconCache,

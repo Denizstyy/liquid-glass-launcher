@@ -152,6 +152,8 @@ class PinItemActivity : ComponentActivity() {
                 if (pinned) container.pinned.update { it + offer.item }
                 Toast.makeText(this, if (pinned) "“${offer.label}” ana ekrana eklendi" else "Kısayol eklenemedi", Toast.LENGTH_SHORT).show()
             }
+            // Comes from ShareTextActivity only.
+            is PinnedItem.Words -> Unit
             // The home screen asks for what a widget needs, so it comes to the front.
             is PinnedItem.Widget -> {
                 container.pinned.update { it + offer.item }

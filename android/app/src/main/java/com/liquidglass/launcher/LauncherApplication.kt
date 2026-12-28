@@ -1,5 +1,9 @@
 package com.liquidglass.launcher
 
+import com.liquidglass.launcher.reminder.LessonReminder
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
+import com.liquidglass.launcher.data.CrashGuard
 import com.liquidglass.launcher.model.WebEngine
 import com.liquidglass.launcher.customize.DailyWallpaper
 import com.liquidglass.launcher.data.registerSystemReceiver
@@ -101,6 +105,12 @@ class AppContainer(val application: Application) {
     /** Process-lifetime scope for repositories; failures in one child never cancel the others. */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + handler)
 
+    /** Asked before anything that could crash is set up. */
+    val crashGuard = CrashGuard(File(application.filesDir, "cokme"), hiddenCrash = { CrashGuard.hiddenCrash(application) }).apply {
+        begin()
+        install()
+    }
+
     val json: Json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -161,6 +171,7 @@ class AppContainer(val application: Application) {
     fun start() {
         if (started) return
         started = true
+        crashGuard.watch(appScope)
         PackageChangeReceiver.register(appContext, packageReceiver)
         profiles.watch { packageName ->
             if (packageName != null) iconCache.invalidatePackage(packageName)
@@ -169,6 +180,12 @@ class AppContainer(val application: Application) {
         val newDay = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 iconCache.refreshDay()
+                // Alarms stay at the moment they were set for when the clock or the time zone changes.
+                appScope.launch {
+                    val settings = preferences.settings.first()
+                    TodoReminder.schedule(appContext, settings.remindTodos)
+                    LessonReminder.schedule(appContext, LessonReminder.timetables(preferences.layout.first()), settings.lessonReminders)
+                }
                 appScope.launch { dailyWallpaper.refresh() }
             }
         }
@@ -217,6 +234,11 @@ class AppContainer(val application: Application) {
                 .distinctUntilChanged()
                 // Also what sets it again after a restart: that starts the launcher.
                 .collect { on -> TodoReminder.schedule(appContext, on) }
+        }
+        appScope.launch {
+            combine(preferences.settings.map { it.lessonReminders }, preferences.layout.map(LessonReminder::timetables)) { which, texts -> which to texts }
+                .distinctUntilChanged()
+                .collect { (which, texts) -> LessonReminder.schedule(appContext, texts, which) }
         }
         appScope.launch {
             preferences.settings

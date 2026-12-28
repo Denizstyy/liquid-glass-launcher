@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.settings
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.liquidglass.launcher.data.search.SettingsSection
@@ -131,6 +132,21 @@ fun UpdateBanner(state: UpdateState, dismissedVersion: Int, actions: UpdateActio
                 }
                 Box(Modifier.glassTapTarget(actions::dismiss).semantics { contentDescription = "Kapat" }) { GlassGlyph(Glyph.Close, style.secondaryContent, size = 14.dp) }
             }
+        }
+    }
+}
+
+/** After crashes in a row: why the widgets are missing, and the way back. */
+@Composable
+fun CarefulBanner(onTryAgain: () -> Unit, modifier: Modifier = Modifier) {
+    val style = LocalGlassStyle.current
+    GlassSurface(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                Text("Güvenli açılış", color = style.content, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text("Art arda çöktü; uygulama widget'ları kapalı", color = style.secondaryContent, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            BannerButton("Geri aç", onTryAgain)
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.ui.components.GlassSegmentedControl
+import com.liquidglass.launcher.model.LessonReminders
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.text.style.TextOverflow
 import com.liquidglass.launcher.model.Person
@@ -86,7 +88,7 @@ private fun KeepTyped(state: TextFieldState, onChange: (String) -> Unit) {
 private const val SAVE_AFTER_MS = 600L
 
 @Composable
-fun NoteSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDismiss: () -> Unit, reminds: Boolean = false, onRemind: (Boolean) -> Unit = {}) {
+fun NoteSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDismiss: () -> Unit, reminds: Boolean = false, onRemind: (Boolean) -> Unit = {}, onShare: (String) -> Unit = {}) {
     val style = LocalGlassStyle.current
     val text = rememberTextFieldState(widget.text)
     val focus = remember { FocusRequester() }
@@ -137,7 +139,16 @@ fun NoteSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDism
         if (list && TodoList.DONE.trim() in text.text) {
             GlassPillButton(onClick = { text.setTextAndPlaceCursorAtEnd(TodoList.withoutDone(text.text.toString())) }, text = "Bitenleri sil", modifier = Modifier.fillMaxWidth())
         }
-        GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
+        DoneRow(onDismiss, text.text.toString(), onShare)
+    }
+}
+
+/** The way out of a sheet, beside one for its [text] while there is any. */
+@Composable
+private fun DoneRow(onDone: () -> Unit, text: String, onShare: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (text.isNotBlank()) GlassPillButton(onClick = { onShare(text.trim()) }, text = "Paylaş", modifier = Modifier.weight(1f))
+        GlassPillButton(onClick = onDone, text = "Bitti", accent = true, modifier = Modifier.weight(1f))
     }
 }
 
@@ -203,7 +214,14 @@ fun PeopleSheet(widget: HomeItem.BuiltInWidget, onRemove: (Person) -> Unit, onAd
 
 /** A week, a day at a time. What is typed for a day is kept when another is chosen. */
 @Composable
-fun TimetableSheet(widget: HomeItem.BuiltInWidget, onChange: (DayOfWeek, String) -> Unit, onDismiss: () -> Unit) {
+fun TimetableSheet(
+    widget: HomeItem.BuiltInWidget,
+    onChange: (DayOfWeek, String) -> Unit,
+    onDismiss: () -> Unit,
+    reminders: LessonReminders = LessonReminders.OFF,
+    onReminders: (LessonReminders) -> Unit = {},
+    onShare: (String) -> Unit = {},
+) {
     val style = LocalGlassStyle.current
     var day by rememberSaveable { mutableStateOf(LocalDate.now().dayOfWeek) }
     GlassAlert(onDismiss) {
@@ -253,7 +271,13 @@ fun TimetableSheet(widget: HomeItem.BuiltInWidget, onChange: (DayOfWeek, String)
                 },
             )
         }
-        GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
+        Text("Ders öncesi hatırlat", style = MaterialTheme.typography.bodyLarge, color = style.content)
+        val choices = LessonReminders.entries
+        GlassSegmentedControl(options = choices.map { it.displayName }, selectedIndex = choices.indexOf(reminders), onSelect = { onReminders(choices[it]) })
+        if (reminders != LessonReminders.OFF) {
+            Text("Saati yazılı derslerden 5-15 dakika önce bildirim gelir", style = MaterialTheme.typography.bodySmall, color = style.secondaryContent, textAlign = TextAlign.Center)
+        }
+        DoneRow(onDismiss, Timetable.written(widget.text), onShare)
     }
 }
 

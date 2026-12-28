@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.theme
 
+import com.liquidglass.launcher.data.LocalCarefulStart
 import android.os.Build
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -121,7 +122,7 @@ fun LiquidGlassTheme(
     accent: Color? = null,
     content: @Composable () -> Unit,
 ) {
-    val plain = when (settings.plainGlass) {
+    val plain = LocalCarefulStart.current || when (settings.plainGlass) {
         PlainGlass.ALWAYS -> true
         PlainGlass.NEVER -> false
         PlainGlass.IN_BATTERY_SAVER -> rememberBatterySaver()

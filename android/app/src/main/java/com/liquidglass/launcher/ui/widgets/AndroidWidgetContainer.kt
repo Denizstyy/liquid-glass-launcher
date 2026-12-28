@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.widgets
 
+import com.liquidglass.launcher.data.LocalCarefulStart
 import androidx.compose.foundation.layout.FlowRow
 import com.liquidglass.launcher.model.TodoList
 import androidx.compose.foundation.text.input.maxLengthTrim
@@ -114,7 +115,9 @@ fun AndroidWidgetContainer(item: HomeItem.AndroidWidget, interactive: Boolean, o
         onPauseOrDispose { }
     }
     GlassSurface(modifier = modifier, shape = WidgetShape, pressScaleFactor = 1f) {
-        if (!available) {
+        if (LocalCarefulStart.current) {
+            WidgetHeldBack()
+        } else if (!available) {
             UnavailableWidget(item, onSetUp = if (interactive) ({ onSetUp(item) }) else null)
         } else {
             BoxWithConstraints(Modifier.fillMaxSize().clip(WidgetShape)) {
@@ -151,6 +154,21 @@ fun AndroidWidgetContainer(item: HomeItem.AndroidWidget, interactive: Boolean, o
                 }
             }
         }
+    }
+}
+
+/** Another app's widget may be what crashed the launcher. */
+@Composable
+private fun WidgetHeldBack() {
+    val style = LocalGlassStyle.current
+    Column(
+        Modifier.fillMaxSize().semantics(mergeDescendants = true) { }.padding(10.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        GlassGlyph(Glyph.Widget, style.secondaryContent, size = 22.dp)
+        Spacer(Modifier.height(6.dp))
+        Text("Widget kapalı", color = style.content, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

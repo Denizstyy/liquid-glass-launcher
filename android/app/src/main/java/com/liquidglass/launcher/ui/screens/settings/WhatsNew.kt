@@ -4,6 +4,13 @@ import androidx.compose.runtime.Composable
 
 /** What each release brought, newest first. A test keeps the first one at the version being built. */
 internal val NEWS: List<Pair<String, List<Tip>>> = listOf(
+    "1.65.0" to listOf(
+        Tip("Güvenli açılış", "Ana ekran açılırken art arda çökerse, Liquid Glass uygulama widget'ları olmadan ve sade camla açılır; tek dokunuşla geri alırsın."),
+        Tip("Çökme raporu", "Son çökmenin raporu telefonda kalır; Ayarlar › Sistem'den istersen paylaşırsın."),
+        Tip("Ders hatırlatma", "Ders Programı widget'ına dokun: istersen günün ilk dersinden, istersen her dersten kısa süre önce bildirim gelir."),
+        Tip("Paylaşınca ana ekrana", "Başka bir uygulamada Paylaş'a basıp Liquid Glass'ı seç: metin Yapılacaklar listene ya da notuna eklenir."),
+        Tip("Listeni paylaş", "Not, Yapılacaklar ve Ders Programı pencerelerindeki Paylaş, içindekileri arkadaşına gönderir."),
+    ),
     "1.64.0" to listOf(
         Tip("En büyük yazıda da rahat", "Küçük Yapılacaklar widget'ında ödevin adı yer bulur; günü yaklaşınca adı turuncu, geçince kırmızı olur."),
     ),

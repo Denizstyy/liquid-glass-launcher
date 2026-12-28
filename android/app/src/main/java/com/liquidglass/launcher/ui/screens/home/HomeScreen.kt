@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.ui.screens.settings.CarefulBanner
+import com.liquidglass.launcher.data.LocalCarefulStart
 import androidx.compose.ui.platform.LocalConfiguration
 import com.liquidglass.launcher.model.People
 import com.liquidglass.launcher.ui.widgets.PeopleActions
@@ -258,6 +260,7 @@ fun HomeScreen(
         onPauseOrDispose { }
     }
     val hasNews by viewModel.hasNews.collectAsStateWithLifecycle()
+    val crashReport by viewModel.crashReport.collectAsStateWithLifecycle()
     val lockStatus by viewModel.lockStatus.collectAsStateWithLifecycle()
     val assistantState by viewModel.assistant.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -607,7 +610,10 @@ fun HomeScreen(
                                         onSuggestion = viewModel::openSuggestion,
                                         onSearch = viewModel::openSearch,
                                         onAssistant = { viewModel.openAssistant() },
-                                        banner = { UpdateBanner(update, dismissedUpdate, updateActions, Modifier.padding(top = 6.dp)) },
+                                        banner = {
+                                            val place = Modifier.padding(top = 6.dp)
+                                            if (LocalCarefulStart.current) CarefulBanner(viewModel::endCarefulStart, place) else UpdateBanner(update, dismissedUpdate, updateActions, place)
+                                        },
                                     )
                                 }
                             }
@@ -927,6 +933,7 @@ fun HomeScreen(
                             viewModel::dismissOverlay,
                             reminds = state.settings.remindTodos,
                             onRemind = viewModel::setRemindTodos,
+                            onShare = viewModel::shareText,
                         )
                         BuiltInWidgetType.PEOPLE -> PeopleSheet(
                             widget,
@@ -935,7 +942,7 @@ fun HomeScreen(
                             viewModel::dismissOverlay,
                         )
                         BuiltInWidgetType.HABITS -> HabitsSheet(widget, { viewModel.setWidgetText(widget.id, it) }, viewModel::dismissOverlay)
-                        BuiltInWidgetType.TIMETABLE -> TimetableSheet(widget, { day, written -> viewModel.setLessons(widget.id, day, written) }, viewModel::dismissOverlay)
+                        BuiltInWidgetType.TIMETABLE -> TimetableSheet(widget, { day, written -> viewModel.setLessons(widget.id, day, written) }, viewModel::dismissOverlay, state.settings.lessonReminders, viewModel::setLessonReminders, viewModel::shareText)
                         BuiltInWidgetType.COUNTDOWN ->
                             CountdownSheet(widget, { viewModel.setWidgetText(widget.id, it) }, { viewModel.setWidgetDay(widget.id, it) }, viewModel::dismissOverlay)
                         else -> Unit
@@ -1099,6 +1106,9 @@ fun HomeScreen(
                         onWallpapers = viewModel::openWallpapers,
                         onTips = viewModel::openTips,
                         onNews = { viewModel.openNews(fromSettings = true) },
+                        hasCrashReport = crashReport != null,
+                        onSendCrashReport = viewModel::sendCrashReport,
+                        onDeleteCrashReport = viewModel::forgetCrashReport,
                         onResetLayout = viewModel::requestReset,
                         onSaveBackup = viewModel::saveBackup,
                         onPickBackup = viewModel::pickBackup,
@@ -1309,7 +1319,7 @@ private fun HomeContent(
         }
         if (updateActions != null && !state.isJiggleMode) {
             val place = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp)
-            if (hasNews) NewsBanner(updateActions, place) else UpdateBanner(update, dismissedUpdate, updateActions, place)
+            if (LocalCarefulStart.current) CarefulBanner(viewModel::endCarefulStart, place) else if (hasNews) NewsBanner(updateActions, place) else UpdateBanner(update, dismissedUpdate, updateActions, place)
         }
         Row(
             modifier = Modifier
