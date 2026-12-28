@@ -107,6 +107,9 @@ fun LauncherSettingsScreen(
     onWallpapers: () -> Unit = {},
     onTips: () -> Unit = {},
     onNews: () -> Unit = {},
+    hasCrashReport: Boolean = false,
+    onSendCrashReport: () -> Unit = {},
+    onDeleteCrashReport: () -> Unit = {},
     onResetLayout: () -> Unit,
     onResetSettings: () -> Unit,
     lockPermissions: LockScreenPermissions,
@@ -647,6 +650,10 @@ fun LauncherSettingsScreen(
                     GlassActionRow("Varsayılan başlatıcı olarak ayarla", onSetDefaultLauncher, glyph = Glyph.Home)
                     GlassActionRow("İpuçları", onTips, glyph = Glyph.Sparkle)
                     GlassActionRow("Yenilikler", onNews, glyph = Glyph.Bolt)
+                    if (hasCrashReport) {
+                        GlassActionRow("Son çökme raporu", onSendCrashReport, glyph = Glyph.List, trailing = "Paylaş")
+                        GlassActionRow("Çökme raporunu sil", onDeleteCrashReport, glyph = Glyph.Trash)
+                    }
                 }
 
                 GlassSection(title = SettingsSection.BACKUP.title, modifier = place(SettingsSection.BACKUP)) {

@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.model.LessonReminders
 import com.liquidglass.tini.Words
 import com.liquidglass.launcher.model.Habits
 import com.liquidglass.launcher.model.Person
@@ -253,7 +254,7 @@ sealed interface LauncherEvent {
     data class OpenAppDetails(val app: AppInfo) : LauncherEvent
     data class ScrollToPage(val page: Int, val animate: Boolean) : LauncherEvent
     data class StartWidgetBinding(val provider: ComponentName, val page: Int, /** The widget it is for, when it is on the home screen already. */ val itemId: String? = null, /** Another app offered it. */ val request: LauncherApps.PinItemRequest? = null) : LauncherEvent
-    /** For the evening reminder; [HomeViewModel.onMayNotify] gets the answer. */
+    /** For the reminders; [HomeViewModel.onMayNotify] gets the answer. */
     data object AskToNotify : LauncherEvent
     data class ConfigureWidget(val appWidgetId: Int) : LauncherEvent
     data class WebSearch(val query: String) : LauncherEvent
@@ -318,6 +319,15 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun checkForUpdate() = container.updateManager.checkNow()
     fun downloadUpdate() = container.updateManager.download()
     val hasNews: StateFlow<Boolean> = container.updateManager.hasNews
+    /** What the last crash left behind; it goes nowhere unless the user sends it. */
+    val crashReport: StateFlow<String?> = container.crashGuard.report
+    fun forgetCrashReport() = container.crashGuard.forgetReport()
+    fun sendCrashReport() {
+        val text = crashReport.value ?: return
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Liquid Glass çökme raporu").putExtra(Intent.EXTRA_TEXT, text)
+        _events.trySend(LauncherEvent.StartIntent(Intent.createChooser(send, "Çökme raporu"), "Paylaşılacak uygulama bulunamadı"))
+    }
+    fun endCarefulStart() = container.crashGuard.tryAgain(container.appScope)
     fun closeNews() = container.updateManager.newsSeen()
     fun dismissUpdateBanner() = container.updateManager.dismissBanner()
     fun installUpdate() {
@@ -506,7 +516,27 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         when (pinned) {
             is PinnedItem.Widget -> send(LauncherEvent.StartWidgetBinding(pinned.provider, homePage(), request = pinned.request))
             is PinnedItem.Shortcut -> pinToHome(pinned.packageName, pinned.id, pinned.label, announce = false)
+            is PinnedItem.Words -> writeDown(pinned)
         }
+    }
+
+    /** At the end of the first list or note with room for it, else in a new one. */
+    private fun writeDown(new: PinnedItem.Words) {
+        val there = LayoutEngine.widgets(_uiState.value.layout).filterIsInstance<HomeItem.BuiltInWidget>()
+            .firstOrNull { it.type == new.type && it.text.length + 1 + new.text.length <= HomeItem.BuiltInWidget.MAX_NOTE }
+        if (there != null) {
+            setWidgetText(there.id, TodoList.with(there.text, new.text).trimStart())
+        } else {
+            val grid = _uiState.value.grid
+            val widget = HomeItem.BuiltInWidget(LayoutEngine.newId("widget"), new.type, spanX = minOf(4, grid.columns), spanY = minOf(2, grid.rows), text = new.text)
+            mutateLayout { LayoutEngine.placeAnywhere(it, widget, grid, homePage()) }
+            scrollToItem(widget.id)
+        }
+    }
+
+    fun shareText(text: String) {
+        val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        send(LauncherEvent.StartIntent(Intent.createChooser(share, null), "Paylaşılacak uygulama bulunamadı"))
     }
 
     private fun pinToHome(packageName: String, id: String, label: String, announce: Boolean = true) {
@@ -1915,11 +1945,25 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     // ------------------------------------------------------------------ double tap to lock
 
     fun setRemindTodos(on: Boolean) {
-        if (on && !TodoReminder.mayNotify(container.application)) send(LauncherEvent.AskToNotify) else updateSettings { it.copy(remindTodos = on) }
+        turn(on) { it.copy(remindTodos = on) }
+    }
+
+    fun setLessonReminders(which: LessonReminders) = turn(which != LessonReminders.OFF) { it.copy(lessonReminders = which) }
+
+    /** What waits for the permission to notify. */
+    private var onceAllowed: (LauncherSettings) -> LauncherSettings = { it.copy(remindTodos = true) }
+
+    private fun turn(on: Boolean, change: (LauncherSettings) -> LauncherSettings) {
+        if (on && !TodoReminder.mayNotify(container.application)) {
+            onceAllowed = change
+            send(LauncherEvent.AskToNotify)
+        } else {
+            updateSettings(change)
+        }
     }
 
     fun onMayNotify(yes: Boolean) {
-        if (yes) updateSettings { it.copy(remindTodos = true) } else send(LauncherEvent.Message("Hatırlatma için Android ayarlarından bildirim izni gerekli."))
+        if (yes) updateSettings(onceAllowed) else send(LauncherEvent.Message("Hatırlatma için Android ayarlarından bildirim izni gerekli."))
     }
 
     fun setDoubleTap(action: DoubleTapAction) {

@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.data.apps
 
+import com.liquidglass.launcher.model.BuiltInWidgetType
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Rect
@@ -22,6 +23,9 @@ sealed interface PinnedItem {
     data class Shortcut(val packageName: String, val id: String, val label: String) : PinnedItem
     /** [request] is told once the widget has its place, so that the app that offered it hears of it. */
     data class Widget(val provider: ComponentName, val request: LauncherApps.PinItemRequest? = null) : PinnedItem
+
+    /** A shared text, for a note or a to-do list. */
+    data class Words(val type: BuiltInWidgetType, val text: String) : PinnedItem
 }
 
 /** A quick action an app offers for its icon, such as "Yeni gizli sekme". */

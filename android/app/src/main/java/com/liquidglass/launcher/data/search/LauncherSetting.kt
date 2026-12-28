@@ -51,6 +51,7 @@ enum class LauncherSetting(val title: String, val section: SettingsSection, word
     DEFAULT_HOME("Varsayılan başlatıcı", SettingsSection.SYSTEM, "launcher,ana ekran uygulaması"),
     NEWS("Yenilikler", SettingsSection.SYSTEM, "sürüm notları,ne değişti,neler yeni"),
     TIPS("İpuçları", SettingsSection.SYSTEM, "nasıl yapılır,yardım,hareketler,özellikler"),
+    CRASH("Çökme raporu", SettingsSection.SYSTEM, "hata raporu,kapanıyor,çöküyor,güvenli açılış"),
     BACKUP("Yedekle ve geri yükle", SettingsSection.BACKUP, "yedekleme,önceki ana ekranlar,eski düzen"),
     RESET("Sıfırla", SettingsSection.RESET, "varsayılana dön,ayarları sıfırla"),
     ;

@@ -1,5 +1,9 @@
 package com.liquidglass.launcher
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
+import com.liquidglass.launcher.data.LocalCarefulStart
 import android.provider.ContactsContract
 import com.liquidglass.launcher.data.search.WebSearch
 import androidx.core.os.BundleCompat
@@ -148,18 +152,21 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            HomeScreen(
-                viewModel = viewModel,
-                iconCache = container.iconCache,
-                widgetHost = container.widgetHostManager,
-                onExternalEvent = ::handleEvent,
-                onWallpaperScroll = ::updateWallpaperOffset,
-                onSystemBarsLight = ::applySystemBars,
-                onGridCellSize = { w, h ->
-                    cellWidthPx = w
-                    cellHeightPx = h
-                },
-            )
+            val careful by container.crashGuard.careful.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalCarefulStart provides careful) {
+                HomeScreen(
+                    viewModel = viewModel,
+                    iconCache = container.iconCache,
+                    widgetHost = container.widgetHostManager,
+                    onExternalEvent = ::handleEvent,
+                    onWallpaperScroll = ::updateWallpaperOffset,
+                    onSystemBarsLight = ::applySystemBars,
+                    onGridCellSize = { w, h ->
+                        cellWidthPx = w
+                        cellHeightPx = h
+                    },
+                )
+            }
         }
     }
 
