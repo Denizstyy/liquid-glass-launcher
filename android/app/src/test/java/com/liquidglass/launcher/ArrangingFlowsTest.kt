@@ -206,6 +206,43 @@ class ArrangingFlowsTest : LauncherFlows() {
         assertFalse(state.isJiggleMode)
     }
 
+    @Test fun aBigFolderOpensItsAppsWithOneTap() = launcher {
+        val folder = folderOf("Oyun 1", "Oyun 2", "Oyun 3", "Oyun 4", "Notlar")
+        vm.addToHome(appOf("Oyun 5").key)
+        vm.openFolder(folder.id)
+        settle()
+        picture("folder-open")
+        tap(rule.onNodeWithText("Büyük klasör yap"))
+        assertEquals(null, state.openFolderId)
+        val big = checkNotNull(LayoutEngine.findFolder(state.layout, folder.id))
+        assertEquals(2 to 2, big.spanX to big.spanY)
+        picture("folder-big")
+        generateSequence { org.robolectric.Shadows.shadowOf(app).nextStartedActivity }.count()
+        tap(rule.onNode(androidx.compose.ui.test.hasContentDescription("Oyun 3") and androidx.compose.ui.test.SemanticsMatcher("here") { it.positionInRoot.x in 0f..393.dpPx }))
+        assertEquals(appOf("Oyun 3").packageName, org.robolectric.Shadows.shadowOf(app).nextStartedActivity?.component?.packageName)
+        assertEquals(null, state.openFolderId)
+        // Its empty places open the folder, and an icon let go over it goes in.
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("klasörü, 5", substring = true)).performTouchInput { val p = Offset(width * 0.8f, height * 0.72f); down(p); up() }
+        settle()
+        assertEquals(folder.id, state.openFolderId)
+        vm.closeFolder()
+        settle()
+        // Holding one of its icons holds the folder; letting go must not open the app.
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Oyun 1") and androidx.compose.ui.test.SemanticsMatcher("here") { it.positionInRoot.x in 0f..393.dpPx }).performTouchInput { down(center) }
+        settle()
+        rule.onRoot().performTouchInput { up() }
+        settle()
+        assertTrue(state.isJiggleMode)
+        assertEquals(null, org.robolectric.Shadows.shadowOf(app).nextStartedActivity)
+        picture("folder-big-edit")
+        vm.moveOutOfFolder(folder.id, appOf("Notlar").key)
+        settle()
+        picture("folder-big-four")
+        tap(rule.onNode(androidx.compose.ui.test.hasContentDescription("klasörü, 4", substring = true)))
+        tap(rule.onNodeWithText("Küçük klasör yap"))
+        assertEquals(1, LayoutEngine.findFolder(state.layout, folder.id)?.spanX)
+    }
+
     @Test fun pickedIconsAreDraggedTogether() = launcher {
         listOf("Oyun 1", "Oyun 2", "Oyun 3", "Notlar").forEach { vm.addToHome(appOf(it).key) }
         settle()

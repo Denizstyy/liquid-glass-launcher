@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Text
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.liquidglass.launcher.model.AppInfo
 import com.liquidglass.launcher.model.BuiltInWidgetType
 import com.liquidglass.launcher.model.SwipeDownAction
 import androidx.compose.material3.MaterialTheme
@@ -150,6 +151,7 @@ import com.liquidglass.launcher.ui.components.AppIconView
 import com.liquidglass.launcher.ui.components.ShortcutIconView
 import com.liquidglass.launcher.ui.components.BaseIconSize
 import com.liquidglass.launcher.ui.components.DoubleTapDetector
+import com.liquidglass.launcher.ui.components.BigFolderView
 import com.liquidglass.launcher.ui.components.FolderIconView
 import com.liquidglass.launcher.ui.components.FolderOverlay
 import com.liquidglass.launcher.ui.components.GlassDockView
@@ -654,6 +656,9 @@ fun HomeScreen(
                                 }
                             },
                             onRemoveFromFolder = { key -> viewModel.moveOutOfFolder(folder.id, key) },
+                            isBig = folder.big,
+                            onResize = { big: Boolean -> viewModel.resizeFolder(folder.id, big) }
+                                .takeUnless { state.settings.lockLayout || LayoutEngine.pageIndexOf(state.layout, folder.id) < 0 },
                             onAppMenu = { app ->
                                 viewModel.onHeldInPlace(DragPayload(HomeItem.App(LayoutEngine.newId("app"), app.key), DragSource.Folder(folder.id)))
                             },
@@ -1387,14 +1392,14 @@ private fun HomeItemCell(
                 opens = item is HomeItem.App || item is HomeItem.Shortcut || item is HomeItem.Folder || (item is HomeItem.BuiltInWidget && item.type != BuiltInWidgetType.MEDIA),
                 onMenu = { if (!isJiggleState.value) viewModel.onHeldInPlace(DragPayload(item, source)) },
                 // A long press that starts on a widget's button is still for the widget.
-                overButtons = item is HomeItem.BuiltInWidget,
+                overButtons = item is HomeItem.BuiltInWidget || item is HomeItem.Folder && item.big,
                 tapLabel = if (!selectable) "Aç" else if (selected) "Seçimi kaldır" else "Seç",
             ),
         contentAlignment = Alignment.Center,
     ) {
         val bounce = if (state.isJiggleMode || item is HomeItem.AndroidWidget) Modifier else Modifier.pressBounce()
         Box(Modifier.jiggle(state.isJiggleMode, item.id.hashCode()).then(bounce), contentAlignment = Alignment.Center) {
-            ItemVisual(item, state, iconSize, isMergeTarget, badge, showLabel, viewModel::openSearch, viewModel::setUpWidget)
+            ItemVisual(item, state, iconSize, isMergeTarget, badge, showLabel, viewModel::openSearch, viewModel::setUpWidget, viewModel::onAppTap)
         }
     }
 }
@@ -1417,6 +1422,7 @@ private fun ItemVisual(
     showLabel: Boolean = state.settings.showLabels,
     onOpenSearch: () -> Unit = {},
     onSetUpWidget: (HomeItem.AndroidWidget) -> Unit = {},
+    onAppTap: ((AppInfo, Rect?) -> Unit)? = null,
 ) {
     when (item) {
         is HomeItem.App -> {
@@ -1447,7 +1453,9 @@ private fun ItemVisual(
             showLabel = showLabel,
             badge = badge,
         )
-        is HomeItem.Folder -> FolderIconView(
+        is HomeItem.Folder -> if (item.big) {
+            BigFolderView(item.folder, state.apps, showLabel, onAppTap.takeUnless { state.isJiggleMode }, LocalNotificationBadges.current, isMergeTarget = isMergeTarget, badge = badge)
+        } else FolderIconView(
             folder = item.folder,
             apps = state.apps,
             iconSize = iconSize,

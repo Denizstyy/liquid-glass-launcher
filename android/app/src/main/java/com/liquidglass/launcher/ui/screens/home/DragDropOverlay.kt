@@ -217,13 +217,14 @@ fun resolveDropTarget(
         val cellW = g.width / grid.columns
         val cellH = g.height / grid.rows
         val page = layout.pages[currentPage]
-        if (!item.isWidget) {
+        if (item.spanX == 1 && item.spanY == 1 && !item.isWidget) {
             val cx = ((p.x - g.left) / cellW).toInt().coerceIn(0, grid.columns - 1)
             val cy = ((p.y - g.top) / cellH).toInt().coerceIn(0, grid.rows - 1)
             val occupant = LayoutEngine.itemAt(page.items, cx, cy, excludeId = item.id)
             if (item is HomeItem.App && (occupant is HomeItem.App || occupant is HomeItem.Folder)) {
-                val iconCenter = Offset(g.left + cellW * (cx + 0.5f), g.top + cellH * (cy + 0.42f))
-                if ((p - iconCenter).getDistance() < min(mergeRadiusPx, min(cellW, cellH) * 0.34f)) {
+                val big = occupant.spanX > 1
+                val iconCenter = Offset(g.left + cellW * (occupant.x + occupant.spanX * 0.5f), g.top + cellH * (occupant.y + occupant.spanY * if (big) 0.46f else 0.42f))
+                if ((p - iconCenter).getDistance() < if (big) min(cellW, cellH) * 0.9f else min(mergeRadiusPx, min(cellW, cellH) * 0.34f)) {
                     return DropTarget.Cell(currentPage, cx, cy, mergeWithId = occupant.id)
                 }
             }

@@ -34,7 +34,7 @@ class LayoutRandomTest {
             }
         }
         if (layout.dock.size > grid.dockCapacity) return "too many in the dock"
-        if (layout.dock.withIndex().any { (i, item) -> item.x != i || item.isWidget }) return "a disordered dock: ${layout.dock}"
+        if (layout.dock.withIndex().any { (i, item) -> item.x != i || item.isWidget || item.spanX > 1 }) return "a disordered dock: ${layout.dock}"
         if (layout.pages.isEmpty()) return "no page"
         return null
     }
@@ -68,7 +68,7 @@ class LayoutRandomTest {
                     }
                     return if (random.nextInt(4) == 0) DropTarget.Dock(random.nextInt(7)) else DropTarget.Cell(random.nextInt(layout.pages.size + 1), random.nextInt(grid.columns), random.nextInt(grid.rows))
                 }
-                when (random.nextInt(12)) {
+                when (random.nextInt(13)) {
                     0, 1 -> { val key = apps.random(random); layout = LayoutEngine.addApp(layout, key, grid, random.nextInt(layout.pages.size)); step = "add $key"; keeps = false }
                     2 -> {
                         val widget = HomeItem.BuiltInWidget(LayoutEngine.newId("w"), BuiltInWidgetType.NOTE, 0, 0, random.nextInt(1, 5), random.nextInt(1, 4))
@@ -93,6 +93,11 @@ class LayoutRandomTest {
                         val ids = items.filter { it is HomeItem.App }.shuffled(random).take(random.nextInt(1, 6)).map { it.id }
                         layout = if (random.nextBoolean()) LayoutEngine.groupIntoFolder(layout, ids) { "Ad" } ?: layout else LayoutEngine.gatherOnPage(layout, ids, random.nextInt(layout.pages.size), grid)
                         step = "group or gather $ids"; keeps = true
+                    }
+                    11 -> {
+                        val folder = items.filterIsInstance<HomeItem.Folder>().randomOrNull(random) ?: return@repeat
+                        layout = LayoutEngine.resizeFolder(layout, folder.id, random.nextInt(4) > 0, grid) ?: layout
+                        step = "resize $folder"; keeps = true
                     }
                     10 -> {
                         val page = random.nextInt(layout.pages.size)
