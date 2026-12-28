@@ -253,6 +253,8 @@ class UpdateManager(
                 }
                 verifyApk(part)?.let { return@withContext it }
                 if (!part.renameTo(target)) return@withContext "Güncelleme kaydedilemedi."
+                // Releases that were downloaded and never installed; each takes over ten megabytes.
+                dir.listFiles()?.filter { it != target }?.forEach { it.delete() }
                 null
             } catch (e: IOException) {
                 Log.w(TAG, "Update download failed", e)

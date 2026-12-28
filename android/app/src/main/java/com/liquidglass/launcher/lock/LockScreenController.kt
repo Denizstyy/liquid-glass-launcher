@@ -69,6 +69,14 @@ class LockScreenController(context: Context) {
     var enabled: Boolean = false
         private set
 
+    /**
+     * The settings were read and say no. Android restarts the service after it had to end the launcher,
+     * before they are read; giving up then would leave the phone without the glass lock screen.
+     */
+    @Volatile
+    var isKnownOff: Boolean = false
+        private set
+
     private val _permissions = MutableStateFlow(readPermissions())
     val permissions: StateFlow<LockScreenPermissions> = _permissions.asStateFlow()
 
@@ -131,6 +139,7 @@ class LockScreenController(context: Context) {
 
     suspend fun setEnabled(value: Boolean) {
         enabled = value
+        isKnownOff = !value
         withContext(Dispatchers.Main) { if (value) startService() else stopService() }
     }
 

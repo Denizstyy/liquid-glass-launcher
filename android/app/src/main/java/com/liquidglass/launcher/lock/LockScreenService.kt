@@ -77,7 +77,7 @@ class LockScreenService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (controller?.enabled == false) {
+        if (controller?.isKnownOff == true) {
             stopSelf()
             return START_NOT_STICKY
         }

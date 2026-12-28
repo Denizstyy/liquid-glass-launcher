@@ -66,7 +66,7 @@ class LockScreenActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         showOverKeyguard()
         applyIntent(intent)
-        if (!isPreview.value && !container.lockScreenController.enabled) {
+        if (!isPreview.value && container.lockScreenController.isKnownOff) {
             finish()
             return
         }

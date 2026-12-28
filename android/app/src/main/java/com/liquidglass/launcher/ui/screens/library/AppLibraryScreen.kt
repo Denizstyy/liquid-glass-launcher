@@ -233,11 +233,11 @@ private val CategoryColumns = object : GridCells {
     }
 }
 
-private fun filterSections(sections: List<AlphaSection>, filter: String): List<AlphaSection> {
+internal fun filterSections(sections: List<AlphaSection>, filter: String): List<AlphaSection> {
     val q = AppSearchEngine.normalize(filter)
     if (q.isEmpty()) return sections
     return sections.mapNotNull { section ->
-        val apps = section.apps.filter { AppSearchEngine.normalize(it.label).contains(q) }
+        val apps = section.apps.filter { q in AppSearchEngine.normalize(it.label) || q in AppSearchEngine.normalize(it.ownLabel) }
         if (apps.isEmpty()) null else section.copy(apps = apps)
     }
 }
@@ -265,7 +265,7 @@ private fun CategoryCard(group: LibraryCategory, onAppTap: (AppInfo, Rect?) -> U
                         if (apps.size <= 4) {
                             LibraryIcon(apps.getOrNull(3), cell, onAppTap, onAppLongPress)
                         } else {
-                            MiniCluster(apps.drop(3).take(4), cell, onExpand)
+                            MiniCluster(group.category.displayName, apps.drop(3).take(4), cell, onExpand)
                         }
                     }
                 }
@@ -296,12 +296,13 @@ private fun LibraryIcon(app: AppInfo?, size: Dp, onAppTap: (AppInfo, Rect?) -> U
 }
 
 @Composable
-private fun MiniCluster(apps: List<AppInfo>, size: Dp, onExpand: () -> Unit) {
+private fun MiniCluster(name: String, apps: List<AppInfo>, size: Dp, onExpand: () -> Unit) {
     val gap = size * 0.08f
     val mini = (size - gap) / 2
     Column(
         modifier = Modifier
             .size(size)
+            .semantics { contentDescription = "$name: tümünü göster" }
             .glassTapTarget(onExpand),
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
@@ -342,7 +343,7 @@ private fun AlphabeticalList(sections: List<AlphaSection>, onAppTap: (AppInfo, R
         }
         LazyColumn(state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp + keyboard, end = if (rail) RAIL_WIDTH else 0.dp)) {
             sections.forEach { section ->
-                stickyHeader(key = "h_${section.letter}") {
+                item(key = "h_${section.letter}") {
                     Text(
                         section.letter,
                         style = MaterialTheme.typography.labelLarge,
