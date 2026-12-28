@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.widgets
 
+import androidx.compose.ui.platform.LocalDensity
 import com.liquidglass.launcher.model.BuiltInWidgetType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +63,8 @@ internal fun PeopleWidget(id: String, text: String, modifier: Modifier) {
             val places = if (shown.size < columns * room && people.size < People.MAX) shown + null else shown
             val rows = places.chunked(columns)
             val place = maxHeight / rows.size
-            val face = minOf(maxWidth / columns - 14.dp, place - 26.dp).coerceIn(28.dp, 54.dp)
+            val name = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.fontSize.toDp() } * 1.5f + 6.dp
+            val face = minOf(maxWidth / columns - 14.dp, place - maxOf(26.dp, name)).coerceIn(28.dp, 54.dp)
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
                 rows.forEach { row ->
                     Row(Modifier.fillMaxWidth()) {

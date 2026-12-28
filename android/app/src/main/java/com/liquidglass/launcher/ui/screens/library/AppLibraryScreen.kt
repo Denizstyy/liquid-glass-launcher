@@ -167,7 +167,7 @@ fun AppLibraryScreen(
                         decorator = { inner ->
                             Box(contentAlignment = Alignment.CenterStart) {
                                 if (filter.isEmpty()) {
-                                    Text("Uygulama Kütüphanesi", style = MaterialTheme.typography.bodyLarge, color = style.secondaryContent)
+                                    Text("Uygulama Kütüphanesi", style = MaterialTheme.typography.bodyLarge, color = style.secondaryContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 inner()
                             }

@@ -67,7 +67,7 @@ internal fun HabitsWidget(id: String, text: String, modifier: Modifier) {
                     val done = habits.count { today in it.days }
                     val hidden = habits.size - room
                     Text(
-                        (if (done == habits.size) "Bugün hepsi tamam" else "Bugün $done / ${habits.size}") + if (hidden > 0) " · $hidden tane daha" else "",
+                        (if (done == habits.size) "Bugün hepsi tamam" else "Bugün $done / ${habits.size}") + if (hidden > 0 && counted) " · $hidden tane daha" else "",
                         color = style.accent,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,

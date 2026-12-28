@@ -68,4 +68,12 @@ class BigTextTest : LauncherFlows() {
         settle()
         listOf("Küçük 2×2", "Orta 4×2").forEach(::assertWhole)
     }
+
+    @Test fun aTodoKeepsItsNameBesideItsDay() = launcher {
+        val today = java.time.LocalDate.now()
+        val (due, _) = com.liquidglass.launcher.model.TodoList.withDue("Fizik", 5, today.plusDays(1), today)
+        add(BuiltInWidgetType.TODO, 2, "$due\nSüt al\nÇöpü at")
+        assertWhole("Fizik")
+        assertWhole("3 iş kaldı")
+    }
 }
