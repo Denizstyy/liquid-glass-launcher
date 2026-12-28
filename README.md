@@ -2,9 +2,15 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.23.0 ile gelenler
+## Android 1.24.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Uygulamanın kategorisini siz seçin.** Uygulama Kütüphanesi bir uygulamayı yanlış yere koyduysa uygulamaya uzun basın, "Kategorisini Değiştir"i seçin.
+- **"Son Yüklenenler".** Son iki haftada yüklediğiniz uygulamalar Uygulama Kütüphanesi'nin başında durur.
+- **Seçilen ikonlar birlikte sürüklenir.** Düzenleme modunda birkaç ikona dokunup birini sürükleyin; ötekiler yanına ya da aynı klasöre gelir.
+
+### 1.23.0 ile gelmişti
 
 - **Aramaya yazdığınız numara, adres ya da site hemen kullanılır.** Numara yazınca arama ve mesaj, e-posta adresi yazınca yeni e-posta, site adresi yazınca site bir dokunuşla açılır.
 - **Widget'ın ayarı yeniden açılır.** Düzenleme modunda widget'ın köşesindeki kalem; ayarı sonradan değişebilen uygulama widget'larında, Not, Geri Sayım ve Dünya saatinde görünür.

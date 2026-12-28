@@ -13,6 +13,11 @@ enum class AppCategory(val displayName: String) {
     UTILITIES("Araçlar"),
     MEDIA("Medya & Eğlence"),
     OTHER("Diğer"),
+    ;
+
+    companion object {
+        fun named(name: String?): AppCategory? = entries.firstOrNull { it.name == name }
+    }
 }
 
 /**

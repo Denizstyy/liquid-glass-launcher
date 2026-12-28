@@ -206,6 +206,46 @@ class ArrangingFlowsTest : LauncherFlows() {
         assertFalse(state.isJiggleMode)
     }
 
+    @Test fun pickedIconsAreDraggedTogether() = launcher {
+        listOf("Oyun 1", "Oyun 2", "Oyun 3", "Notlar").forEach { vm.addToHome(appOf(it).key) }
+        settle()
+        vm.enterJiggle()
+        settle()
+        val before = state.layout
+        val picked = listOf("Oyun 1", "Oyun 3", "Notlar").map(::idOf)
+        fun pick() = listOf("Oyun 1", "Oyun 3", "Notlar").forEach { tap(onScreen(it)) }
+        pick()
+        // Held, and moved to the bottom of the page.
+        drag("Oyun 3", Offset(0f, 240.dpPx)) { picture("drag-together") }
+        settle()
+        val moved = picked.map { id -> checkNotNull(LayoutEngine.findItem(state.layout, id)) }
+        val lead = moved[1]
+        assertTrue("it moved", lead.y > checkNotNull(LayoutEngine.findItem(before, picked[1])).y)
+        assertTrue("the others are next to it", moved.all { kotlin.math.abs(it.x - lead.x) + kotlin.math.abs(it.y - lead.y) <= 2 })
+        assertEquals("nothing was lost", before.pages.flatMap { it.items }.map { it.id }.toSet(), state.layout.pages.flatMap { it.items }.map { it.id }.toSet())
+        assertEquals(emptyList<String>(), state.selected)
+        tap(rule.onNodeWithText("Geri al"))
+        assertEquals(before.pages[0], state.layout.pages[0])
+    }
+
+    @Test fun pickedIconsGoIntoTheSameFolder() {
+        val grid = com.liquidglass.launcher.model.GridConfig(4, 6)
+        val a = HomeItem.App("a", "ka", 0, 0)
+        val b = HomeItem.App("b", "kb", 1, 0)
+        val c = HomeItem.App("c", "kc", 2, 0)
+        val other = HomeItem.App("d", "kd", 3, 3)
+        val layout = com.liquidglass.launcher.model.LauncherLayout(pages = listOf(com.liquidglass.launcher.model.HomePage("p", listOf(a, b, c, other))))
+        fun drop(target: DropTarget, vararg ids: String) =
+            LayoutEngine.dropTogether(layout, DragPayload(a, DragSource.Page(0)), target, ids.toList(), grid) { "Ad" }
+        val folder = drop(DropTarget.Cell(0, 3, 3, mergeWithId = "d"), "a", "b", "c")!!.pages[0].items.single() as HomeItem.Folder
+        assertEquals(listOf("kd", "ka", "kb", "kc"), folder.folder.appKeys)
+        assertEquals("onto one of themselves", listOf("kc", "ka", "kb"), drop(DropTarget.Cell(0, 2, 0, mergeWithId = "c"), "a", "b", "c")!!.pages[0].items.filterIsInstance<HomeItem.Folder>().single().folder.appKeys)
+        assertEquals("one alone", null, drop(DropTarget.Cell(0, 0, 4), "a"))
+        assertEquals("not picked", null, drop(DropTarget.Cell(0, 0, 4), "b", "c"))
+        assertEquals("the dock takes one", null, drop(DropTarget.Dock(0), "a", "b"))
+        assertEquals(4, drop(DropTarget.Cell(0, 0, 4), "a", "b", "c")!!.pages[0].items.size)
+    }
+
     @Test fun theMenuShowsWhatTheAppPosted() = launcher {
         val notes = appOf("Notlar")
         fun raw(key: String, title: String, text: String, time: Long) =

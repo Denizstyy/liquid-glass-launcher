@@ -91,7 +91,13 @@ object AppSearchEngine {
 }
 
 @Immutable
-data class LibraryCategory(val category: AppCategory, val apps: List<AppInfo>)
+data class LibraryCategory(
+    /** Null: the apps installed last, whatever their category. */
+    val category: AppCategory?,
+    val apps: List<AppInfo>,
+) {
+    val name: String get() = category?.displayName ?: "Son Yüklenenler"
+}
 
 @Immutable
 data class AlphaSection(val letter: String, val apps: List<AppInfo>)
@@ -119,7 +125,11 @@ fun turkishOrder(): Comparator<String> {
 object AppLibraryBuilder {
     private val turkish = Locale.forLanguageTag("tr-TR")
 
-    fun build(apps: List<AppInfo>): LibraryState {
+    private const val NEW_FOR_MS = 14 * 24 * 60 * 60 * 1000L
+    private const val MAX_NEW = 8
+
+    fun build(apps: List<AppInfo>, now: Long = System.currentTimeMillis()): LibraryState {
+        val new = apps.filter { !it.isPreinstalled && now - it.firstInstallTime < NEW_FOR_MS }.sortedByDescending { it.firstInstallTime }.take(MAX_NEW)
         val categories = AppCategory.entries.mapNotNull { category ->
             val inCategory = apps.filter { it.category == category }
             // Most recently updated first, like the iOS "frequently used" ordering heuristic.
@@ -130,7 +140,7 @@ object AppLibraryBuilder {
             .groupBy { sectionLetter(it.label) }
             .map { (letter, list) -> AlphaSection(letter, list) }
             .sortedWith(compareBy<AlphaSection> { if (it.letter == "#") 1 else 0 }.thenBy(turkishOrder()) { it.letter })
-        return LibraryState(categories, alphabetical)
+        return LibraryState(if (new.isEmpty()) categories else listOf(LibraryCategory(null, new)) + categories, alphabetical)
     }
 
     private fun sectionLetter(label: String): String {

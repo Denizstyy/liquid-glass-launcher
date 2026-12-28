@@ -86,7 +86,6 @@ import com.liquidglass.launcher.data.apps.AlphaSection
 import com.liquidglass.launcher.data.apps.AppSearchEngine
 import com.liquidglass.launcher.data.apps.LibraryCategory
 import com.liquidglass.launcher.data.apps.LibraryState
-import com.liquidglass.launcher.model.AppCategory
 import com.liquidglass.launcher.model.AppInfo
 import com.liquidglass.launcher.ui.components.AppIconImage
 import com.liquidglass.launcher.ui.components.AppIconView
@@ -124,9 +123,9 @@ fun AppLibraryScreen(
         // Typing a filter jumps to the A–Z list, where the filter applies.
         snapshotFlow { filterState.text.isNotEmpty() }.collect { if (it) mode = 1 }
     }
-    var expandedCategory by remember { mutableStateOf<AppCategory?>(null) }
+    var expandedCategory by remember { mutableStateOf<String?>(null) }
     // Looked up, so that the open category follows apps coming and going.
-    val expanded = expandedCategory?.let { open -> library.categories.firstOrNull { it.category == open } }
+    val expanded = expandedCategory?.let { open -> library.categories.firstOrNull { it.name == open } }
     val motion = LocalMotion.current
 
     val inView by remember(isInView) { derivedStateOf(isInView) }
@@ -194,13 +193,13 @@ fun AppLibraryScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        itemsIndexed(library.categories, key = { _, it -> it.category.name }) { index, group ->
+                        itemsIndexed(library.categories, key = { _, it -> it.name }) { index, group ->
                             Box(
                                 Modifier
                                     .animateItem()
                                     .staggeredEntrance(index, stepMs = 45),
                             ) {
-                                CategoryCard(group, onAppTap = onAppTap, onAppLongPress = onAppLongPress, onExpand = { expandedCategory = group.category })
+                                CategoryCard(group, onAppTap = onAppTap, onAppLongPress = onAppLongPress, onExpand = { expandedCategory = group.name })
                             }
                         }
                     }
@@ -265,14 +264,14 @@ private fun CategoryCard(group: LibraryCategory, onAppTap: (AppInfo, Rect?) -> U
                         if (apps.size <= 4) {
                             LibraryIcon(apps.getOrNull(3), cell, onAppTap, onAppLongPress)
                         } else {
-                            MiniCluster(group.category.displayName, apps.drop(3).take(4), cell, onExpand)
+                            MiniCluster(group.name, apps.drop(3).take(4), cell, onExpand)
                         }
                     }
                 }
             }
         }
         Spacer(Modifier.height(6.dp))
-        LauncherLabel(group.category.displayName, maxWidth = 200.dp)
+        LauncherLabel(group.name, maxWidth = 200.dp)
     }
 }
 
@@ -458,7 +457,7 @@ private fun ExpandedCategory(group: LibraryCategory, iconSize: Dp, onAppTap: (Ap
                         .padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(group.category.displayName, style = MaterialTheme.typography.headlineSmall, color = style.content, modifier = Modifier.weight(1f))
+                    Text(group.name, style = MaterialTheme.typography.headlineSmall, color = style.content, modifier = Modifier.weight(1f))
                     GlassPillButton(onClick = onClose, glyph = Glyph.Close, contentDescription = "Kapat")
                 }
                 LazyVerticalGrid(

@@ -13,7 +13,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import com.liquidglass.launcher.data.apps.AppLibraryBuilder
 import com.liquidglass.launcher.data.apps.AppSearchEngine
+import com.liquidglass.launcher.model.AppCategory
 import com.liquidglass.launcher.data.backup.PhoneBackup
 import com.liquidglass.launcher.model.GridConfig
 import com.liquidglass.launcher.model.HomeItem
@@ -56,7 +58,7 @@ class OwnAppsTest : LauncherFlows() {
         vm.closeSearch()
 
         // Neither the hidden app nor the name it was given leaves the phone with a backup.
-        vm.updateSettings { it.copy(appNames = mapOf(game.key to "Sır")) }
+        vm.updateSettings { it.copy(appNames = mapOf(game.key to "Sır"), appCategories = mapOf(game.key to "MEDIA")) }
         val backup = PhoneBackup.create(state.settings, state.layout, state.apps, "1")
         assertFalse(backup.toString().let { game.key in it || "Sır" in it })
 
@@ -92,6 +94,37 @@ class OwnAppsTest : LauncherFlows() {
         rule.onNodeWithText("Kendi adına dön: Oyun 2").performClick()
         waitFor("its own name") { state.apps[key]?.label == "Oyun 2" }
         assertTrue(state.settings.appNames.isEmpty())
+    }
+
+    @Test
+    fun anAppIsPutInAnotherCategoryAndBack() = launcher {
+        val key = appOf("Oyun 2").key
+        fun shownIn() = state.library.categories.filter { c -> c.apps.any { it.key == key } }.map { it.category }
+        assertEquals(listOf(AppCategory.GAMES), shownIn())
+        vm.showAppActions(appOf("Oyun 2"))
+        settle()
+        vm.askNewCategory(appOf("Oyun 2"))
+        settle()
+        picture("own-category")
+        onScreen("Üretkenlik").performClick()
+        waitFor("its new category") { shownIn() == listOf(AppCategory.PRODUCTIVITY) }
+        assertEquals(Overlay.None, state.overlay)
+        vm.askNewCategory(checkNotNull(state.apps[key]))
+        settle()
+        rule.onNodeWithText("Kendi kategorisine dön").performClick()
+        waitFor("its own category") { shownIn() == listOf(AppCategory.GAMES) }
+        assertTrue(state.settings.appCategories.isEmpty())
+    }
+
+    @Test
+    fun whatWasInstalledLastComesFirstInTheLibrary() = launcher {
+        val day = 24 * 60 * 60 * 1000L
+        val apps = state.allApps.mapIndexed { i, app -> app.copy(firstInstallTime = 100 * day - i * 5 * day, isPreinstalled = false) }
+        val library = AppLibraryBuilder.build(apps, now = 100 * day)
+        assertEquals("Son Yüklenenler", library.categories.first().name)
+        assertEquals(apps.take(3).map { it.key }, library.categories.first().apps.map { it.key })
+        assertTrue("what came with the phone is not new", AppLibraryBuilder.build(apps.map { it.copy(isPreinstalled = true) }, now = 100 * day).categories.none { it.category == null })
+        assertTrue(AppLibraryBuilder.build(apps, now = 200 * day).categories.none { it.category == null })
     }
 
     @Test
