@@ -68,6 +68,20 @@ class LockPrivacyTest {
         rule.onNodeWithText("Uygulama 1", substring = true).assertIsDisplayed()
     }
 
+    @Test fun aLockedAppTellsNothing() {
+        val now = System.currentTimeMillis()
+        val items = listOf("com.example.a" to "Ayşe", "10:com.example.a" to "Kopya", "com.example.b" to "Banka").mapIndexed { i, (app, title) ->
+            LockNotification("k$i", app, "Uygulama $i", title, "Gizli metin $i", now, redacted = false)
+        }
+        val settings = LauncherSettings(lockNotificationPrivacy = LockNotificationPrivacy.FULL, lockedApps = listOf("com.example.a/com.example.a.Main"))
+        val model = LockScreenModel(settings, false, NotificationsState(connected = true, lockItems = items), null, emptyMap(), false, false, false)
+        rule.setContent { LockScreen(model, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+        count("Ayşe", 0)
+        count("İçerik gizli", 1)
+        count("Kopya", 1)
+        count("Banka", 1)
+    }
+
     @Test fun onlyTheNumberIsLeft() {
         show(LockNotificationPrivacy.COUNT)
         count("Uygulama", 0)

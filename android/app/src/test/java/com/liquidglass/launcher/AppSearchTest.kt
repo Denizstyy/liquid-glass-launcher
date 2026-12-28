@@ -37,4 +37,14 @@ class AppSearchTest {
         val letters = com.liquidglass.launcher.data.apps.AppLibraryBuilder.build(apps).alphabetical.map { it.letter }
         assertEquals(listOf("C", "Ç", "I", "İ", "O", "Ö", "S", "Ş", "Ü", "Z", "#"), letters)
     }
+
+    @Test fun oneWrongLetterIsForgiven() {
+        val apps = listOf("WhatsApp", "Notlar", "Hesap Makinesi", "Harita").map { app(it) }
+        fun best(query: String) = AppSearchEngine.search(query, apps).bestMatch?.label
+        for (typed in listOf("whatsaap", "watsapp", "whaatsapp", "whtasapp", "whatzapp", "whatsappp")) assertEquals(typed, "WhatsApp", best(typed))
+        assertEquals("Hesap Makinesi", best("hesao"))
+        assertEquals("Hesap Makinesi", best("makinw"))
+        assertEquals("what is typed right comes first", "Harita", best("hari"))
+        for (typed in listOf("telefon", "xyz", "no7", "mzzz", "kamera")) assertEquals(typed, null, best(typed))
+    }
 }

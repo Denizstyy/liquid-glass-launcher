@@ -79,6 +79,7 @@ import androidx.core.graphics.drawable.toBitmap
 import com.liquidglass.launcher.data.apps.turkishOrder
 import com.liquidglass.launcher.data.widgets.LauncherWidgetHostManager
 import com.liquidglass.launcher.data.widgets.WidgetProviderEntry
+import com.liquidglass.launcher.model.AppInfo
 import com.liquidglass.launcher.model.BuiltInWidgetType
 import com.liquidglass.launcher.model.HomeItem
 import com.liquidglass.launcher.ui.components.GlassGlyph
@@ -195,14 +196,16 @@ fun WidgetPickerSheet(
     onAddAndroid: (WidgetProviderEntry) -> Unit,
     cellsOf: (WidgetProviderEntry) -> Pair<Int, Int>,
     onDismiss: () -> Unit,
+    /** Offers only the widgets of this app. */
+    of: AppInfo? = null,
 ) {
     val style = LocalGlassStyle.current
     val filterState = rememberTextFieldState()
     val filter = AppSearchEngine.normalize(filterState.text.toString())
     fun fits(vararg texts: String) = texts.any { filter in AppSearchEngine.normalize(it) }
-    val builtIn = remember(filter) { BuiltInWidgetType.entries.filter { fits(it.displayName, it.description) } }
+    val builtIn = remember(filter) { if (of != null) emptyList() else BuiltInWidgetType.entries.filter { fits(it.displayName, it.description) } }
     val grouped = remember(providers, filter) {
-        providers.filter { fits(it.appLabel, it.label) }.groupBy { it.appLabel }.entries.sortedWith(compareBy(turkishOrder()) { it.key })
+        providers.filter { (of == null || it.provider.packageName == of.packageName) && fits(it.appLabel, it.label) }.groupBy { it.appLabel }.entries.sortedWith(compareBy(turkishOrder()) { it.key })
     }
     Box(
         Modifier
@@ -225,10 +228,10 @@ fun WidgetPickerSheet(
                     Modifier.fillMaxWidth().padding(start = 22.dp, end = 14.dp, top = 16.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Widget Ekle", style = MaterialTheme.typography.headlineSmall, color = style.content, modifier = Modifier.weight(1f))
+                    Text(of?.let { "${it.label} Widget'ları" } ?: "Widget Ekle", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineSmall, color = style.content, modifier = Modifier.weight(1f))
                     GlassPillButton(onClick = onDismiss, text = "Kapat")
                 }
-                PickerSearchField(filterState, "Widget ara", "Widget ya da uygulama ara")
+                if (of == null) PickerSearchField(filterState, "Widget ara", "Widget ya da uygulama ara")
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().imePadding(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -238,7 +241,7 @@ fun WidgetPickerSheet(
                     items(builtIn, key = { "builtin_${it.name}" }) { type ->
                         BuiltInPickerCard(type, onAddBuiltIn)
                     }
-                    if (filter.isEmpty() || grouped.isNotEmpty()) item(key = "android_header") { SectionHeader("Uygulama Widget'ları") }
+                    if (of == null && (filter.isEmpty() || grouped.isNotEmpty())) item(key = "android_header") { SectionHeader("Uygulama Widget'ları") }
                     if (grouped.isEmpty() && (filter.isEmpty() || builtIn.isEmpty())) {
                         item(key = "android_empty") {
                             Text(
@@ -250,7 +253,7 @@ fun WidgetPickerSheet(
                         }
                     }
                     grouped.forEach { (appLabel, entries) ->
-                        item(key = "app_$appLabel") {
+                        if (of == null) item(key = "app_$appLabel") {
                             Text(appLabel, color = style.content, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
                         }
                         items(entries, key = { it.provider.flattenToString() }) { entry ->

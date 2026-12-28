@@ -132,7 +132,7 @@ object LayoutEngine {
      * downloaded app.
      */
     fun startingApps(apps: List<AppInfo>, preferredPackages: List<String>): List<AppInfo> {
-        val system = apps.filter { it.isPreinstalled }
+        val system = apps.filter { it.isPreinstalled && it.user == 0L }
         val chosen = LinkedHashMap<String, AppInfo>()
         for (pkg in preferredPackages) {
             if (chosen.size >= HOME_APP_COUNT) break
@@ -306,7 +306,8 @@ object LayoutEngine {
         // Newly installed apps are placed only if the user wants that; they are in the App Library anyway
         // and can be added to the home screen from there or from search.
         if (placeNew && layout.knownAppKeys.isNotEmpty()) {
-            installedOrdered.filter { it !in layout.knownAppKeys }.forEach { result = addApp(result, it, grid) }
+            // A new work profile would fill whole pages with its apps.
+            installedOrdered.filter { it !in layout.knownAppKeys && AppInfo.isOwn(it) }.forEach { result = addApp(result, it, grid) }
         }
         return if (result.knownAppKeys == installed) result else result.copy(knownAppKeys = installed)
     }

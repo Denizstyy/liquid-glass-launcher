@@ -50,9 +50,11 @@ data class LauncherSettings(
     val themeMode: GlassThemeMode = GlassThemeMode.AUTO_WALLPAPER,
     val backdropSource: BackdropSource = BackdropSource.SYSTEM_WALLPAPER,
     val enableNoise: Boolean = true,
+    val plainGlass: PlainGlass = PlainGlass.IN_BATTERY_SAVER,
     val wallpaperPermissionAsked: Boolean = false,
     /** Red count bubbles on icons; needs notification access. */
     val notificationBadges: Boolean = true,
+    val badgeStyle: BadgeStyle = BadgeStyle.NUMBER,
     /** Double tap on an empty spot of the home screen locks the phone; needs the accessibility service. */
     val doubleTapLock: Boolean = false,
     /** Liquid Glass layer shown above the system keyguard after the screen turns off. */
@@ -158,6 +160,7 @@ data class LauncherSettings(
             themeMode = d.themeMode,
             backdropSource = d.backdropSource,
             enableNoise = d.enableNoise,
+            plainGlass = d.plainGlass,
             notificationBadges = d.notificationBadges,
             motionLevel = d.motionLevel,
         )

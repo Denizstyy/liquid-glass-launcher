@@ -96,6 +96,20 @@ class UpdateManagerTest {
         assertEquals(listOf("LiquidGlassLauncher-8.apk"), dir.list()!!.toList())
     }
 
+    @Test fun aCheckWhileTheDownloadIsStillEndingIsNotDropped() {
+        val m = manager()
+        m.checkNow()
+        m.await { it is UpdateState.Available }
+        // Unconfined: runs inside the download itself, the moment it is ready.
+        scope.launch(Dispatchers.Unconfined) {
+            m.state.first { it is UpdateState.ReadyToInstall }
+            manifest = manifest.replace("\"versionCode\":7", "\"versionCode\":8")
+            m.checkNow()
+        }
+        m.download()
+        m.await { it is UpdateState.Available && it.release.versionCode == 8 }
+    }
+
     @Test fun aTapWhileTheCheckIsStillEndingDownloads() {
         val m = manager()
         // Unconfined: runs inside the check itself, the moment it shows the release.

@@ -41,6 +41,7 @@ private val TIPS: List<Pair<String, List<Tip>>> = listOf(
     "Kütüphane" to listOf(
         Tip("A–Z listesinin kenarı", "Parmağını harflerde kaydırınca o harfe atlar."),
         Tip("Son Yüklenenler", "Son iki haftada yüklenen uygulamalar en başta durur."),
+        Tip("Mavi 2 işaretli simge", "Telefonun klonladığı ikinci uygulama. Hesabı, bildirimleri ve kilidi ayrıdır."),
     ),
     "Gizlilik" to listOf(
         Tip("Simgeye basılı tut, Kişiselleştir, Kilitle", "Uygulama buradan ekran kilidiyle açılır. Bildirimden ve son uygulamalardan yine kilitsiz açılır."),

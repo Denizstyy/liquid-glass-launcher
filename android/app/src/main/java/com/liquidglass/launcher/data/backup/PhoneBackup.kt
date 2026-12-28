@@ -37,7 +37,7 @@ object PhoneBackup {
      */
     val KEYS = setOf(
         "blurIntensity", "refractionStrength", "glassAlpha", "rimIntensity", "gridPreset", "iconScale", "iconShape", "iconLook",
-        "showLabels", "iconPackPackage", "themeMode", "backdropSource", "enableNoise", "notificationBadges", "doubleTapLock",
+        "showLabels", "iconPackPackage", "themeMode", "backdropSource", "enableNoise", "plainGlass", "notificationBadges", "badgeStyle", "doubleTapLock",
         "lockScreenEnabled",
         "lockShowNotifications", "lockNotificationPrivacy", "lockShowMedia", "lockClockStyle", "lockClockFont", "lockClockSize", "lockClockLayout",
         "lockClockColor", "lockTint", "lockDim", "lockShowDate", "lockShowInfoChips", "lockShowShortcuts", "lockMessage",
@@ -82,7 +82,7 @@ object PhoneBackup {
 
         val rebuild = Rebuild(apps, pinned.mapTo(HashSet()) { it.packageName to it.shortcutId })
         val layout = rebuild.layout(backup.layout ?: throw BackupException("Bu yedekte ana ekran düzeni yok; hiçbir şey değiştirilmedi."))
-        val missing = rebuild.missing.map { backup.appNames[it] ?: it.substringBefore('/') }.distinct()
+        val missing = rebuild.missing.map { backup.appNames[it] ?: AppInfo.packageOf(it) }.distinct()
         val nothingLeft = rebuild.used.isEmpty() && missing.isNotEmpty()
 
         val text = buildString {
@@ -133,7 +133,7 @@ object PhoneBackup {
         val lostShortcuts = ArrayList<String>()
         val used = HashSet<String>()
         val missing = LinkedHashSet<String>()
-        private val byPackage = apps.values.groupBy { it.packageName }
+        private val byPackage = apps.values.groupBy { it.packageKey }
 
         fun layout(saved: JsonObject) = LauncherLayout(
             pages = BackupFormat.array(saved, "pages").filterIsInstance<JsonObject>().map { page ->
@@ -178,7 +178,7 @@ object PhoneBackup {
 
         /** The key [saved] has here; another version of an app may start from another activity. */
         private fun installed(saved: String): String? {
-            val key = saved.takeIf { it in apps } ?: byPackage[saved.substringBefore('/')]?.singleOrNull()?.key
+            val key = saved.takeIf { it in apps } ?: byPackage[AppInfo.packageKeyOf(saved)]?.singleOrNull()?.key
             if (key == null) missing += saved
             return key?.takeIf(used::add)
         }

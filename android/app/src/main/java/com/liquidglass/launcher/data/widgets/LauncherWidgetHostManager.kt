@@ -207,6 +207,14 @@ class LauncherWidgetHostManager(context: Context) {
         }.sortedWith(compareBy<WidgetProviderEntry, String>(turkishOrder()) { it.appLabel }.thenBy(turkishOrder()) { it.label })
     }
 
+    suspend fun offersWidgets(packageName: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            appWidgetManager.installedProviders.any { it.provider.packageName == packageName }
+        } catch (e: RuntimeException) {
+            false
+        }
+    }
+
     /** Whether the widget's app is on this phone. */
     fun isInstalled(provider: ComponentName): Boolean = try {
         appWidgetManager.installedProviders.any { it.provider == provider }

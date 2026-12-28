@@ -78,4 +78,25 @@ class LockedAppTest : LauncherFlows() {
         assertTrue(locked.isEmpty())
         assertEquals(Overlay.None, vm.uiState.value.overlay)
     }
+
+    @Test fun theSettingsListWhatIsLocked() = launcher {
+        shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
+        val notes = appOf("Notlar")
+        vm.openLockedApps()
+        settle()
+        rule.onNodeWithText("Kilitli uygulama yok", substring = true).assertExists()
+        vm.lockApp(notes)
+        vm.openLockedApps()
+        settle()
+        picture("locked-apps")
+        started()
+        rule.onNodeWithText("Kilidi kaldır").performClick()
+        val question = started().single()
+        assertEquals(listOf(notes.key), locked)
+        answer(question, yes = true)
+        assertTrue(locked.isEmpty())
+        assertEquals("the list stays", Overlay.LockedApps, vm.uiState.value.overlay)
+        back()
+        assertEquals(Overlay.Settings, vm.uiState.value.overlay)
+    }
 }

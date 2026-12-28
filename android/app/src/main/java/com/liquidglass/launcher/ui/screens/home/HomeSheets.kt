@@ -263,16 +263,51 @@ fun CategorySheet(app: AppInfo, isOwnChoice: Boolean, onChoose: (AppCategory?) -
 }
 
 @Composable
-fun HiddenAppsSheet(apps: List<AppInfo>, onShow: (AppInfo) -> Unit, onDismiss: () -> Unit) {
+fun HiddenAppsSheet(apps: List<AppInfo>, onShow: (AppInfo) -> Unit, onDismiss: () -> Unit) = AppsSheet(
+    title = "Gizli uygulamalar",
+    about = if (apps.isEmpty()) {
+        "Gizli uygulama yok. Gizlemek için bir uygulamaya uzun bas, Kişiselleştir'i ve Gizle'yi seç."
+    } else {
+        "Kütüphane'de ve aramada görünmezler. Bu bir kilit değildir: telefonun ayarlarında ve bildirimlerde görünmeye devam ederler."
+    },
+    apps = apps,
+    button = "Göster",
+    describe = { "${it.label} uygulamasını göster" },
+    onButton = onShow,
+    onDismiss = onDismiss,
+)
+
+@Composable
+fun LockedAppsSheet(apps: List<AppInfo>, onUnlock: (AppInfo) -> Unit, onDismiss: () -> Unit) = AppsSheet(
+    title = "Kilitli uygulamalar",
+    about = if (apps.isEmpty()) {
+        "Kilitli uygulama yok. Kilitlemek için bir uygulamaya uzun bas, Kişiselleştir'i ve Kilitle'yi seç."
+    } else {
+        "Buradan açılırken telefonun ekran kilidini sorarlar, kilit ekranında bildirimlerinin içeriği görünmez. Son uygulamalardan ve bildirimlerden sormadan açılırlar."
+    },
+    apps = apps,
+    button = "Kilidi kaldır",
+    describe = { "${it.label} uygulamasının kilidini kaldır" },
+    onButton = onUnlock,
+    onDismiss = onDismiss,
+)
+
+/** Apps with one thing to do to each. */
+@Composable
+private fun AppsSheet(
+    title: String,
+    about: String,
+    apps: List<AppInfo>,
+    button: String,
+    describe: (AppInfo) -> String,
+    onButton: (AppInfo) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val style = LocalGlassStyle.current
     GlassAlert(onDismiss) {
-        Text("Gizli uygulamalar", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
         Text(
-            if (apps.isEmpty()) {
-                "Gizli uygulama yok. Gizlemek için bir uygulamaya uzun bas ve Gizle'yi seç."
-            } else {
-                "Kütüphane'de ve aramada görünmezler. Bu bir kilit değildir: telefonun ayarlarında ve bildirimlerde görünmeye devam ederler."
-            },
+            about,
             style = MaterialTheme.typography.bodyMedium,
             color = style.secondaryContent,
             textAlign = TextAlign.Center,
@@ -288,7 +323,7 @@ fun HiddenAppsSheet(apps: List<AppInfo>, onShow: (AppInfo) -> Unit, onDismiss: (
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                 )
-                GlassPillButton(onClick = { onShow(app) }, text = "Göster", contentDescription = "${app.label} uygulamasını göster")
+                GlassPillButton(onClick = { onButton(app) }, text = button, contentDescription = describe(app))
             }
         }
         GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
@@ -438,6 +473,7 @@ interface AppActions {
     fun hide()
     fun lock()
     fun unlock()
+    fun widgets()
     fun appDetails()
     fun uninstall()
     fun dismiss()
@@ -445,7 +481,7 @@ interface AppActions {
 
 /** The menu of an app: its own shortcuts first, then what the launcher can do with it. */
 @Composable
-fun AppActionsSheet(app: AppInfo?, place: AppPlace, notifications: List<LockNotification>, shortcuts: List<AppShortcut>, actions: AppActions) {
+fun AppActionsSheet(app: AppInfo?, place: AppPlace, notifications: List<LockNotification>, shortcuts: List<AppShortcut>, hasWidgets: Boolean, actions: AppActions) {
     val style = LocalGlassStyle.current
     GlassAlert(actions::dismiss) {
         if (app == null) {
@@ -457,10 +493,18 @@ fun AppActionsSheet(app: AppInfo?, place: AppPlace, notifications: List<LockNoti
         var making by remember(app.key) { mutableStateOf(false) }
         AppIconImage(app, 56.dp)
         Text(app.label, style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        if (app.user != 0L) {
+            Text(
+                if (app.copyNumber > 0) "Uygulamanın ayrı hesaplı kopyası" else "Telefonun öteki profilinden",
+                style = MaterialTheme.typography.bodySmall,
+                color = style.secondaryContent,
+                textAlign = TextAlign.Center,
+            )
+        }
         Column {
             notifications.take(SHOWN_NOTIFICATIONS).forEach { NotificationRow(it, onOpen = { actions.openNotification(it.key) }, onClear = { actions.clearNotification(it.key) }) }
             if (notifications.isNotEmpty()) MenuDivider()
-            shortcuts.forEach { shortcut -> ShortcutRow(shortcut, onClick = { actions.openShortcut(shortcut) }, onPin = { actions.pinShortcut(shortcut) }.takeUnless { place.locked }) }
+            shortcuts.forEach { shortcut -> ShortcutRow(shortcut, onClick = { actions.openShortcut(shortcut) }, onPin = { actions.pinShortcut(shortcut) }.takeUnless { place.locked || app.user != 0L }) }
             if (shortcuts.isNotEmpty()) {
                 MenuDivider()
             }
@@ -473,6 +517,7 @@ fun AppActionsSheet(app: AppInfo?, place: AppPlace, notifications: List<LockNoti
             if (place.inFolder && !place.locked) GlassActionRow("Klasörden Çıkar", actions::takeOutOfFolder, glyph = Glyph.Minus)
             if (place.heldOnHome && !place.inFolder && !place.locked) GlassActionRow("Ana Ekrandan Kaldır", actions::removeFromHome, glyph = Glyph.Minus)
             if (place.heldOnHome && !place.locked) GlassActionRow("Ana Ekranı Düzenle", actions::editHome, glyph = Glyph.Grid)
+            if (hasWidgets && !place.locked) GlassActionRow("Widget'ları", actions::widgets, glyph = Glyph.Widget)
             if (!making) {
                 GlassActionRow("Kişiselleştir", { making = true }, glyph = Glyph.Pencil)
             } else {

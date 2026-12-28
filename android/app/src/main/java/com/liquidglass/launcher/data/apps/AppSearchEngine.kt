@@ -57,6 +57,8 @@ object AppSearchEngine {
             isSubsequence(q, label) -> 150 - label.length
             // A renamed app is still found by its own name.
             app.ownLabel != app.label && normalize(app.ownLabel).contains(q) -> 200
+            // "whatsaap": after everything that was typed right.
+            q.length >= 4 && label.split(' ', '-', '_', '.').any { startsNearly(it, q) } -> 100
             normalize(app.packageName).contains(q) -> 80
             normalize(app.category.displayName).startsWith(q) -> 40
             else -> 0
@@ -76,6 +78,17 @@ object AppSearchEngine {
         return Normalizer.normalize(lower, Normalizer.Form.NFD)
             .replace(ACCENTS, "")
             .trim()
+    }
+
+    /** Whether [word] starts with [typed] but for one letter: wrong, missing, too many, or two swapped. */
+    private fun startsNearly(word: String, typed: String): Boolean {
+        val same = word.commonPrefixWith(typed).length
+        val rest = typed.drop(same)
+        val left = word.drop(same)
+        // A single first letter in common is too little to go by.
+        if (same < 1 || left.isEmpty()) return same >= 4 && rest.length <= 1
+        return left.drop(1).startsWith(rest.drop(1)) || left.drop(1).startsWith(rest) || left.startsWith(rest.drop(1)) ||
+            rest.length >= 2 && left.length >= 2 && rest[0] == left[1] && rest[1] == left[0] && left.drop(2).startsWith(rest.drop(2))
     }
 
     private fun initials(label: String): String =

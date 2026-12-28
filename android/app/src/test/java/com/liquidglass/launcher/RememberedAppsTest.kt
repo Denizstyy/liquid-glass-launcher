@@ -2,6 +2,7 @@ package com.liquidglass.launcher
 
 import android.content.ComponentName
 import com.liquidglass.launcher.data.apps.AppRepository
+import com.liquidglass.launcher.data.apps.Profiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -21,7 +22,7 @@ import java.io.File
 class RememberedAppsTest : LauncherFlows() {
 
     private val scope = CoroutineScope(Dispatchers.Default)
-    private fun freshStart() = AppRepository(app, scope)
+    private fun freshStart() = AppRepository(app, scope, Profiles(app))
 
     @After fun stop() = scope.cancel()
 

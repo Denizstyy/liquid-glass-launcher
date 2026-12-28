@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.liquidglass.launcher.data.apps.IconCache
 import com.liquidglass.launcher.model.AppInfo
+import com.liquidglass.launcher.model.BadgeStyle
 import com.liquidglass.launcher.model.HomeItem
 import com.liquidglass.launcher.ui.glass.outline
 import com.liquidglass.launcher.ui.theme.LocalGlassStyle
@@ -173,9 +174,23 @@ fun ShortcutIconView(
     }
 }
 
+val LocalBadgeStyle = staticCompositionLocalOf { BadgeStyle.NUMBER }
+
 /** iOS-style red count bubble; "99+" beyond two digits. */
 @Composable
 fun NotificationBadge(count: Int, modifier: Modifier = Modifier) {
+    if (LocalBadgeStyle.current == BadgeStyle.DOT) {
+        Box(
+            modifier
+                // Where the middle of a number would be.
+                .size(22.dp)
+                .semantics { contentDescription = "$count bildirim" }
+                .padding(3.dp)
+                .shadow(3.dp, CircleShape)
+                .background(GlassColors.SystemRed, CircleShape),
+        )
+        return
+    }
     val text = if (count > 99) "99+" else count.toString()
     Box(
         modifier = modifier

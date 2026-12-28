@@ -19,7 +19,9 @@ import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.scale
+import com.liquidglass.launcher.AppContainer
 import com.liquidglass.launcher.LauncherApplication
+import com.liquidglass.launcher.model.AppInfo
 
 /**
  * Feeds [NotificationHub] with active notifications (badges, lock screen list) and the current
@@ -169,10 +171,11 @@ class LauncherNotificationListener : NotificationListenerService() {
         }
         val visibility = if (visibilityOverride != NO_VISIBILITY_OVERRIDE) visibilityOverride else n.visibility
         val publicExtras = n.publicVersion?.extras
+        val packageKey = AppInfo.packageKeyOf(sbn.packageName, container()?.profiles?.numberOf(sbn.user) ?: 0L)
         return RawNotification(
             key = sbn.key,
-            packageName = sbn.packageName,
-            appLabel = labelFor(sbn.packageName),
+            packageName = packageKey,
+            appLabel = labelFor(packageKey),
             title = title,
             text = text,
             postTime = sbn.postTime,
@@ -198,13 +201,14 @@ class LauncherNotificationListener : NotificationListenerService() {
         scheduleRefresh()
     }
 
-    /** The name the user gave the app, when all of the app goes by it. */
-    private fun givenName(packageName: String): String? {
-        val container = (application as? LauncherApplication)?.takeIf { it.isContainerReady }?.container ?: return null
-        return container.appRepository.state.value.apps.filter { it.packageName == packageName }.singleOrNull()?.takeIf { it.label != it.ownLabel }?.label
-    }
+    private fun container(): AppContainer? = (application as? LauncherApplication)?.takeIf { it.isContainerReady }?.container
 
-    private fun labelFor(packageName: String): String = givenName(packageName) ?: labelCache.getOrPut(packageName) {
+    /** The name the user gave the app, when all of the app goes by it; a copy goes by its number. */
+    private fun givenName(packageKey: String): String? =
+        container()?.appRepository?.state?.value?.apps?.filter { it.packageKey == packageKey }?.singleOrNull()?.takeIf { it.label != it.ownLabel || it.user != 0L }?.label
+
+    private fun labelFor(packageKey: String): String = givenName(packageKey) ?: labelCache.getOrPut(packageKey) {
+        val packageName = AppInfo.packageOf(packageKey)
         try {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
         } catch (e: PackageManager.NameNotFoundException) {
