@@ -93,6 +93,7 @@ fun LauncherSettingsScreen(
     onRequestWallpaperAccess: () -> Unit,
     onAddWidget: () -> Unit,
     onHiddenApps: () -> Unit = {},
+    onTips: () -> Unit = {},
     onResetLayout: () -> Unit,
     onResetSettings: () -> Unit,
     lockPermissions: LockScreenPermissions,
@@ -520,6 +521,7 @@ fun LauncherSettingsScreen(
 
                 GlassSection(title = SettingsSection.SYSTEM.title, modifier = place(SettingsSection.SYSTEM)) {
                     GlassActionRow("Varsayılan başlatıcı olarak ayarla", onSetDefaultLauncher, glyph = Glyph.Home)
+                    GlassActionRow("İpuçları", onTips, glyph = Glyph.Sparkle)
                 }
 
                 GlassSection(title = SettingsSection.BACKUP.title, modifier = place(SettingsSection.BACKUP)) {

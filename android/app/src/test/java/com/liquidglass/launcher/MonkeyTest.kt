@@ -1,0 +1,72 @@
+package com.liquidglass.launcher
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import com.liquidglass.launcher.ui.screens.home.LayoutEngine
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import kotlin.random.Random
+
+/** A child with the phone: touches anywhere, in any order. Nothing may crash, and no app may be on the home screen twice. */
+@RunWith(RobolectricTestRunner::class)
+class MonkeyTest : LauncherFlows() {
+
+    private fun step() {
+        repeat(4) {
+            rule.mainClock.advanceTimeBy(120)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+    }
+
+    private fun run(seed: Int, steps: Int) = launcher {
+        val random = Random(seed)
+        listOf("Oyun 1", "Oyun 2", "Oyun 3", "Notlar").forEach { vm.addToHome(appOf(it).key) }
+        settle()
+        val log = ArrayDeque<String>()
+        try {
+            repeat(steps) {
+                fun point() = Offset(random.nextFloat() * 392.dpPx, random.nextFloat() * 860.dpPx)
+                val from = point()
+                val kind = random.nextInt(10)
+                log.addLast("$kind at ${from.x.toInt()},${from.y.toInt()} with ${vm.uiState.value.overlay}, editing ${vm.uiState.value.isJiggleMode}")
+                if (log.size > 8) log.removeFirst()
+                when (kind) {
+                    in 0..3 -> rule.onRoot().performTouchInput { down(from); up() }
+                    4, 5 -> { // a hold, and perhaps a drag from there
+                        rule.onRoot().performTouchInput { down(from) }
+                        repeat(3) { step() }
+                        if (random.nextBoolean()) {
+                            val by = (point() - from) / 5f
+                            repeat(5) { rule.onRoot().performTouchInput { moveBy(by) }; rule.mainClock.advanceTimeBy(50) }
+                        }
+                        rule.onRoot().performTouchInput { up() }
+                    }
+                    6, 7 -> {
+                        val by = (point() - from) / 6f
+                        rule.onRoot().performTouchInput { down(from); repeat(6) { advanceEventTime(16); moveBy(by) }; up() }
+                    }
+                    8 -> scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+                    else -> when (random.nextInt(4)) {
+                        0 -> vm.enterJiggle()
+                        1 -> vm.openSettings()
+                        2 -> vm.openSearch()
+                        else -> vm.showAppActions(vm.uiState.value.allApps.random(random))
+                    }
+                }
+                step()
+                val layout = vm.uiState.value.layout
+                val keys = (layout.pages.flatMap { it.items } + layout.dock).flatMap { item -> LayoutEngine.keysOnHome(layout.copy(pages = listOf(layout.pages[0].copy(items = listOf(item))), dock = emptyList())) }
+                assertEquals(keys.distinct(), keys)
+            }
+        } catch (e: Throwable) {
+            throw AssertionError("seed $seed after\n${log.joinToString("\n")}", e)
+        }
+    }
+
+    @Test fun first() = run(1, 120)
+    @Test fun second() = run(2, 120)
+    @Test fun third() = run(3, 120)
+}

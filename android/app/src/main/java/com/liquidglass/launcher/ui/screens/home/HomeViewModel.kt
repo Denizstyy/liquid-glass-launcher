@@ -116,6 +116,7 @@ sealed interface Overlay {
     data class ChangeIcon(val appKey: String) : Overlay
     /** The hidden apps, to bring them back. */
     data object HiddenApps : Overlay
+    data object Tips : Overlay
     /** The order of the home pages. */
     data object Pages : Overlay
     /** The home screens the launcher remembered by itself, newest first. */
@@ -868,6 +869,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     /** Back to how the pages were when their sheet was opened. */
     fun restorePages(pages: List<HomePage>) = mutateLayout { it.copy(pages = pages) }
 
+    fun openTips() = _uiState.update { it.copy(overlay = Overlay.Tips) }
+
     fun openHiddenApps() = _uiState.update { it.copy(overlay = Overlay.HiddenApps) }
 
     fun editHome() {
@@ -1105,7 +1108,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 send(LauncherEvent.HideKeyboard)
             }
             // Asked from the settings, so "no" goes back there.
-            Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm, Overlay.HiddenApps, is Overlay.LocalBackups -> _uiState.update { it.copy(overlay = Overlay.Settings) }
+            Overlay.SettingsResetConfirm, Overlay.ResetConfirm, Overlay.ModelDeleteConfirm, is Overlay.RestoreConfirm, Overlay.HiddenApps, Overlay.Tips, is Overlay.LocalBackups -> _uiState.update { it.copy(overlay = Overlay.Settings) }
             is Overlay.ScreenLockAccess -> _uiState.update { it.copy(overlay = if (overlay.fromSettings) Overlay.Settings else Overlay.None) }
             is Overlay.AppActions -> _uiState.update { it.copy(overlay = if (overlay.fromSearch) Overlay.Search else Overlay.None) }
             else -> _uiState.update { it.copy(overlay = Overlay.None) }

@@ -173,6 +173,7 @@ import com.liquidglass.launcher.ui.glass.drawBackdrop
 import com.liquidglass.launcher.ui.screens.library.AppLibraryScreen
 import com.liquidglass.launcher.ui.screens.search.SpotlightSearchOverlay
 import com.liquidglass.launcher.ui.screens.settings.LauncherSettingsScreen
+import com.liquidglass.launcher.ui.screens.settings.TipsSheet
 import com.liquidglass.launcher.ui.theme.GlassColors
 import com.liquidglass.launcher.ui.theme.LiquidGlassTheme
 import com.liquidglass.launcher.ui.theme.LocalGlassStyle
@@ -873,6 +874,9 @@ fun HomeScreen(
                     val app = held(asked, hold = asked == null)
                     if (app != null) CategorySheet(app, app.key in state.settings.appCategories, { viewModel.changeCategory(app, it) }, viewModel::dismissOverlay)
                 }
+                AnimatedVisibility(visible = state.overlay == Overlay.Tips, enter = sheetEnter(motion), exit = sheetExit(motion)) {
+                    TipsSheet(viewModel::dismissOverlay)
+                }
                 AnimatedVisibility(
                     visible = state.overlay == Overlay.HiddenApps,
                     enter = sheetEnter(motion),
@@ -952,6 +956,7 @@ fun HomeScreen(
                         onRequestWallpaperAccess = viewModel::requestWallpaperAccess,
                         onAddWidget = viewModel::openWidgetPicker,
                         onHiddenApps = viewModel::openHiddenApps,
+                        onTips = viewModel::openTips,
                         onResetLayout = viewModel::requestReset,
                         onSaveBackup = viewModel::saveBackup,
                         onPickBackup = viewModel::pickBackup,
