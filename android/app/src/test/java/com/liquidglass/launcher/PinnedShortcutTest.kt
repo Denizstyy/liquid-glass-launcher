@@ -163,4 +163,47 @@ class PinnedShortcutTest : LauncherFlows() {
         val left = LayoutEngine.sync(state.layout, state.apps.keys.filterNot { it.startsWith("com.example.notes/") }, state.grid)
         assertTrue(LayoutEngine.shortcuts(left).isEmpty())
     }
+
+    /** A widget offered by another app: placed after a yes, and that app is told its number. */
+    @Test
+    fun aWidgetOfferedByAnAppIsPlacedAndTheAppIsTold() = launcher {
+        val provider = ComponentName("com.example.notes", "com.example.notes.List")
+        val info = android.appwidget.AppWidgetProviderInfo().apply {
+            this.provider = provider
+            minWidth = 200
+            minHeight = 100
+            org.robolectric.util.ReflectionHelpers.setField(this, "providerInfo", android.content.pm.ActivityInfo().apply { packageName = provider.packageName; name = provider.className; nonLocalizedLabel = "Son notlar"; applicationInfo = app.packageManager.getApplicationInfo(provider.packageName, 0) })
+        }
+        shadowOf(android.appwidget.AppWidgetManager.getInstance(app)).apply {
+            addInstalledProvider(info)
+            setAllowedToBindAppWidgets(true)
+        }
+        val host = org.robolectric.util.ReflectionHelpers.getField<android.appwidget.AppWidgetHost>(app.container.widgetHostManager, "host")
+        org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowAppWidgetHost>(host).setAppWidgetIdToAllocate(7)
+        var told: Int? = null
+        val type = Class.forName("android.content.pm.IPinItemRequest")
+        val answers = Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, args ->
+            when (method.name) {
+                "isValid" -> true
+                "accept" -> true.also { told = (args[0] as android.os.Bundle).getInt(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID) }
+                "getAppWidgetProviderInfo" -> info
+                "asBinder" -> android.os.Binder()
+                else -> null
+            }
+        }
+        val request = LauncherApps.PinItemRequest::class.java.getDeclaredConstructor(type, Int::class.javaPrimitiveType)
+            .apply { isAccessible = true }.newInstance(answers, LauncherApps.PinItemRequest.REQUEST_TYPE_APPWIDGET)
+        ActivityScenario.launch<PinItemActivity>(Intent(app, PinItemActivity::class.java).putExtra(LauncherApps.EXTRA_PIN_ITEM_REQUEST, request)).use {
+            settle()
+            rule.onNodeWithText("“Son notlar” ana ekrana eklensin mi?").assertExists()
+            assertEquals("not before a yes", null, told)
+            rule.onNodeWithText("Ana Ekrana Ekle").performClick()
+            settle()
+        }
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        waitFor("the widget") { LayoutEngine.widgets(state.layout).any { it is HomeItem.AndroidWidget } }
+        val widget = LayoutEngine.widgets(state.layout).filterIsInstance<HomeItem.AndroidWidget>().single()
+        assertEquals(provider.flattenToString(), widget.provider)
+        assertEquals(widget.appWidgetId, told)
+    }
 }

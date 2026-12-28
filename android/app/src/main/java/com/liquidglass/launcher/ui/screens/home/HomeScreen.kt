@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.ui.widgets.LocalWidgetText
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.liquidglass.launcher.ui.widgets.LocalAppSuggestions
 import com.liquidglass.launcher.ui.screens.settings.WhatsNewSheet
@@ -450,6 +451,7 @@ fun HomeScreen(
             LocalWidgetHost provides widgetHost,
             LocalWorldCities provides state.settings.worldCities,
             LocalAppSuggestions provides suggestions,
+            LocalWidgetText provides viewModel::setWidgetText,
             LocalNotificationHub provides viewModel.notificationHub,
             LocalBadgeStyle provides state.settings.badgeStyle,
             LocalNotificationBadges provides if (state.settings.notificationBadges) notifications.badges else emptyMap(),
@@ -886,7 +888,7 @@ fun HomeScreen(
                     }
                     val widget = held(asked, hold = asked == null)
                     when (widget?.type) {
-                        BuiltInWidgetType.NOTE -> NoteSheet(widget, { viewModel.setWidgetText(widget.id, it) }, viewModel::dismissOverlay)
+                        BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO -> NoteSheet(widget, { viewModel.setWidgetText(widget.id, it) }, viewModel::dismissOverlay)
                         BuiltInWidgetType.COUNTDOWN ->
                             CountdownSheet(widget, { viewModel.setWidgetText(widget.id, it) }, { viewModel.setWidgetDay(widget.id, it) }, viewModel::dismissOverlay)
                         else -> Unit

@@ -1,5 +1,8 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import com.liquidglass.launcher.model.TodoList
+import com.liquidglass.launcher.model.BuiltInWidgetType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,7 +81,9 @@ fun NoteSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDism
     LaunchedEffect(widget.id) { focus.requestFocus() }
     KeepTyped(text, onChange)
     GlassAlert(onDismiss) {
-        Text("Not", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        val list = widget.type == BuiltInWidgetType.TODO
+        Text(if (list) "Yapılacaklar" else "Not", style = MaterialTheme.typography.titleMedium, color = style.content, textAlign = TextAlign.Center)
+        if (list) Text("Her satıra bir iş yaz; bitince ana ekranda dokun", style = MaterialTheme.typography.bodySmall, color = style.secondaryContent, textAlign = TextAlign.Center)
         BasicTextField(
             state = text,
             lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 5, maxHeightInLines = 10),
@@ -92,8 +97,11 @@ fun NoteSheet(widget: HomeItem.BuiltInWidget, onChange: (String) -> Unit, onDism
                 .background(style.content.copy(alpha = 0.10f))
                 .padding(14.dp)
                 .focusRequester(focus)
-                .semantics { contentDescription = "Notun metni" },
+                .semantics { contentDescription = if (list) "Yapılacaklar listesi" else "Notun metni" },
         )
+        if (list && TodoList.DONE.trim() in text.text) {
+            GlassPillButton(onClick = { text.setTextAndPlaceCursorAtEnd(TodoList.withoutDone(text.text.toString())) }, text = "Bitenleri sil", modifier = Modifier.fillMaxWidth())
+        }
         GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
     }
 }

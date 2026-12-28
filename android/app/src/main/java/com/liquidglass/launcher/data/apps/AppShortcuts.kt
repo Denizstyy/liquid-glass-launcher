@@ -20,7 +20,8 @@ import kotlinx.coroutines.withContext
 /** What another app asked to put on the home screen and the user agreed to. */
 sealed interface PinnedItem {
     data class Shortcut(val packageName: String, val id: String, val label: String) : PinnedItem
-    data class Widget(val provider: ComponentName) : PinnedItem
+    /** [request] is told once the widget has its place, so that the app that offered it hears of it. */
+    data class Widget(val provider: ComponentName, val request: LauncherApps.PinItemRequest? = null) : PinnedItem
 }
 
 /** A quick action an app offers for its icon, such as "Yeni gizli sekme". */

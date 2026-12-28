@@ -15,6 +15,7 @@ enum class BuiltInWidgetType(val displayName: String, val description: String) {
     COUNTDOWN("Geri Sayım", "Seçtiğin güne kaç gün kaldığı"),
     PHONE_STATE("Telefon Durumu", "Depolama ve bellek; dokununca depolama ayarı açılır"),
     SUGGESTIONS("Öneriler", "Bu saatlerde en çok açtığın uygulamalar"),
+    TODO("Yapılacaklar", "Dokununca işaretlenen bir liste"),
     ;
 
     /** Has something of its own behind it; the others only have buttons. */
@@ -96,7 +97,7 @@ sealed interface HomeItem {
         override val y: Int = 0,
         override val spanX: Int = 4,
         override val spanY: Int = 2,
-        /** What a note says, or what a countdown is for. */
+        /** What a note says, what is on a list ([TodoList]), or what a countdown is for. */
         val text: String = "",
         /** The day of a countdown, counted from 1970. */
         val day: Long? = null,
