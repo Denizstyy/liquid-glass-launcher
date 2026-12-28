@@ -82,6 +82,13 @@ sealed interface UpdateState {
     data class Failed(val message: String, val release: ReleaseManifest? = null) : UpdateState
 }
 
+/** True on mobile data, and when Android does not say. */
+internal fun isMetered(context: Context): Boolean = try {
+    context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true
+} catch (e: RuntimeException) {
+    true
+}
+
 /** A plain HTTP GET; swapped out in tests. */
 fun interface UpdateTransport {
     /** Opens [url]; returns the body and its length (-1 when unknown). Throws IOException on failure. */
@@ -184,7 +191,7 @@ class UpdateManager(
     fun checkIfDue(autoDownload: Boolean) {
         val last = prefs.getLong(KEY_LAST_CHECK, 0L)
         if (now() - last in 0 until CHECK_INTERVAL_MS) return
-        check(autoDownload = autoDownload && !isMetered())
+        check(autoDownload = autoDownload && !isMetered(context))
     }
 
     /** The settings screen's "Şimdi denetle". */
@@ -399,12 +406,6 @@ class UpdateManager(
         is UpdateState.Installing -> s.release
         is UpdateState.Failed -> s.release
         else -> null
-    }
-
-    private fun isMetered(): Boolean = try {
-        context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true
-    } catch (e: RuntimeException) {
-        true
     }
 
     companion object {

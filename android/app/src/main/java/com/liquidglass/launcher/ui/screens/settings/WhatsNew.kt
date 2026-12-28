@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 
 /** What each release brought, newest first. A test keeps the first one at the version being built. */
 internal val NEWS: List<Pair<String, List<Tip>>> = listOf(
+    "1.46.0" to listOf(
+        Tip("Mobil veri korunur", "Tini'nin dil modeli (1,3 GB) mobil veriyle artık sormadan inmez; istersen Wi-Fi'yi bekler."),
+    ),
     "1.45.0" to listOf(
         Tip("Tini yeni ayarları öğrendi", "\"simgeleri yuvarlak yap\", \"vurgu rengini mor yap\", \"sayfa geçişi küp olsun\" de; beğenmezsen \"geri al\"."),
     ),

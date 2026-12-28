@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.update.isMetered
+import com.liquidglass.launcher.ui.screens.assistant.ModelDownload
 import com.liquidglass.launcher.model.DoubleTapAction
 import com.liquidglass.launcher.lock.TorchController
 import com.liquidglass.launcher.model.Timetable
@@ -1308,6 +1310,15 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Spotlight's "Asistana sor" row: the query becomes the first question. */
     fun askAssistantFromSearch() = openAssistant(_uiState.value.searchQuery)
+
+    val modelDownload = object : ModelDownload {
+        override val isMetered: Boolean get() = isMetered(container.application)
+
+        override fun start(overMobileData: Boolean) {
+            container.tiniModel.overMobileData = overMobileData
+            assistant.downloadModel()
+        }
+    }
 
     /** Removes Tini's model from the phone (over a gigabyte); the assistant then offers to download it again. */
     fun deleteAssistantModel() {
