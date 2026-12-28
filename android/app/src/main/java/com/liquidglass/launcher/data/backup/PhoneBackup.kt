@@ -42,7 +42,7 @@ object PhoneBackup {
         "lockShowNotifications", "lockNotificationPrivacy", "lockShowMedia", "lockClockStyle", "lockClockFont", "lockClockSize", "lockClockLayout",
         "lockClockColor", "lockTint", "lockDim", "lockShowDate", "lockShowInfoChips", "lockShowShortcuts", "lockMessage",
         "motionLevel", "pageTransition", "assistantEnabled", "tiniKeepLoaded", "autoUpdate",
-        "dockStyle", "dockIconScale", "swipeUpLibrary", "swipeDown", "autoRotate", "appNames", "appIcons", "appCategories", "lockLayout", "addNewApps", "worldCities", "searchAnswers", "searchPhoneSettings", "searchShortcuts", "searchRecents", "searchWeb",
+        "dockStyle", "dockIconScale", "swipeUpLibrary", "swipeDown", "autoRotate", "appNames", "appIcons", "appCategories", "lockLayout", "addNewApps", "remindTodos", "worldCities", "searchAnswers", "searchPhoneSettings", "searchShortcuts", "searchRecents", "searchWeb",
     )
     val LEFT_OUT = setOf("codeMode", "wallpaperPermissionAsked", "hiddenApps", "lockedApps")
 

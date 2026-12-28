@@ -51,6 +51,8 @@ data class LauncherSettings(
     val lockLayout: Boolean = false,
     /** Puts a newly installed app on the home screen. */
     val addNewApps: Boolean = false,
+    /** Tells in the evening what the to-do lists want done by the next day. */
+    val remindTodos: Boolean = false,
     /** Lets the home and lock screens turn with a phone; tablets always turn. */
     val autoRotate: Boolean = false,
     val accentColor: AccentColor = AccentColor.BLUE,

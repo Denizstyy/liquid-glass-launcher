@@ -6,7 +6,6 @@ import com.liquidglass.launcher.data.apps.Profiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -51,7 +50,10 @@ class RememberedAppsTest : LauncherFlows() {
     fun anUnreadableOrForeignListIsLeftAlone() {
         installFakeApps()
         // The launcher that started with this test reads the apps too, and would write its own list in between.
-        runBlocking { app.container.appScope.coroutineContext.job.cancelAndJoin() }
+        val started = app.container.appScope.coroutineContext.job
+        started.cancel()
+        // Some of it ends on the main thread, which joining would hold up.
+        waitFor("it to stop") { started.isCompleted }
         val file = File(app.noBackupFilesDir, "apps.json")
         val stored = file.readText()
         file.writeText(stored.dropLast(20))

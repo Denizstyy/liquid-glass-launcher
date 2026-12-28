@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.reminder.TodoReminder
 import com.liquidglass.launcher.data.search.HomeNote
 import com.liquidglass.launcher.model.FocusMode
 import android.os.SystemClock
@@ -240,6 +241,8 @@ sealed interface LauncherEvent {
     data class OpenAppDetails(val app: AppInfo) : LauncherEvent
     data class ScrollToPage(val page: Int, val animate: Boolean) : LauncherEvent
     data class StartWidgetBinding(val provider: ComponentName, val page: Int, /** The widget it is for, when it is on the home screen already. */ val itemId: String? = null, /** Another app offered it. */ val request: LauncherApps.PinItemRequest? = null) : LauncherEvent
+    /** For the evening reminder; [HomeViewModel.onMayNotify] gets the answer. */
+    data object AskToNotify : LauncherEvent
     data class ConfigureWidget(val appWidgetId: Int) : LauncherEvent
     data class WebSearch(val query: String) : LauncherEvent
     data class StoreSearch(val query: String) : LauncherEvent
@@ -1764,6 +1767,14 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun openBatteryOptimization() = send(LauncherEvent.OpenBatteryOptimization)
 
     // ------------------------------------------------------------------ double tap to lock
+
+    fun setRemindTodos(on: Boolean) {
+        if (on && !TodoReminder.mayNotify(container.application)) send(LauncherEvent.AskToNotify) else updateSettings { it.copy(remindTodos = on) }
+    }
+
+    fun onMayNotify(yes: Boolean) {
+        if (yes) updateSettings { it.copy(remindTodos = true) } else send(LauncherEvent.Message("Hatırlatma için Android ayarlarından bildirim izni gerekli."))
+    }
 
     fun setDoubleTap(action: DoubleTapAction) {
         updateSettings { it.withDoubleTap(action) }

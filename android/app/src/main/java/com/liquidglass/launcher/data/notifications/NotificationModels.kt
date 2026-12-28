@@ -119,8 +119,9 @@ object NotificationRules {
      * show their public version or are redacted, and a group summary is only shown when none
      * of its children are present (some apps post only the summary).
      */
-    fun lockItems(items: List<RawNotification>, ownPackage: String, limit: Int = 30): List<LockNotification> =
-        shown(items, ownPackage)
+    fun lockItems(items: List<RawNotification>, limit: Int = 30): List<LockNotification> =
+        // Its own too: the reminder of what is to be done. The notification of the service runs on and is secret.
+        shown(items)
             .filter { it.lockVisibility != LockVisibility.SECRET }
             .filter { it.title.isNotBlank() || it.text.isNotBlank() || it.lockVisibility == LockVisibility.PRIVATE }
             .take(limit)
@@ -144,15 +145,15 @@ object NotificationRules {
 
     /** Items for the menus of the apps on the unlocked home screen, newest first, nothing hidden. */
     fun byPackage(items: List<RawNotification>, ownPackage: String): Map<String, List<LockNotification>> =
-        shown(items, ownPackage).filter { it.title.isNotBlank() || it.text.isNotBlank() }.map { it.inFull() }.groupBy { it.packageName }
+        shown(items).filter { it.packageName != ownPackage }.filter { it.title.isNotBlank() || it.text.isNotBlank() }.map { it.inFull() }.groupBy { it.packageName }
 
     private fun RawNotification.inFull() = LockNotification(key, packageName, appLabel, title, text, postTime, redacted = false, buttons = buttons)
 
     /** Newest first, without what runs on (calls, music, downloads) and without summaries that repeat others. */
-    private fun shown(items: List<RawNotification>, ownPackage: String): Sequence<RawNotification> {
+    private fun shown(items: List<RawNotification>): Sequence<RawNotification> {
         val groupsWithChildren = items.filter { !it.isGroupSummary && it.groupKey != null }.mapNotNull { it.groupKey }.toHashSet()
         return items.asSequence()
-            .filter { it.packageName != ownPackage && !it.isOngoing && !it.isMedia }
+            .filter { !it.isOngoing && !it.isMedia }
             .filter { !(it.isGroupSummary && it.groupKey != null && it.groupKey in groupsWithChildren) }
             .sortedByDescending { it.postTime }
     }

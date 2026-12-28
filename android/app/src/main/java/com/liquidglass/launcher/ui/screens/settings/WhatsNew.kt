@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 
 /** What each release brought, newest first. A test keeps the first one at the version being built. */
 internal val NEWS: List<Pair<String, List<Tip>>> = listOf(
+    "1.52.0" to listOf(
+        Tip("Yarını hatırlat", "Yapılacaklar'ı aç, \"Yarını hatırlat\"ı aç: günü yarın olan işler akşam 19.00'da bildirilir."),
+    ),
     "1.51.0" to listOf(
         Tip("Notların aramada", "Notlar, yapılacaklar ve ders programı da aranır: \"fizik\" yaz, ödevini ve dersin gününü gör."),
     ),
