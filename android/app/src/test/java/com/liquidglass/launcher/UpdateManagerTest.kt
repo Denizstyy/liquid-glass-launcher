@@ -81,6 +81,21 @@ class UpdateManagerTest {
         again.await { it is UpdateState.ReadyToInstall }
     }
 
+    @Test fun aNewerDownloadReplacesTheOneNeverInstalled() {
+        val dir = java.io.File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "updates")
+        val m = manager()
+        m.checkNow()
+        m.await { it is UpdateState.Available }
+        m.download()
+        m.await { it is UpdateState.ReadyToInstall }
+        manifest = manifest.replace("\"versionCode\":7", "\"versionCode\":8")
+        m.checkNow()
+        m.await { it is UpdateState.Available }
+        m.download()
+        m.await { it is UpdateState.ReadyToInstall }
+        assertEquals(listOf("LiquidGlassLauncher-8.apk"), dir.list()!!.toList())
+    }
+
     @Test fun aTapWhileTheCheckIsStillEndingDownloads() {
         val m = manager()
         // Unconfined: runs inside the check itself, the moment it shows the release.

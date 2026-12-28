@@ -7,7 +7,9 @@ import com.liquidglass.launcher.lock.LockLaunchResult
 import com.liquidglass.launcher.lock.LockScreenActivity
 import com.liquidglass.launcher.lock.LockScreenController
 import com.liquidglass.launcher.lock.LockScreenService
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -70,4 +72,20 @@ class LockScreenServiceTest {
     @Test @Config(sdk = [35]) fun screenOff_api35() = scenario()
     @Test @Config(sdk = [31]) fun screenOff_api31() = scenario()
     @Test @Config(sdk = [28]) fun screenOff_api28() = scenario()
+
+    /** Android brings the service back after ending the launcher, before the settings are read. */
+    @Test @Config(sdk = [35]) fun aRestartedServiceWaitsForTheSettings() {
+        val fresh = LockScreenController(ApplicationProvider.getApplicationContext())
+        fun set(value: Boolean) {
+            // Finishes on the main thread, which is this one.
+            val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch { fresh.setEnabled(value) }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(job.isCompleted)
+        }
+        assertFalse("not read yet", fresh.isKnownOff)
+        set(true)
+        assertFalse(fresh.isKnownOff)
+        set(false)
+        assertTrue(fresh.isKnownOff)
+    }
 }

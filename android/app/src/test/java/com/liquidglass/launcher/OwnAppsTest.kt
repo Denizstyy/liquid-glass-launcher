@@ -153,4 +153,30 @@ class OwnAppsTest : LauncherFlows() {
         val again = LayoutEngine.sync(LayoutEngine.sync(start, listOf("a", "b", "c"), grid, true), listOf("a", "b", "c"), grid, true)
         assertEquals(1, again.pages.flatMap { it.items }.count { it is HomeItem.App && it.appKey == "c" })
     }
+
+    @Test
+    fun namesFollowThePhonesLanguage() = launcher {
+        val game = appOf("Oyun 1")
+        shadowOf(app.packageManager).getInternalMutablePackageInfo(game.packageName).run {
+            applicationInfo!!.nonLocalizedLabel = "Game 1"
+            activities!!.forEach { it.nonLocalizedLabel = "Game 1" }
+        }
+        val config = android.content.res.Configuration(app.resources.configuration)
+        app.onConfigurationChanged(config)
+        settle()
+        assertEquals("nothing to do yet", "Oyun 1", state.apps[game.key]?.label)
+        config.setLocale(java.util.Locale.ENGLISH.takeIf { config.locales[0].language != "en" } ?: java.util.Locale.GERMAN)
+        app.onConfigurationChanged(config)
+        waitFor("the new names") { state.apps[game.key]?.label == "Game 1" }
+    }
+
+    @Test
+    fun theLibraryFindsRenamedAppsByTheirOwnNameToo() = launcher {
+        val game = appOf("Oyun 1").copy(label = "Kart")
+        val sections = listOf(com.liquidglass.launcher.data.apps.AlphaSection("K", listOf(game)))
+        val filtered = { q: String -> com.liquidglass.launcher.ui.screens.library.filterSections(sections, q).flatMap { it.apps } }
+        assertEquals(listOf(game), filtered("kart"))
+        assertEquals(listOf(game), filtered("oyun"))
+        assertEquals(emptyList<Any>(), filtered("harita"))
+    }
 }

@@ -3,6 +3,7 @@ package com.liquidglass.launcher
 import androidx.compose.ui.graphics.toArgb
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import android.util.Log
 import com.liquidglass.launcher.ai.PhoneControls
 import com.liquidglass.launcher.ai.TiniModelStore
@@ -43,8 +44,20 @@ class LauncherApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        languages = resources.configuration.locales.toLanguageTags()
         container = AppContainer(this)
         container.start()
+    }
+
+    private var languages: String? = null
+
+    /** Apps are named in the phone's language, and the launcher often outlives a change of it. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val now = newConfig.locales.toLanguageTags()
+        if (languages == now) return
+        languages = now
+        if (::container.isInitialized) container.appScope.launch { container.appRepository.refreshAll() }
     }
 
     override fun onTrimMemory(level: Int) {
