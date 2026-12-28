@@ -305,6 +305,9 @@ private fun sample(type: BuiltInWidgetType, spanX: Int): HomeItem.BuiltInWidget 
         BuiltInWidgetType.NOTE -> widget.copy(text = "Süt, ekmek\nKitabı geri ver\n19.00 antrenman")
         BuiltInWidgetType.COUNTDOWN -> widget.copy(text = "Tatil", day = java.time.LocalDate.now().toEpochDay() + 12)
         BuiltInWidgetType.TODO -> widget.copy(text = "Ödevi bitir\nMarkete uğra\n✓ Kitabı geri ver")
+        BuiltInWidgetType.TIMETABLE -> widget.copy(
+            text = java.time.DayOfWeek.entries.joinToString("\n") { "#${it.value}\n00.00-10.00 Matematik\n10.00-13.00 Fizik\n13.00-23.59 Tarih" },
+        )
         else -> widget
     }
 }

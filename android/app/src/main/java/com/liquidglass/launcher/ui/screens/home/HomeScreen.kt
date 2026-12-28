@@ -892,6 +892,7 @@ fun HomeScreen(
                     val widget = held(asked, hold = asked == null)
                     when (widget?.type) {
                         BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO -> NoteSheet(widget, { viewModel.setWidgetText(widget.id, it) }, viewModel::dismissOverlay)
+                        BuiltInWidgetType.TIMETABLE -> TimetableSheet(widget, { day, written -> viewModel.setLessons(widget.id, day, written) }, viewModel::dismissOverlay)
                         BuiltInWidgetType.COUNTDOWN ->
                             CountdownSheet(widget, { viewModel.setWidgetText(widget.id, it) }, { viewModel.setWidgetDay(widget.id, it) }, viewModel::dismissOverlay)
                         else -> Unit

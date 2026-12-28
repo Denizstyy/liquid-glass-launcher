@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.model.Timetable
 import com.liquidglass.launcher.data.apps.AppShortcuts
 import com.liquidglass.launcher.model.AccentColor
 import android.content.pm.LauncherApps
@@ -640,7 +641,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         BuiltInWidgetType.CALENDAR ->
             send(LauncherEvent.StartIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR), "Takvim uygulaması bulunamadı"))
         BuiltInWidgetType.WORLD_CLOCK -> _uiState.update { it.copy(overlay = Overlay.WorldCities) }
-        BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
+        BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO, BuiltInWidgetType.TIMETABLE, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
         BuiltInWidgetType.PHONE_STATE -> send(LauncherEvent.StartIntent(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS), "Depolama ayarı açılamadı"))
         BuiltInWidgetType.MEDIA, BuiltInWidgetType.SUGGESTIONS -> Unit
     }
@@ -652,6 +653,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun setWidgetText(itemId: String, text: String) = mutateLayout { LayoutEngine.changeBuiltIn(it, itemId) { widget -> widget.copy(text = text) } }
+
+    fun setLessons(itemId: String, day: java.time.DayOfWeek, written: String) =
+        mutateLayout { LayoutEngine.changeBuiltIn(it, itemId) { widget -> widget.copy(text = Timetable.withDay(widget.text, day, written)) } }
 
     fun setWidgetDay(itemId: String, day: java.time.LocalDate) = mutateLayout { LayoutEngine.changeBuiltIn(it, itemId) { widget -> widget.copy(day = day.toEpochDay()) } }
 
@@ -1377,7 +1381,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         dismissOverlay()
         scrollToItem(widget.id)
         // These say nothing yet.
-        if (type == BuiltInWidgetType.NOTE || type == BuiltInWidgetType.TODO || type == BuiltInWidgetType.COUNTDOWN) _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
+        if (type == BuiltInWidgetType.NOTE || type == BuiltInWidgetType.TODO || type == BuiltInWidgetType.TIMETABLE || type == BuiltInWidgetType.COUNTDOWN) _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
     }
 
     fun requestAndroidWidget(entry: WidgetProviderEntry) {

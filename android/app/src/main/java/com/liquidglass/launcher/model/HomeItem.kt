@@ -16,6 +16,7 @@ enum class BuiltInWidgetType(val displayName: String, val description: String) {
     PHONE_STATE("Telefon Durumu", "Depolama ve bellek; dokununca depolama ayarı açılır"),
     SUGGESTIONS("Öneriler", "Bu saatlerde en çok açtığın uygulamalar"),
     TODO("Yapılacaklar", "Dokununca işaretlenen bir liste"),
+    TIMETABLE("Ders Programı", "Günün dersleri; şu anki ders ve kalan süre"),
     ;
 
     /** Has something of its own behind it; the others only have buttons. */

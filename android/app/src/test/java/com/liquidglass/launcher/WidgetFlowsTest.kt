@@ -403,4 +403,31 @@ val activity = ActivityInfo().apply {
         assertEquals(text, TodoList.toggled(text, 9))
         assertEquals("bir\n✓\n", TodoList.withoutDone(text))
     }
+
+    @Test fun aTimetableIsWrittenADayAtATime() = launcher {
+        vm.addBuiltInWidget(BuiltInWidgetType.TIMETABLE, 4, 2)
+        settle()
+        fun day(name: String) {
+            rule.onNodeWithContentDescription(name).performTouchInput { down(center); up() }
+            settle()
+        }
+        day("Pazartesi")
+        rule.onNodeWithContentDescription("Günün dersleri").performTextInput("00.00 Matematik\n23.59 Fizik")
+        day("Cuma")
+        rule.onNodeWithContentDescription("Günün dersleri").performTextInput("10.00 Tarih")
+        day("Pazartesi")
+        rule.onNodeWithText("00.00 Matematik", substring = true).assertExists()
+        picture("timetable-sheet")
+        vm.dismissOverlay()
+        settle()
+        assertEquals("#1\n00.00 Matematik\n23.59 Fizik\n#5\n10.00 Tarih", widget(BuiltInWidgetType.TIMETABLE).text)
+        val today = java.time.LocalDate.now().dayOfWeek
+        vm.setLessons(widget(BuiltInWidgetType.TIMETABLE).id, today, "00.00 Matematik\n23.59 Fizik\nKitabı geri ver")
+        settle()
+        rule.onNodeWithText("bitmesine", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        picture("timetable")
+        vm.resizeWidget(widget(BuiltInWidgetType.TIMETABLE).id, 2, 1)
+        settle()
+        picture("timetable-small")
+    }
 }
