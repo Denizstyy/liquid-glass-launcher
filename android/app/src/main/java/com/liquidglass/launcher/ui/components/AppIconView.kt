@@ -146,7 +146,8 @@ fun ShortcutIconView(
     val cache = LocalIconCache.current
     val shape by cache.shape.collectAsState()
     val px = with(LocalDensity.current) { iconSize.roundToPx() }
-    val icon by produceState<ImageBitmap?>(null, item.shortcutId, item.packageName, px, shape) { value = cache.shortcutIcon(item, px) }
+    val epoch by cache.epoch.collectAsState()
+    val icon by produceState<ImageBitmap?>(null, item.shortcutId, item.packageName, px, epoch) { value = cache.shortcutIcon(item, px) }
     Column(
         modifier = modifier.semantics { contentDescription = "${item.label} kısayolu" },
         horizontalAlignment = Alignment.CenterHorizontally,

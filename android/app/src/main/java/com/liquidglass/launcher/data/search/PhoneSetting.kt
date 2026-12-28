@@ -34,27 +34,30 @@ enum class PhoneSetting(val title: String, val action: String?, words: String) {
 
     private val names = (listOf(title) + words.split(',')).map(AppSearchEngine::normalize)
 
-    /** Higher is better, 0 for no match. Only starts of names and words count: a page is not worth a loose guess. */
-    private fun score(q: String): Int = names.mapIndexed { i, name ->
-        val base = if (i == 0) 10 else 0
-        when {
-            name == q -> base + 30
-            name.startsWith(q) -> base + 20
-            name.split(' ').any { it.startsWith(q) } -> base + 10
-            else -> 0
-        }
-    }.max()
-
     companion object {
         private const val MAX_RESULTS = 3
 
-        fun search(query: String): List<PhoneSetting> {
-            // "wifi ayarları" and "wifi" mean the same page.
-            val whole = AppSearchEngine.normalize(query)
-            val q = whole.replace(Regex("(?<=\\S) ayar(lar)?i?$"), "")
-            if (q.length < 2) return emptyList()
-            return entries.map { it to maxOf(it.score(q), it.score(whole)) }.filter { it.second > 0 }
-                .sortedByDescending { it.second }.take(MAX_RESULTS).map { it.first }
-        }
+        fun search(query: String): List<PhoneSetting> = searchNames(entries, query, MAX_RESULTS) { it.names }
     }
+}
+
+/** Higher is better, 0 for no match. Only starts of names and words count: a page is not worth a loose guess. */
+private fun score(names: List<String>, q: String): Int = names.mapIndexed { i, name ->
+    val base = if (i == 0) 10 else 0
+    when {
+        name == q -> base + 30
+        name.startsWith(q) -> base + 20
+        name.split(' ').any { it.startsWith(q) } -> base + 10
+        else -> 0
+    }
+}.max()
+
+/** The best [limit] of [all] for [query]; the first of an entry's names is its title. */
+internal fun <T> searchNames(all: List<T>, query: String, limit: Int, names: (T) -> List<String>): List<T> {
+    // "wifi ayarları" and "wifi" mean the same page.
+    val whole = AppSearchEngine.normalize(query)
+    val q = whole.replace(Regex("(?<=\\S) ayar(lar)?i?$"), "")
+    if (q.length < 2) return emptyList()
+    return all.map { it to maxOf(score(names(it), q), score(names(it), whole)) }.filter { it.second > 0 }
+        .sortedByDescending { it.second }.take(limit).map { it.first }
 }

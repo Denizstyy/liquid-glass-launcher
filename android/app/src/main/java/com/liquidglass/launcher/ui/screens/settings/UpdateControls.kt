@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.screens.settings
 
+import com.liquidglass.launcher.data.search.SettingsSection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,9 +58,9 @@ fun UpdateState.describe(): String = when (this) {
 }
 
 @Composable
-fun UpdateSection(state: UpdateState, autoUpdate: Boolean, onAutoUpdate: (Boolean) -> Unit, actions: UpdateActions) {
+fun UpdateSection(state: UpdateState, autoUpdate: Boolean, onAutoUpdate: (Boolean) -> Unit, actions: UpdateActions, modifier: Modifier = Modifier) {
     val style = LocalGlassStyle.current
-    GlassSection(title = "Güncellemeler") {
+    GlassSection(title = SettingsSection.UPDATES.title, modifier = modifier) {
         GlassSwitchRow(
             label = "Otomatik güncelle",
             subtitle = "Yeni sürümü kendisi bulur, Wi-Fi'da indirir. Yüklemeden önce onayın istenir.",

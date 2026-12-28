@@ -36,7 +36,7 @@ object PhoneBackup {
      * already asked for a permission, and the hidden apps: people may pass the file on. A new setting has to be added to one of the two; a test reminds.
      */
     val KEYS = setOf(
-        "blurIntensity", "refractionStrength", "glassAlpha", "rimIntensity", "gridPreset", "iconScale", "iconShape",
+        "blurIntensity", "refractionStrength", "glassAlpha", "rimIntensity", "gridPreset", "iconScale", "iconShape", "iconLook",
         "showLabels", "iconPackPackage", "themeMode", "backdropSource", "enableNoise", "notificationBadges", "doubleTapLock",
         "lockScreenEnabled",
         "lockShowNotifications", "lockNotificationPrivacy", "lockShowMedia", "lockClockStyle", "lockClockFont", "lockClockSize", "lockClockLayout",

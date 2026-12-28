@@ -19,6 +19,8 @@ data class LauncherSettings(
     val iconScale: Float = 1f,
     /** Outline every icon and folder tile is cut to. */
     val iconShape: IconShape = IconShape.SQUIRCLE,
+    /** What the icons are painted with. */
+    val iconLook: IconLook = IconLook.COLOR,
     val showLabels: Boolean = true,
     val iconPackPackage: String? = null,
     val dockStyle: DockStyle = DockStyle.FLOATING,
@@ -141,6 +143,7 @@ data class LauncherSettings(
             rimIntensity = d.rimIntensity,
             iconScale = d.iconScale,
             iconShape = d.iconShape,
+            iconLook = d.iconLook,
             showLabels = d.showLabels,
             dockStyle = d.dockStyle,
             dockIconScale = d.dockIconScale,
@@ -173,6 +176,14 @@ enum class IconShape(val displayName: String) {
     CIRCLE("Yuvarlak"),
     SQUARE("Kare"),
     TEARDROP("Damla"),
+}
+
+@Serializable
+enum class IconLook(val displayName: String) {
+    COLOR("Renkli"),
+    DARK("Koyu"),
+    CLEAR("Saydam"),
+    TINTED("Tonlu"),
 }
 
 /** What the dock stands on. */

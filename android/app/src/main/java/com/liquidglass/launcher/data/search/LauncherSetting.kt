@@ -1,0 +1,58 @@
+package com.liquidglass.launcher.data.search
+
+import com.liquidglass.launcher.data.apps.AppSearchEngine
+
+/** The parts of the launcher's settings, in the order they are shown. */
+enum class SettingsSection(val title: String) {
+    GLASS("Cam Efekti"),
+    LOOK("Görünüm"),
+    HOME("Ana Ekran"),
+    DOCK("Dock"),
+    SEARCH("Arama"),
+    LOCK("Kilit Ekranı"),
+    ICON_PACK("İkon Paketi"),
+    MOTION("Hareket"),
+    TINI("Tini AI"),
+    UPDATES("Güncellemeler"),
+    SYSTEM("Sistem"),
+    BACKUP("Yedekleme"),
+    RESET("Sıfırlama"),
+}
+
+/** The launcher's own settings as search finds them; [words] are further names people use. */
+enum class LauncherSetting(val title: String, val section: SettingsSection, words: String) {
+    BLUR("Bulanıklık ve cam yoğunluğu", SettingsSection.GLASS, "cam,saydamlık,kırılma,kenar parlaklığı,gürültü"),
+    THEME("Koyu ve açık cam", SettingsSection.LOOK, "tema,karanlık mod,koyu tema,açık tema,görünüm"),
+    WALLPAPER("Duvar kağıdı", SettingsSection.LOOK, "arka plan,aurora"),
+    GRID("Izgara", SettingsSection.HOME, "sütun,satır,ana ekran düzeni,simge sayısı"),
+    ICON_SIZE("İkon boyutu", SettingsSection.HOME, "simge boyutu,büyük ikon,küçük ikon"),
+    ICON_LOOK("İkon görünümü", SettingsSection.HOME, "simge rengi,koyu ikon,saydam ikon,tonlu ikon,renkli ikon"),
+    ICON_SHAPE("İkon şekli", SettingsSection.HOME, "simge şekli,yuvarlak,kare,damla"),
+    LABELS("Uygulama etiketleri", SettingsSection.HOME, "uygulama adları,yazıları gizle,isimler"),
+    BADGES("Bildirim rozetleri", SettingsSection.HOME, "bildirim sayısı,okunmamış"),
+    DOUBLE_TAP("Çift dokunup kilitle", SettingsSection.HOME, "iki kez dokun,ekranı kapat"),
+    SWIPES("Kaydırma hareketleri", SettingsSection.HOME, "aşağı kaydırınca,yukarı kaydırınca"),
+    LOCK_LAYOUT("Düzeni kilitle", SettingsSection.HOME, "simgeleri kilitle,taşımayı engelle"),
+    ROTATE("Ekranı döndür", SettingsSection.HOME, "yan ekran,yatay"),
+    HIDDEN("Gizli uygulamalar", SettingsSection.HOME, "uygulama gizle"),
+    WIDGETS("Widget ekle", SettingsSection.HOME, "araç ekle"),
+    DOCK("Dock", SettingsSection.DOCK, "alt çubuk,dock ikon boyutu"),
+    SEARCH("Arama ayarları", SettingsSection.SEARCH, "hesap,birim çevirme,son kullanılanlar,web araması"),
+    LOCK_SCREEN("Kilit ekranı", SettingsSection.LOCK, "saat yazı tipi,kilit mesajı,kilit bildirimleri"),
+    ICON_PACK("İkon paketi", SettingsSection.ICON_PACK, "simge paketi"),
+    MOTION("Animasyonlar", SettingsSection.MOTION, "hareket,geçişler"),
+    TINI("Tini AI", SettingsSection.TINI, "asistan,yapay zeka,model"),
+    UPDATES("Güncellemeler", SettingsSection.UPDATES, "yeni sürüm,sürüm"),
+    DEFAULT_HOME("Varsayılan başlatıcı", SettingsSection.SYSTEM, "launcher,ana ekran uygulaması"),
+    BACKUP("Yedekle ve geri yükle", SettingsSection.BACKUP, "yedekleme,önceki ana ekranlar,eski düzen"),
+    RESET("Sıfırla", SettingsSection.RESET, "varsayılana dön,ayarları sıfırla"),
+    ;
+
+    private val names = (listOf(title) + words.split(',')).map(AppSearchEngine::normalize)
+
+    companion object {
+        private const val MAX_RESULTS = 3
+
+        fun search(query: String): List<LauncherSetting> = searchNames(entries, query, MAX_RESULTS) { it.names }
+    }
+}

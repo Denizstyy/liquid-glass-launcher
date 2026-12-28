@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.liquidglass.launcher.data.apps.SearchResults
+import com.liquidglass.launcher.data.search.LauncherSetting
 import com.liquidglass.launcher.data.search.PhoneSetting
 import com.liquidglass.launcher.data.search.SearchAnswer
 import com.liquidglass.launcher.model.AppInfo
@@ -102,6 +103,7 @@ fun SpotlightSearchOverlay(
     webEnabled: Boolean = true,
     onCopyAnswer: (SearchAnswer) -> Unit = {},
     onPhoneSetting: (PhoneSetting) -> Unit = {},
+    onLauncherSetting: (LauncherSetting) -> Unit = {},
     assistantEnabled: Boolean = false,
     onAskAssistant: () -> Unit = {},
     onOpenAssistant: () -> Unit = {},
@@ -280,8 +282,15 @@ fun SpotlightSearchOverlay(
                     }
                     if (results.phoneSettings.isNotEmpty()) {
                         item(key = "settings") {
-                            GlassSection(title = "Ayarlar", modifier = Modifier.animateItem()) {
+                            GlassSection(title = "Telefon Ayarları", modifier = Modifier.animateItem()) {
                                 results.phoneSettings.forEach { GlassActionRow(label = it.title, onClick = { onPhoneSetting(it) }, glyph = Glyph.Gear) }
+                            }
+                        }
+                    }
+                    if (results.launcherSettings.isNotEmpty()) {
+                        item(key = "launcher") {
+                            GlassSection(title = "Liquid Glass Ayarları", modifier = Modifier.animateItem()) {
+                                results.launcherSettings.forEach { GlassActionRow(label = it.title, onClick = { onLauncherSetting(it) }, glyph = Glyph.Gear, trailing = it.section.title) }
                             }
                         }
                     }
