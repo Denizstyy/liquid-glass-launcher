@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ui.theme
 
+import android.os.Build
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -9,9 +10,13 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.liquidglass.launcher.model.AccentColor
 import com.liquidglass.launcher.model.GlassThemeMode
+import com.liquidglass.launcher.model.hexColorArgb
 import com.liquidglass.launcher.model.LabelColor
 import com.liquidglass.launcher.model.LauncherSettings
 import com.liquidglass.launcher.model.PlainGlass
@@ -97,11 +102,23 @@ fun resolveGlassStyle(settings: LauncherSettings, palette: WallpaperPalette, acc
     )
 }
 
+/** Android 12 and later make a palette from the wallpaper; the launcher's blue stands in before that. */
+@Composable
+private fun accentOf(chosen: AccentColor): Color {
+    val hex = chosen.hex
+    return when {
+        hex != null -> Color(hexColorArgb(hex, GlassColors.SystemBlue.toArgb()))
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> colorResource(android.R.color.system_accent1_500)
+        else -> GlassColors.SystemBlue
+    }
+}
+
 @Composable
 fun LiquidGlassTheme(
     settings: LauncherSettings,
     palette: WallpaperPalette,
-    accent: Color = GlassColors.SystemBlue,
+    /** Null: the colour chosen in [settings]. */
+    accent: Color? = null,
     content: @Composable () -> Unit,
 ) {
     val plain = when (settings.plainGlass) {
@@ -109,7 +126,8 @@ fun LiquidGlassTheme(
         PlainGlass.NEVER -> false
         PlainGlass.IN_BATTERY_SAVER -> rememberBatterySaver()
     }
-    val style = remember(settings, palette, accent, plain) { resolveGlassStyle(settings, palette, accent, plain) }
+    val shownAccent = accent ?: accentOf(settings.accentColor)
+    val style = remember(settings, palette, shownAccent, plain) { resolveGlassStyle(settings, palette, shownAccent, plain) }
     // A new scheme redraws every text under it, so it is made only when its colours change.
     val colors = remember(style.isLight, style.accent) {
         if (style.isLight) {

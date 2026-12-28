@@ -23,6 +23,7 @@ enum class SettingsSection(val title: String) {
 enum class LauncherSetting(val title: String, val section: SettingsSection, words: String) {
     BLUR("Bulanıklık ve cam yoğunluğu", SettingsSection.GLASS, "cam,saydamlık,kırılma,kenar parlaklığı,gürültü"),
     THEME("Koyu ve açık cam", SettingsSection.LOOK, "tema,karanlık mod,koyu tema,açık tema,görünüm"),
+    ACCENT("Vurgu rengi", SettingsSection.LOOK, "renk,düğme rengi,mavi,mor,yeşil,material you"),
     WALLPAPER("Duvar kağıdı", SettingsSection.LOOK, "arka plan,aurora"),
     GRID("Izgara", SettingsSection.HOME, "sütun,satır,ana ekran düzeni,simge sayısı"),
     ICON_SIZE("İkon boyutu", SettingsSection.HOME, "simge boyutu,büyük ikon,küçük ikon"),
@@ -42,7 +43,7 @@ enum class LauncherSetting(val title: String, val section: SettingsSection, word
     SEARCH("Arama ayarları", SettingsSection.SEARCH, "hesap,birim çevirme,son kullanılanlar,web araması"),
     LOCK_SCREEN("Kilit ekranı", SettingsSection.LOCK, "saat yazı tipi,kilit mesajı,kilit bildirimleri"),
     ICON_PACK("İkon paketi", SettingsSection.ICON_PACK, "simge paketi"),
-    MOTION("Animasyonlar", SettingsSection.MOTION, "hareket,geçişler"),
+    MOTION("Animasyonlar", SettingsSection.MOTION, "hareket,geçişler,sayfa geçişi,küp"),
     TINI("Tini AI", SettingsSection.TINI, "asistan,yapay zeka,model"),
     UPDATES("Güncellemeler", SettingsSection.UPDATES, "yeni sürüm,sürüm"),
     DEFAULT_HOME("Varsayılan başlatıcı", SettingsSection.SYSTEM, "launcher,ana ekran uygulaması"),

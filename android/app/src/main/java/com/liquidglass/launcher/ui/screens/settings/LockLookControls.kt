@@ -164,7 +164,7 @@ private fun Label(text: String) {
 
 /** Color dots; [selected] may also be a custom color, shown as an extra dot at the end. */
 @Composable
-private fun SwatchRow(
+internal fun SwatchRow(
     swatches: List<Pair<String, String>>,
     selected: String?,
     noneLabel: String?,
@@ -196,12 +196,15 @@ private fun SwatchRow(
         val entries = swatches + listOfNotNull(custom?.let { "Özel renk $it" to it })
         entries.forEach { (name, hex) ->
             val isSelected = hex.equals(selected, ignoreCase = true)
+            val color = Color(hexColorArgb(hex, 0xFFFFFFFF.toInt()))
+            // A ring in the dot's own colour would not show.
+            val ring = if (color == style.accent) style.content else style.accent
             Box(
                 Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .background(Color(hexColorArgb(hex, 0xFFFFFFFF.toInt())))
-                    .border(if (isSelected) 3.dp else 1.dp, if (isSelected) style.accent else style.content.copy(alpha = 0.25f), CircleShape)
+                    .background(color)
+                    .border(if (isSelected) 3.dp else 1.dp, if (isSelected) ring else style.content.copy(alpha = 0.25f), CircleShape)
                     .clickable { onSelect(hex) }
                     .semantics {
                         contentDescription = name

@@ -776,7 +776,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun removeFromHome(itemId: String) {
         val before = _uiState.value.layout
         val item = LayoutEngine.findItem(before, itemId)
-        commitLayout(LayoutEngine.removeItem(before, itemId), release = false)
+        val without = LayoutEngine.removeItem(before, itemId)
+        commitLayout(if (_uiState.value.isJiggleMode) without else LayoutEngine.removeEmptyPages(without), release = false)
         if (item != null) offerUndo(listOf(item), before, removedText(item))
         dismissOverlay()
     }
@@ -825,8 +826,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val now = _uiState.value.layout
         fun pageOf(item: HomeItem): Int? =
             if (undone.before.dock.any { it.id == item.id }) null else LayoutEngine.pageIndexOf(undone.before, item.id).let { if (it < 0) homePage() else it }
-        if (now == undone.after) {
-            commitLayout(undone.before)
+        // Edit mode keeps an empty page at the end, and takes it away when it is left.
+        if (LayoutEngine.removeEmptyPages(now) == LayoutEngine.removeEmptyPages(undone.after)) {
+            commitLayout(if (_uiState.value.isJiggleMode) undone.before else LayoutEngine.removeEmptyPages(undone.before))
         } else {
             // Something else changed meanwhile, and stays. What was only moved can't be told apart from it.
             if (undone.items.isEmpty()) send(LauncherEvent.Message("Ana ekran bu arada değişti; geri alınamadı"))
