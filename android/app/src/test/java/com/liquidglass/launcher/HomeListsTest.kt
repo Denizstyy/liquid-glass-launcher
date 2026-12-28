@@ -62,4 +62,26 @@ class HomeListsTest {
             .forEach { (said, mode) -> assertEquals(said, mode, HomeLists.focusAsked(said)) }
         listOf("odaklanamıyorum", "yazılım modunu aç", "odak modu nedir").forEach { assertNull(it, HomeLists.focusAsked(it)) }
     }
+
+    @Test fun habitsAreToldAndMarked() {
+        val today = now.toLocalDate().toEpochDay()
+        val habits = HomeItem.BuiltInWidget(id = "h", x = 0, y = 0, spanX = 4, spanY = 2, type = BuiltInWidgetType.HABITS, text = "Su iç\t${today - 1},${today - 2}\nKitap oku\t$today")
+        assertEquals("Alışkanlıkların: Su iç (bugün daha yapılmadı, 2 gün üst üste), Kitap oku (bugün tamam).", ask("Alışkanlıklarım neler?", habits)?.text)
+        assertEquals(0, ask("su iç alışkanlığını yaptım", habits)?.habit)
+        assertEquals("Su iç", com.liquidglass.launcher.model.Habits.parse(com.liquidglass.launcher.model.Habits.done(habits.text, 0, today)).first { it.streak(today) == 3 }.name)
+        assertNull(ask("kitap oku alışkanlığını işaretle", habits)?.habit)
+        assertNull(ask("kitap okudum", habits))
+        assertTrue("widget'ını ekleyip" in ask("alışkanlıklarım", todo)!!.text)
+    }
+
+    @Test fun peopleOfTheHomeScreenAreCalledByName() {
+        val people = HomeItem.BuiltInWidget(id = "k", x = 0, y = 0, spanX = 4, spanY = 2, type = BuiltInWidgetType.PEOPLE, text = "Anne\t1\nAli Kaya\t2\nAliye\t3\nAyşe Işık\t4\nAyşe Demir\t5")
+        fun called(who: String) = com.liquidglass.launcher.data.search.HomeNote.called(who, listOf(people)).map { it.number }
+        assertEquals(listOf("1"), called("annemi"))
+        assertEquals(listOf("2"), called("Ali'yi"))
+        assertEquals(listOf("3"), called("aliyeyi"))
+        assertEquals(listOf("4", "5"), called("Ayşe"))
+        assertEquals(listOf("4"), called("ayse isik"))
+        assertEquals(emptyList<String>(), called("Mehmet"))
+    }
 }

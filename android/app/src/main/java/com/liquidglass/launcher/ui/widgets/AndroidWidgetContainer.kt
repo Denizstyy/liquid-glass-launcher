@@ -310,6 +310,7 @@ private fun sample(type: BuiltInWidgetType, spanX: Int): HomeItem.BuiltInWidget 
         BuiltInWidgetType.NOTE -> widget.copy(text = "Süt, ekmek\nKitabı geri ver\n19.00 antrenman")
         BuiltInWidgetType.COUNTDOWN -> widget.copy(text = "Tatil", day = java.time.LocalDate.now().toEpochDay() + 12)
         BuiltInWidgetType.TODO -> widget.copy(text = "Ödevi bitir\nMarkete uğra\n✓ Kitabı geri ver")
+        BuiltInWidgetType.PEOPLE -> widget.copy(text = "Anne\t1\nAli Kaya\t2\nZeynep\t3")
         BuiltInWidgetType.HABITS -> java.time.LocalDate.now().toEpochDay().let { today ->
             widget.copy(text = "Kitap oku\t$today,${today - 1},${today - 2},${today - 3}\nSu iç\t${today - 1},${today - 2}\nYürüyüş")
         }

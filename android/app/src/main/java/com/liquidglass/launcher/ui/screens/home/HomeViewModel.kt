@@ -1,5 +1,9 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.model.Habits
+import com.liquidglass.launcher.model.Person
+import com.liquidglass.launcher.model.People
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import com.liquidglass.launcher.model.StudyTime
 import com.liquidglass.launcher.model.BackdropSource
 import com.liquidglass.launcher.customize.GlassWallpaper
@@ -272,6 +276,7 @@ sealed interface LauncherEvent {
     data class SaveBackupAs(val fileName: String) : LauncherEvent
     data object PickBackup : LauncherEvent
     data object PickIconPicture : LauncherEvent
+    data object PickPerson : LauncherEvent
 }
 
 /**
@@ -331,7 +336,21 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     /** What the phone lets Tini do, and what the home screen adds to it. */
     private val homeControls = object : DeviceControls {
+        private fun call(command: DeviceCommand.Call): ControlResult? {
+            val people = HomeNote.called(command.who, LayoutEngine.widgets(_uiState.value.layout))
+            return when (people.size) {
+                0 -> container.phoneControls.run(command)
+                1 -> {
+                    val person = people.single()
+                    viewModelScope.launch { callPerson(person) }
+                    ControlResult("${person.name} için telefonu açtım; aramak için yeşil düğmeye bas.")
+                }
+                else -> ControlResult("Hangisi: ${people.joinToString(", ") { it.name }}? Adını tam yaz.")
+            }
+        }
+
         override fun run(command: DeviceCommand): ControlResult? = when {
+            command is DeviceCommand.Call && command.who.none { it.isDigit() } -> call(command)
             command != DeviceCommand.LockScreen || !ScreenLockService.SUPPORTED -> container.phoneControls.run(command)
             ScreenLockService.lock() -> ControlResult("Ekranı kilitledim.")
             else -> ControlResult("Ekranı kilitleyebilmem için izin gerekiyor: Ayarlar › Ana ekran › Çift dokununca bölümünde Kilitle'yi bir kez seçip izni ver.")
@@ -354,6 +373,12 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 // The engine runs elsewhere; the layout is changed on the main thread only.
                 viewModelScope.launch {
                     mutateLayout { LayoutEngine.changeBuiltIn(it, answer.listId) { widget -> widget.copy(text = TodoList.with(widget.text, answer.added)) } }
+                }
+            }
+            if (answer.listId != null && answer.habit != null) {
+                val today = java.time.LocalDate.now().toEpochDay()
+                viewModelScope.launch {
+                    mutateLayout { LayoutEngine.changeBuiltIn(it, answer.listId) { widget -> widget.copy(text = Habits.done(widget.text, answer.habit, today)) } }
                 }
             }
             return ControlResult(answer.text)
@@ -518,7 +543,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         return AppSearchEngine.search(query, apps, use.value).copy(
             answer = answer,
             // "2026-1990" is a sum, not a number to call.
-            direct = listOfNotNull(DirectAction.ofTime(query)).ifEmpty { if (answer == null) DirectAction.of(query) else emptyList() },
+            direct = listOfNotNull(DirectAction.ofTime(query)).ifEmpty { if (answer == null) DirectAction.of(query) else emptyList() } +
+                HomeNote.people(query, LayoutEngine.widgets(_uiState.value.layout)).map { DirectAction.Dial(it.number, it.name) },
             phoneSettings = if (settings.searchPhoneSettings) PhoneSetting.search(query) else emptyList(),
             launcherSettings = LauncherSetting.search(query),
             notes = HomeNote.search(query, LayoutEngine.widgets(_uiState.value.layout)),
@@ -748,7 +774,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         BuiltInWidgetType.CALENDAR, BuiltInWidgetType.TODAY ->
             send(LauncherEvent.StartIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR), "Takvim uygulaması bulunamadı"))
         BuiltInWidgetType.WORLD_CLOCK -> _uiState.update { it.copy(overlay = Overlay.WorldCities) }
-        BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO, BuiltInWidgetType.HABITS, BuiltInWidgetType.TIMETABLE, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
+        BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO, BuiltInWidgetType.HABITS, BuiltInWidgetType.PEOPLE, BuiltInWidgetType.TIMETABLE, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
         BuiltInWidgetType.PHOTO -> pickPhoto(widget.id)
         BuiltInWidgetType.PHONE_STATE -> send(LauncherEvent.StartIntent(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS), "Depolama ayarı açılamadı"))
         BuiltInWidgetType.MEDIA, BuiltInWidgetType.SUGGESTIONS, BuiltInWidgetType.CONTROLS, BuiltInWidgetType.TIMERS, BuiltInWidgetType.STUDY -> Unit
@@ -1140,6 +1166,36 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** The widget someone is being chosen for. */
+    private var personFor: String? = null
+
+    fun pickPerson(widgetId: String) {
+        personFor = widgetId
+        send(LauncherEvent.PickPerson)
+    }
+
+    /** Android lets the launcher read the one number that was chosen, so it needs no permission for the contacts. */
+    fun usePerson(source: Uri) {
+        val widgetId = personFor ?: return send(LauncherEvent.Message("Kişi alınamadı; yeniden dene"))
+        personFor = null
+        viewModelScope.launch {
+            val person = withContext(Dispatchers.IO) {
+                try {
+                    val columns = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER)
+                    container.application.contentResolver.query(source, columns, null, null, null)?.use { row ->
+                        if (row.moveToFirst()) row.getString(0).orEmpty() to row.getString(1).orEmpty() else null
+                    }
+                } catch (e: RuntimeException) { // whatever the contacts app throws across
+                    null
+                }
+            }
+            if (person == null || person.second.isBlank()) return@launch send(LauncherEvent.Message("Bu kişinin numarası okunamadı"))
+            mutateLayout { LayoutEngine.changeBuiltIn(it, widgetId) { widget -> widget.copy(text = People.with(widget.text, person.first, person.second)) } }
+        }
+    }
+
+    fun callPerson(person: Person) = openDirect(DirectAction.Dial(person.number, person.name))
+
     /** What [keep] makes of the picture; null when it cannot be read. */
     private fun <T> readPicture(source: Uri, keep: (ByteArray) -> T): T? = try {
         val input = container.application.contentResolver.openInputStream(source) ?: throw IOException("no stream")
@@ -1412,7 +1468,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val best = results.bestMatch
         when {
             results.answer != null -> copyAnswer(results.answer)
-            results.direct.isNotEmpty() -> openDirect(results.direct.first())
+            // Enter opens an app before it calls someone of the same name.
+            results.direct.isNotEmpty() && (best == null || (results.direct.first() as? DirectAction.Dial)?.name == null) -> openDirect(results.direct.first())
             best != null -> onAppTap(best, null)
             results.shortcuts.isNotEmpty() -> openFound(results.shortcuts.first())
             results.notes.isNotEmpty() -> openNote(results.notes.first())
@@ -1559,6 +1616,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         scrollToItem(widget.id)
         // These say nothing yet.
         if (type == BuiltInWidgetType.PHOTO) pickPhoto(widget.id)
+        if (type == BuiltInWidgetType.PEOPLE) pickPerson(widget.id)
         if (type == BuiltInWidgetType.NOTE || type == BuiltInWidgetType.TODO || type == BuiltInWidgetType.HABITS || type == BuiltInWidgetType.TIMETABLE || type == BuiltInWidgetType.COUNTDOWN) _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
     }
 
@@ -1684,7 +1742,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         if (!state.isReady) return
         withContext(Dispatchers.IO) {
             val layout = LayoutEngine.removeEmptyPages(state.layout)
-            container.localBackups.save(PhoneBackup.create(state.settings, layout, state.apps, BuildConfig.VERSION_NAME), always)
+            container.localBackups.save(PhoneBackup.create(state.settings, layout, state.apps, BuildConfig.VERSION_NAME, withPeople = true), always)
         }
     }
 

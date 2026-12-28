@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.data.notifications
 
+import android.provider.Settings
 import android.app.Notification
 import android.content.ComponentName
 import android.content.pm.PackageManager
@@ -155,22 +156,30 @@ class LauncherNotificationListener : NotificationListenerService() {
         target.publish(items, actions)
     }
 
+    /** What the phone's own settings say about the content of notifications on the lock screen; before Android 12 only. */
+    private val showsContent: Boolean
+        get() = try {
+            listOf("lock_screen_show_notifications", "lock_screen_allow_private_notifications").all { Settings.Secure.getInt(contentResolver, it, 0) != 0 }
+        } catch (e: RuntimeException) {
+            false
+        }
+
     private fun toRaw(sbn: StatusBarNotification, ranking: Ranking?): RawNotification? {
         val n = sbn.notification ?: return null
         val extras = n.extras
         val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
-        val text = (extras?.getCharSequence(Notification.EXTRA_TEXT) ?: extras?.getCharSequence(Notification.EXTRA_BIG_TEXT))
+        val text = (extras?.getCharSequence(Notification.EXTRA_TEXT) ?: extras?.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras?.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.lastOrNull())
             ?.toString().orEmpty().trim()
         val template = extras?.getString(Notification.EXTRA_TEMPLATE).orEmpty()
         val isMedia = template.contains("MediaStyle") || extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true
         val ongoing = n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE) != 0
-        // The per-channel lock screen override is only readable from Android 12.
-        val visibilityOverride = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ranking != null) {
-            ranking.lockscreenVisibilityOverride
+        // From Android 12 on it tells in one what the user allows: for the phone, the app and the channel.
+        val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ranking?.lockscreenVisibilityOverride ?: n.visibility
         } else {
-            NO_VISIBILITY_OVERRIDE
+            val channel = ranking?.channel?.lockscreenVisibility ?: n.visibility
+            if (channel == NO_VISIBILITY_OVERRIDE && n.visibility == Notification.VISIBILITY_PRIVATE && !showsContent) Notification.VISIBILITY_PRIVATE else channel
         }
-        val visibility = if (visibilityOverride != NO_VISIBILITY_OVERRIDE) visibilityOverride else n.visibility
         val publicExtras = n.publicVersion?.extras
         val packageKey = AppInfo.packageKeyOf(sbn.packageName, container()?.profiles?.numberOf(sbn.user) ?: 0L)
         return RawNotification(
@@ -185,11 +194,7 @@ class LauncherNotificationListener : NotificationListenerService() {
             isOngoing = ongoing,
             isMedia = isMedia,
             canShowBadge = ranking?.canShowBadge() ?: true,
-            lockVisibility = when (visibility) {
-                Notification.VISIBILITY_SECRET -> LockVisibility.SECRET
-                Notification.VISIBILITY_PRIVATE -> LockVisibility.PRIVATE
-                else -> LockVisibility.PUBLIC
-            },
+            lockVisibility = NotificationRules.visibility(n.visibility, allowed),
             publicTitle = publicExtras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
             publicText = publicExtras?.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
             buttons = buttonsOf(n),

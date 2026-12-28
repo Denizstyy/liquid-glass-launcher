@@ -12,8 +12,8 @@ sealed interface DirectAction {
     fun intent(): Intent
 
     /** Opens the dialer with the number in it; the call is the user's to make. */
-    data class Dial(val number: String) : DirectAction {
-        override val title get() = "Ara: $number"
+    data class Dial(val number: String, val name: String? = null) : DirectAction {
+        override val title get() = "Ara: ${name ?: number}"
         override val failure get() = "Telefon uygulaması bulunamadı"
         override fun intent() = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
     }

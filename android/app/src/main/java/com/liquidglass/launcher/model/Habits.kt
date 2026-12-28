@@ -34,6 +34,8 @@ object Habits {
         parse(text).mapIndexed { i, habit -> if (i != index) habit else habit.copy(days = if (day in habit.days) habit.days - day else habit.days + day) },
     )
 
+    fun done(text: String, index: Int, day: Long): String = if (parse(text).getOrNull(index)?.days?.contains(day) == false) toggled(text, index, day) else text
+
     fun names(text: String): String = parse(text).joinToString("\n") { it.name }
 
     /** [names] as they were typed, a line to each. Habits of [before] keep their days, also under another name in the same line. */

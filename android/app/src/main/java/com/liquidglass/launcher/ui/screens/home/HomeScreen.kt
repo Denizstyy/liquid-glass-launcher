@@ -1,5 +1,8 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.model.People
+import com.liquidglass.launcher.ui.widgets.PeopleActions
+import com.liquidglass.launcher.ui.widgets.LocalPeopleActions
 import com.liquidglass.launcher.ui.components.hapticsIf
 import com.liquidglass.launcher.ui.widgets.Study
 import com.liquidglass.launcher.ui.widgets.LocalStudy
@@ -466,6 +469,7 @@ fun HomeScreen(
             LocalAppSuggestions provides suggestions,
             LocalWidgetText provides viewModel::setWidgetText,
             LocalPhotos provides viewModel.photos,
+            LocalPeopleActions provides remember(viewModel) { PeopleActions(viewModel::callPerson, viewModel::pickPerson) },
             LocalHomeLists provides remember(state.layout) { LayoutEngine.widgets(state.layout).filterIsInstance<HomeItem.BuiltInWidget>() },
             LocalStudy provides remember(state.settings.studyUntil, state.settings.focusApps) {
                 Study(state.settings.studyUntil, state.settings.focusApps.size, viewModel::startStudy, viewModel::stopStudy, viewModel::openStudyApps)
@@ -922,6 +926,12 @@ fun HomeScreen(
                             viewModel::dismissOverlay,
                             reminds = state.settings.remindTodos,
                             onRemind = viewModel::setRemindTodos,
+                        )
+                        BuiltInWidgetType.PEOPLE -> PeopleSheet(
+                            widget,
+                            { viewModel.setWidgetText(widget.id, People.without(widget.text, it.number)) },
+                            { viewModel.pickPerson(widget.id) },
+                            viewModel::dismissOverlay,
                         )
                         BuiltInWidgetType.HABITS -> HabitsSheet(widget, { viewModel.setWidgetText(widget.id, it) }, viewModel::dismissOverlay)
                         BuiltInWidgetType.TIMETABLE -> TimetableSheet(widget, { day, written -> viewModel.setLessons(widget.id, day, written) }, viewModel::dismissOverlay)

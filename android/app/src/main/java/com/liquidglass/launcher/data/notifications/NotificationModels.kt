@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.data.notifications
 
+import android.app.Notification
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 
@@ -103,6 +104,16 @@ data class MediaState(
 
 /** Pure rules shared by the listener and tests. */
 object NotificationRules {
+
+    /**
+     * What the lock screen may show of a notification. Nearly every one says PRIVATE by itself, which Android
+     * takes as "hide it if the user wants that": without a word of the user's in [allowed] all of it is shown.
+     */
+    fun visibility(app: Int, allowed: Int): LockVisibility = when {
+        app == Notification.VISIBILITY_SECRET || allowed == Notification.VISIBILITY_SECRET -> LockVisibility.SECRET
+        allowed == Notification.VISIBILITY_PRIVATE -> LockVisibility.PRIVATE
+        else -> LockVisibility.PUBLIC
+    }
 
     /**
      * Badge count per package: no ongoing/foreground items, no muted channels. A group summary only

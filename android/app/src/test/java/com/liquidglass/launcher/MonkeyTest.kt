@@ -121,4 +121,14 @@ class MonkeyTest : LauncherFlows() {
 
     @Test fun withWhatIsWritten() = run(6, 120, written)
     @Test fun withWhatIsWrittenAgain() = run(7, 120, written)
+
+    /** The widgets that open something of their own. */
+    @Test fun withPeopleHabitsAndPictures() = run(8, 120) {
+        vm.updateSettings { it.copy(dailyWallpaper = true) }
+        listOf(BuiltInWidgetType.PEOPLE, BuiltInWidgetType.HABITS, BuiltInWidgetType.STUDY, BuiltInWidgetType.PHOTO).forEach { vm.addBuiltInWidget(it, 4, 2) }
+        fun write(type: BuiltInWidgetType, text: String) =
+            vm.setWidgetText(LayoutEngine.widgets(vm.uiState.value.layout).first { it is HomeItem.BuiltInWidget && it.type == type }.id, text)
+        write(BuiltInWidgetType.PEOPLE, "Anne\t1\nAli Kaya\t2")
+        write(BuiltInWidgetType.HABITS, "Su iç\nKitap oku\t1")
+    }
 }

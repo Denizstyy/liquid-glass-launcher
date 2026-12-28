@@ -15,6 +15,7 @@ enum class BuiltInWidgetType(val displayName: String, val description: String) {
     PHOTO("Fotoğraf", "Galerinden seçtiğin bir resim; dokununca değiştirirsin"),
     COUNTDOWN("Geri Sayım", "Seçtiğin güne kaç gün kaldığı"),
     PHONE_STATE("Telefon Durumu", "Depolama ve bellek; dokununca depolama ayarı açılır"),
+    PEOPLE("Kişiler", "Sık aradıkların; dokununca numarayla telefon uygulaması açılır"),
     SUGGESTIONS("Öneriler", "Bu saatlerde en çok açtığın uygulamalar"),
     TODO("Yapılacaklar", "Dokununca işaretlenen bir liste"),
     HABITS("Alışkanlıklar", "Her gün yapacakların; kaç gündür aksatmadığın"),

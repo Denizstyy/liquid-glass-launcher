@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.ai
 
+import com.liquidglass.launcher.model.Habits
 import com.liquidglass.launcher.model.FocusMode
 import com.liquidglass.launcher.model.BuiltInWidgetType
 import com.liquidglass.launcher.model.HomeItem
@@ -13,8 +14,8 @@ import java.time.format.TextStyle
 
 /** What Tini knows from the lists on the home screen: the lessons and the things to do. */
 object HomeLists {
-    /** [text] is to be said; [added] goes to the end of the to-do list [listId]. */
-    data class Answer(val text: String, val listId: String? = null, val added: String? = null)
+    /** [text] is to be said; [added] goes to the end of the to-do list [listId], or [habit] of the habits [listId] is done for today. */
+    data class Answer(val text: String, val listId: String? = null, val added: String? = null, val habit: Int? = null)
 
     private const val LIST = "yap[ıi]lacak\\p{L}*(?: listes\\p{L}*)?"
     private const val PLEASE = "^(?:(?:tini|lütfen|lutfen)[, ]+)*"
@@ -24,6 +25,9 @@ object HomeLists {
         Regex("$PLEASE(.+?)\\s+(?:$LIST|listeme|listeye)\\s+(?:ekle|yaz)\\p{L}*(?:\\s+m[ıi]s[ıi]n)?[?.! ]*$", RegexOption.IGNORE_CASE),
     )
     private val ASKS_LIST = Regex("^(?:tini )?(?:bugun )?(?:yapilacak(?:lar|larim|larimi|lari)?(?: listem?| listemi| listesi| listesini)?(?: ne(?:ler)?(?: var)?| oku| goster| soyle)?|(?:bugun )?ne(?:ler)? yapmam (?:lazim|gerek\\w*)|ne(?:ler)? yapacaktim)$")
+
+    private val ASKS_HABITS = Regex("^(?:tini )?(?:bugun(?:ku)? )?aliskanlik(?:lar|larim|larimi|lari)?(?: (?:ne(?:ler)?(?: var| durumda)?|nasil(?: gidiyor)?|oku|goster|soyle|durumu))?$")
+    private val HABIT_DONE = Regex("^(?:tini )?(?:bugun )?(.+?) (?:aliskanligi(?:ni|mi)? (?:yaptim|tamamladim|isaretle\\w*|tamamla)|aliskanligim tamam)$")
 
     private val FOCUS = Regex("^(?:(?:tini|lutfen) )*(?:odak|ders|calisma) modu(?:nu|na)? (ac|kapat|gec|baslat|bitir)\\w*(?: misin)?$")
     private val FOCUS_IN_LESSONS = Regex("^(?:(?:tini|lutfen) )*(?:ders(?:te|lerde|lerimde)|ders saatlerinde) odak modu(?:nu|na)? (?:ac|gec)\\w*(?: misin)?$")
@@ -77,6 +81,8 @@ object HomeLists {
             )
         }
 
+        habits(folded, texts(BuiltInWidgetType.HABITS), now.toLocalDate().toEpochDay())?.let { return it }
+
         val asksNow = ASKS_NOW.matches(folded)
         val asked = if (asksNow) null else ASKS_DAY.firstNotNullOfOrNull { it.matchEntire(folded) } ?: return null
         val table = texts(BuiltInWidgetType.TIMETABLE).firstOrNull { it.text.isNotBlank() }?.text
@@ -95,6 +101,26 @@ object HomeLists {
         }
         val lessons = Timetable.lessons(table, day)
         return Answer(if (lessons.isEmpty()) "$name ders yok." else "$name: " + lessons.joinToString(", ") { described(it) } + ".")
+    }
+
+    private fun habits(folded: String, widgets: List<HomeItem.BuiltInWidget>, today: Long): Answer? {
+        val done = HABIT_DONE.matchEntire(folded)?.groupValues?.get(1)
+        if (done == null && !ASKS_HABITS.matches(folded)) return null
+        val widget = widgets.firstOrNull { it.text.isNotBlank() } ?: return Answer("Ana ekranında yazılmış bir alışkanlık yok. Alışkanlıklar widget'ını ekleyip yazarsan takip edebilirim.")
+        val habits = Habits.parse(widget.text)
+        if (done == null) {
+            return Answer(
+                habits.joinToString(", ", "Alışkanlıkların: ", ".") { habit ->
+                    val row = habit.streak(today).let { if (it > 1) ", $it gün üst üste" else "" }
+                    "${habit.name} (${if (today in habit.days) "bugün tamam" else "bugün daha yapılmadı"}$row)"
+                },
+            )
+        }
+        val index = habits.indices.firstOrNull { Words.fold(habits[it].name) == done } ?: habits.indices.singleOrNull { Words.fold(habits[it].name).startsWith(done) }
+            ?: return Answer("Böyle bir alışkanlık bulamadım. Yazdıkların: ${habits.joinToString(", ") { it.name }}.")
+        val habit = habits[index]
+        if (today in habit.days) return Answer("${habit.name} bugün zaten işaretli.")
+        return Answer("${habit.name}: bugün için işaretledim.", widget.id, habit = index)
     }
 
     private fun described(lesson: Lesson) = listOfNotNull(lesson.start?.let(Timetable::clock), lesson.name).joinToString(" ")

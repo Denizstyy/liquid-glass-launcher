@@ -588,4 +588,49 @@ val activity = ActivityInfo().apply {
         rule.onNodeWithText("3 gün").assertExists()
         picture("habits")
     }
+
+    @Test fun peopleAreCalledFromTheHomeScreen() = launcher {
+        vm.addBuiltInWidget(BuiltInWidgetType.PEOPLE, 4, 2)
+        settle()
+        picture("people-empty")
+        fun widget() = LayoutEngine.widgets(vm.uiState.value.layout).filterIsInstance<HomeItem.BuiltInWidget>().single { it.type == BuiltInWidgetType.PEOPLE }
+        val uri = android.net.Uri.parse("content://com.android.contacts/data/7")
+        val row = org.robolectric.fakes.RoboCursor().apply {
+            setColumnNames(listOf("display_name", "data1"))
+            setResults(arrayOf(arrayOf<Any>("Ayşe Işık", "0555 111 22 33")))
+        }
+        shadowOf(app.contentResolver).setCursor(uri, row)
+        vm.usePerson(uri)
+        waitFor("the person") { widget().text.isNotEmpty() }
+        assertEquals("Ayşe Işık\t0555 111 22 33", widget().text)
+        val people = com.liquidglass.launcher.model.People
+        vm.setWidgetText(widget().id, people.with(people.with(widget().text, "Baba", "0532 1"), "", "112"))
+        settle()
+        picture("people")
+        assertEquals("AI", people.parse(widget().text)[0].initials)
+        assertEquals("112", people.parse(widget().text)[2].name)
+        generateSequence { shadowOf(app).nextStartedActivity }.toList()
+        rule.onNode(hasContentDescription("Ayşe Işık, ara")).performTouchInput { down(center); up() }
+        settle()
+        assertEquals("tel:0555%20111%2022%2033", generateSequence { shadowOf(app).nextStartedActivity }.single { it.action == Intent.ACTION_DIAL }.dataString)
+
+        val shared = PhoneBackup.create(vm.uiState.value.settings, vm.uiState.value.layout, vm.uiState.value.apps, "1").layout.toString()
+        assertTrue("0555" !in shared && "PEOPLE" in shared)
+        assertTrue("0555" in PhoneBackup.create(vm.uiState.value.settings, vm.uiState.value.layout, vm.uiState.value.apps, "1", withPeople = true).layout.toString())
+
+        vm.openSearch()
+        vm.onQueryChange("ayse")
+        waitFor("the call") { vm.uiState.value.searchResults.direct.isNotEmpty() }
+        settle()
+        rule.onNodeWithText("Ara: Ayşe Işık").assertIsDisplayed()
+        vm.closeSearch()
+        settle()
+
+        vm.onItemTap(widget(), null)
+        settle()
+        picture("people-sheet")
+        rule.onNode(hasContentDescription("Baba: kaldır")).performTouchInput { down(center); up() }
+        settle()
+        assertEquals(listOf("Ayşe Işık", "112"), people.parse(widget().text).map { it.name })
+    }
 }
