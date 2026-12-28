@@ -61,6 +61,8 @@ data class LauncherSettings(
     val badgeStyle: BadgeStyle = BadgeStyle.NUMBER,
     /** Double tap on an empty spot of the home screen locks the phone; needs the accessibility service. */
     val doubleTapLock: Boolean = false,
+    /** What a double tap does while [doubleTapLock] is off; read it through [onDoubleTap]. */
+    val doubleTap: DoubleTapAction = DoubleTapAction.NONE,
     /** Liquid Glass layer shown above the system keyguard after the screen turns off. */
     val lockScreenEnabled: Boolean = false,
     val lockShowNotifications: Boolean = true,
@@ -106,6 +108,12 @@ data class LauncherSettings(
     /** Code mode covers the home screen; the layout and every other setting stay as they are under it. */
     val codeMode: Boolean = false,
 ) {
+    /** The lock has a switch of its own since 1.11, so it goes first. */
+    val onDoubleTap: DoubleTapAction get() = if (doubleTapLock) DoubleTapAction.LOCK else doubleTap
+
+    fun withDoubleTap(action: DoubleTapAction): LauncherSettings =
+        copy(doubleTapLock = action == DoubleTapAction.LOCK, doubleTap = if (action == DoubleTapAction.LOCK) DoubleTapAction.NONE else action)
+
     /** Clamps values that may come from an older or corrupted store. */
     fun sanitized(): LauncherSettings = copy(
         blurIntensity = blurIntensity.finiteOr(0.6f).coerceIn(0f, 1f),
@@ -281,6 +289,15 @@ fun hexColorArgb(raw: String?, fallback: Int): Int =
     normalizeHexColor(raw)?.let { (0xFF000000 or it.substring(1).toLong(16)).toInt() } ?: fallback
 
 private fun Float.finiteOr(fallback: Float): Float = if (isNaN() || isInfinite()) fallback else this
+
+/** What two quick taps on an empty spot of the home screen do. */
+@Serializable
+enum class DoubleTapAction(val displayName: String) {
+    NONE("Kapalı"),
+    LOCK("Kilitle"),
+    TORCH("Fener"),
+    TINI("Tini"),
+}
 
 /** What pulling a home page down does. */
 @Serializable

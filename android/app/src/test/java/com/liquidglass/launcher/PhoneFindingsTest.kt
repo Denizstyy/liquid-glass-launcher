@@ -103,7 +103,7 @@ class PhoneFindingsTest {
                     settings = LauncherSettings(assistantEnabled = false), iconPacks = emptyList(), wallpaper = WallpaperState(),
                     onUpdate = {}, onClose = {}, onSetDefaultLauncher = {}, onChangeWallpaper = {}, onRequestWallpaperAccess = {},
                     onAddWidget = {}, onResetLayout = {}, onResetSettings = {}, lockPermissions = LockScreenPermissions(overlay = false, notificationAccess = false, postNotifications = false),
-                    onLockScreenEnabled = {}, onDoubleTapLock = {}, onScreenLockAccess = {}, onOpenOverlayPermission = {},
+                    onLockScreenEnabled = {}, onDoubleTap = {}, onScreenLockAccess = {}, onOpenOverlayPermission = {},
                     onOpenNotificationAccess = {}, onPreviewLockScreen = {},
                 )
             }

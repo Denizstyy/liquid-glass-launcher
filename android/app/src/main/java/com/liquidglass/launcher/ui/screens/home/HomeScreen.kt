@@ -291,6 +291,7 @@ fun HomeScreen(
         val codeImages = codeWallpaper?.images
         val codeBackdrop = remember(codeImages) { GlassBackdrop(codeImages?.sharp, codeImages?.blurredSmall, viewport) { 0f } }
 
+        val plain = LocalGlassStyle.current.plain
         val dragState = remember { DragDropState() }
         val stateRef = rememberUpdatedState(state)
         val motion = remember(state.settings.motionLevel, entranceTick) { effectiveMotion(context, state.settings.motionLevel) }
@@ -498,9 +499,11 @@ fun HomeScreen(
                             val dim = max(searchReveal.value, max(folderAnim.value, modalAnim.value))
                             if (dim > 0.002f) {
                                 val radius = 26.dp.toPx() * dim
-                                renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
-                                // Android 11 and older cannot blur: fade instead, or text would lie on text.
-                                alpha = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) 1f - 0.85f * dim else 1f
+                                // Android 11 and older cannot blur, and plain glass is there to spare the phone: fade
+                                // instead, or text would lie on text.
+                                val fades = plain || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                                renderEffect = if (fades) null else BlurEffect(radius, radius, TileMode.Clamp)
+                                alpha = if (fades) 1f - 0.85f * dim else 1f
                                 val s = 1f - 0.05f * dim
                                 scaleX = s
                                 scaleY = s
@@ -1045,7 +1048,7 @@ fun HomeScreen(
                         onResetSettings = viewModel::requestSettingsReset,
                         lockPermissions = lockPermissions,
                         onLockScreenEnabled = viewModel::setLockScreenEnabled,
-                        onDoubleTapLock = viewModel::setDoubleTapLock,
+                        onDoubleTap = viewModel::setDoubleTap,
                         onScreenLockAccess = viewModel::explainScreenLockAccess,
                         onOpenOverlayPermission = viewModel::openOverlayPermission,
                         onOpenNotificationAccess = viewModel::openNotificationAccess,
