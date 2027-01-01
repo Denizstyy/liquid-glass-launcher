@@ -41,11 +41,12 @@ internal fun MarksWidget(text: String, modifier: Modifier) {
             val heading = maxHeight >= row * 2 + top
             val room = ((maxHeight - if (heading) top else 0.dp) / row).toInt().coerceAtLeast(1)
             val wide = maxWidth >= 210.dp * font
+            val narrow = maxWidth < 130.dp * font
             Column(Modifier.fillMaxSize()) {
                 if (heading) {
                     val hidden = marks.courses.size - room
                     Text(
-                        (marks.average?.let { "Ortalama ${Marks.written(it)}" } ?: "Ortalama") + if (hidden > 0 && wide) " · $hidden ders daha" else "",
+                        (marks.average?.let { (if (narrow) "Ort. " else "Ortalama ") + Marks.written(it) } ?: "Ortalama") + if (hidden > 0 && wide) " · $hidden ders daha" else "",
                         color = style.accent,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,

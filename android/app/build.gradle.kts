@@ -26,8 +26,8 @@ android {
         applicationId = "com.liquidglass.launcher"
         minSdk = 26
         targetSdk = 37
-        versionCode = 69
-        versionName = "1.66.0"
+        versionCode = 70
+        versionName = "1.67.0"
         vectorDrawables.useSupportLibrary = true
     }
 

@@ -86,7 +86,15 @@ fun GlassPillButton(
             if (glyph != null) GlassGlyph(glyph, contentColor, size = 18.dp)
             if (glyph != null && text != null) Spacer(Modifier.width(8.dp))
             if (text != null) {
-                Text(text, style = MaterialTheme.typography.labelLarge, color = contentColor, maxLines = 1)
+                Text(
+                    text,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    // With a large font a word would be missing from the button; it shrinks instead.
+                    autoSize = TextAutoSize.StepBased(minFontSize = with(LocalDensity.current) { 10.dp.toSp() }, maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
+                )
             }
         }
     }

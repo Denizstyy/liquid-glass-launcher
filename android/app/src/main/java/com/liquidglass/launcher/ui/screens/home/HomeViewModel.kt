@@ -1,5 +1,9 @@
 package com.liquidglass.launcher.ui.screens.home
 
+import com.liquidglass.launcher.model.UnusedApps
+import com.liquidglass.launcher.model.UnusedApp
+import com.liquidglass.launcher.data.apps.ScreenTime
+import com.liquidglass.launcher.ai.ScreenTalk
 import com.liquidglass.launcher.ui.widgets.ScreenTimeShown
 import com.liquidglass.launcher.model.LessonReminders
 import com.liquidglass.tini.Words
@@ -164,6 +168,7 @@ sealed interface Overlay {
     data class FocusApps(val fromSettings: Boolean = true) : Overlay
     data object LockPrivateApps : Overlay
     data object ScreenTime : Overlay
+    data object UnusedApps : Overlay
     /** The focus mode holds back [app]. */
     data class FocusAsk(val app: String, val why: String) : Overlay
     data object Tips : Overlay
@@ -387,6 +392,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                     },
                 )
             }
+            ScreenTalk.asked(text)?.let { asked -> screenAnswer(asked)?.let { return ControlResult(it) } }
             val answer = HomeLists.answer(text, LayoutEngine.widgets(_uiState.value.layout), ZonedDateTime.now()) ?: return null
             if (answer.listId != null && answer.added != null) {
                 // The engine runs elsewhere; the layout is changed on the main thread only.
@@ -730,6 +736,39 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         return limits.filter { (key, minutes) -> (used[AppInfo.packageOf(key)] ?: 0) >= minutes * 60_000L }.keys.toList()
     }
 
+    /** What Tini says to [asked]; null when it is not about an app of this phone after all. Not for the main thread. */
+    private fun screenAnswer(asked: ScreenTalk.Asked): String? {
+        val state = _uiState.value
+        val apps = visible(state.allApps, state.settings.hiddenApps).filter { it.user == 0L }
+        fun meant(said: String) = ScreenTalk.meant(said, apps.map { it.label })?.let(apps::get)
+        val app = when (asked) {
+            is ScreenTalk.Asked.Of -> meant(asked.app) ?: return null
+            is ScreenTalk.Asked.Limit -> meant(asked.app) ?: return null
+            else -> null
+        }
+        if (asked is ScreenTalk.Asked.Limit && app != null && asked.minutes == 0) {
+            if (app.key !in state.settings.appLimits) return "${app.label} için bir sınır yoktu."
+            limitApp(app, 0)
+            return "${app.label} için sınırı kaldırdım."
+        }
+        if (!container.screenTime.isAllowed()) return "Ekran süresini görmem için izin gerekiyor: ana ekrana Ekran Süresi widget'ını ekle, ona dokun ve listeden Liquid Glass'a izin ver."
+        if (asked is ScreenTalk.Asked.Limit && app != null) {
+            limitApp(app, asked.minutes)
+            viewModelScope.launch { refreshScreenTime() }
+            return "Tamam, ${app.label} günde ${StudyTime.written(asked.minutes)} dolunca ana ekrandan açmadan önce soracağım."
+        }
+        val used = kotlinx.coroutines.runBlocking { container.screenTime.on(java.time.LocalDate.now()) }
+        if (app != null) return "Bugün ${app.label}: ${ScreenTime.written(used[app.packageName] ?: 0)}." + state.settings.appLimits[app.key]?.let { " Günlük sınırın ${StudyTime.written(it)}." }.orEmpty()
+        val launchable = state.allApps.mapTo(HashSet()) { it.packageName }
+        val most = apps.distinctBy { it.packageName }.map { it.label to (used[it.packageName] ?: 0) }.filter { it.second >= 60_000 }.sortedByDescending { it.second }.take(3)
+        val told = most.joinToString(", ") { (name, ms) -> "$name ${ScreenTime.written(ms)}" }
+        return when {
+            asked == ScreenTalk.Asked.Most && most.isEmpty() -> "Bugün daha hiçbir uygulamaya bir dakika bile bakmadın."
+            asked == ScreenTalk.Asked.Most -> "Bugün en çok: $told."
+            else -> "Bugün ekran süren ${ScreenTime.written(used.filterKeys { it in launchable }.values.sum())}." + if (most.isEmpty()) "" else " En çok: $told."
+        }
+    }
+
     /** 0 [minutes] is no limit. */
     fun limitApp(app: AppInfo, minutes: Int) = updateSettings { it.copy(appLimits = if (minutes == 0) it.appLimits - app.key else it.appLimits + (app.key to minutes)) }
 
@@ -836,7 +875,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         BuiltInWidgetType.CALENDAR, BuiltInWidgetType.TODAY ->
             send(LauncherEvent.StartIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR), "Takvim uygulaması bulunamadı"))
         BuiltInWidgetType.WORLD_CLOCK -> _uiState.update { it.copy(overlay = Overlay.WorldCities) }
-        BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO, BuiltInWidgetType.HABITS, BuiltInWidgetType.PEOPLE, BuiltInWidgetType.TIMETABLE, BuiltInWidgetType.MARKS, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
+        BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO, BuiltInWidgetType.HABITS, BuiltInWidgetType.PEOPLE, BuiltInWidgetType.TIMETABLE, BuiltInWidgetType.MARKS, BuiltInWidgetType.CARDS, BuiltInWidgetType.COUNTDOWN -> _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
         BuiltInWidgetType.PHOTO -> pickPhoto(widget.id)
         BuiltInWidgetType.SCREEN_TIME -> openScreenTime()
         BuiltInWidgetType.PHONE_STATE -> send(LauncherEvent.StartIntent(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS), "Depolama ayarı açılamadı"))
@@ -965,6 +1004,24 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private val _screenWeek = MutableStateFlow<ScreenWeek?>(null)
     /** For [Overlay.ScreenTime]; null while it is looked up. */
     val screenWeek: StateFlow<ScreenWeek?> = _screenWeek.asStateFlow()
+
+    private val _unusedApps = MutableStateFlow<List<UnusedApp>?>(null)
+    /** For [Overlay.UnusedApps]; null while it is looked up. */
+    val unusedApps: StateFlow<List<UnusedApp>?> = _unusedApps.asStateFlow()
+
+    fun openUnusedApps() {
+        _unusedApps.value = null
+        _uiState.update { it.copy(overlay = Overlay.UnusedApps) }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val state = _uiState.value
+            val left = UnusedApps.of(visible(state.allApps, state.settings.hiddenApps), container.screenTime.lastOpened(now), now)
+            _unusedApps.value = left.map { (app, last) -> UnusedApp(app, last, container.screenTime.sizeOf(app.packageName)) }
+        }
+    }
+
+    /** Android asks; the list stays open for the next one. */
+    fun removeUnused(app: AppInfo) = send(LauncherEvent.Uninstall(app))
 
     private fun phoneScreenTime(): Intent? = WELLBEING.firstNotNullOfOrNull { container.application.packageManager.getLaunchIntentForPackage(it) }
 
@@ -1757,7 +1814,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         // These say nothing yet.
         if (type == BuiltInWidgetType.PHOTO) pickPhoto(widget.id)
         if (type == BuiltInWidgetType.PEOPLE) pickPerson(widget.id)
-        if (type == BuiltInWidgetType.NOTE || type == BuiltInWidgetType.TODO || type == BuiltInWidgetType.HABITS || type == BuiltInWidgetType.TIMETABLE || type == BuiltInWidgetType.MARKS || type == BuiltInWidgetType.COUNTDOWN) _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
+        if (type == BuiltInWidgetType.NOTE || type == BuiltInWidgetType.TODO || type == BuiltInWidgetType.HABITS || type == BuiltInWidgetType.TIMETABLE || type == BuiltInWidgetType.MARKS || type == BuiltInWidgetType.CARDS || type == BuiltInWidgetType.COUNTDOWN) _uiState.update { it.copy(overlay = Overlay.EditWidget(widget.id)) }
     }
 
     fun requestAndroidWidget(entry: WidgetProviderEntry) {

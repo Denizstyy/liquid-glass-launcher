@@ -74,7 +74,7 @@ import java.time.format.DateTimeFormatter
 
 /** Hands on what is typed after a short pause, and at once when the sheet goes, however it is closed. */
 @Composable
-private fun KeepTyped(state: TextFieldState, onChange: (String) -> Unit) {
+internal fun KeepTyped(state: TextFieldState, onChange: (String) -> Unit) {
     val latest by rememberUpdatedState(onChange)
     LaunchedEffect(state) {
         snapshotFlow { state.text.toString() }.collectLatest {
@@ -321,7 +321,7 @@ fun TimetableSheet(
     }
 }
 
-private val DAY_LETTERS = listOf("Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz")
+internal val DAY_LETTERS = listOf("Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz")
 
 private val MONTH = DateTimeFormatter.ofPattern("LLLL yyyy", TurkishLocale)
 private val SPOKEN_DAY = DateTimeFormatter.ofPattern("d MMMM yyyy EEEE", TurkishLocale)
