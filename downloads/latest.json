@@ -1,12 +1,12 @@
 {
-  "versionCode": 69,
-  "versionName": "1.66.0",
+  "versionCode": 70,
+  "versionName": "1.67.0",
   "apkUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/LiquidGlassLauncher.apk",
-  "apkSha256": "e266faf9979c273472cca9ed79d0e82cb92f5fde1d13cb0942092d56985d3606",
+  "apkSha256": "8dd353d3b2bca42ef64cc8b2b45e9bbe6063b66ddd313111b5b28f31060996fc",
   "linuxVersion": "1.10.0",
   "debUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher_1.10.0_amd64.deb",
   "debSha256": "a619ecca49e77cb30ee41971a1470da463fb2257b7782a640f80f61c4196551f",
   "tarUrl": "https://raw.githubusercontent.com/Denizstyy/liquid-glass-launcher/main/downloads/liquid-glass-launcher-1.10.0-linux-x64.tar.gz",
   "tarSha256": "3c16af10fe2259eaa18080d34abc951fed887b53b15940da1f1e5411d2a5ba00",
-  "notes": "Not ortalaması ve ekran süresi widget'ları, uygulamalara günlük süre sınırı. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
+  "notes": "Kelime kartları, Tini'ye ekran süresi ve sınır sorma, açılmayan uygulamaları temizleme. 1.10.0 ya da daha eskisi yüklüyse bu sürüm üstüne kurulamaz: liquid-glass-launcher.vercel.app adresinden APK'yı indir, eski sürümü kaldır, sonra yenisini kur."
 }
