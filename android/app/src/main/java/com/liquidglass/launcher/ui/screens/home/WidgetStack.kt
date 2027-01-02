@@ -47,7 +47,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /** The launcher's own widgets that open a sheet of their own. */
-private val SET_UP_BY_TAP = setOf(BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO, BuiltInWidgetType.PEOPLE, BuiltInWidgetType.HABITS, BuiltInWidgetType.TIMETABLE, BuiltInWidgetType.MARKS, BuiltInWidgetType.COUNTDOWN, BuiltInWidgetType.PHOTO, BuiltInWidgetType.WORLD_CLOCK)
+private val SET_UP_BY_TAP = setOf(BuiltInWidgetType.NOTE, BuiltInWidgetType.TODO, BuiltInWidgetType.PEOPLE, BuiltInWidgetType.HABITS, BuiltInWidgetType.TIMETABLE, BuiltInWidgetType.MARKS, BuiltInWidgetType.CARDS, BuiltInWidgetType.COUNTDOWN, BuiltInWidgetType.PHOTO, BuiltInWidgetType.WORLD_CLOCK)
 
 /** There is something to set up in a single widget; [info] is what Android knows about an app's. */
 fun hasSetup(widget: HomeItem, info: AppWidgetProviderInfo?, host: LauncherWidgetHostManager): Boolean =

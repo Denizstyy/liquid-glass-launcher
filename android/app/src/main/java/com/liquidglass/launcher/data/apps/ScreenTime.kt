@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.data.apps
 
+import android.os.storage.StorageManager
+import android.app.usage.StorageStatsManager
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -54,7 +56,29 @@ class ScreenTime(private val context: Context) {
     suspend fun on(day: LocalDate, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Map<String, Long> =
         between(day.atStartOfDay(zone).toInstant().toEpochMilli(), minOf(now, day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()))
 
+    /** When each package was last on the screen, as far back as Android remembers within a year. */
+    suspend fun lastOpened(now: Long = System.currentTimeMillis()): Map<String, Long> = withContext(Dispatchers.IO) {
+        try {
+            context.getSystemService(UsageStatsManager::class.java)?.queryAndAggregateUsageStats(now - YEAR, now)?.mapValues { it.value.lastTimeUsed }
+        } catch (e: RuntimeException) {
+            null
+        }.orEmpty()
+    }
+
+    /** What the app and all it keeps take up; null when Android does not say. */
+    suspend fun sizeOf(packageName: String): Long? = withContext(Dispatchers.IO) {
+        try {
+            context.getSystemService(StorageStatsManager::class.java)
+                ?.queryStatsForPackage(StorageManager.UUID_DEFAULT, packageName, Process.myUserHandle())?.let { it.appBytes + it.dataBytes }
+        } catch (e: Exception) {
+            // Gone in the meantime, or a phone that keeps it to itself.
+            null
+        }
+    }
+
     companion object {
+        private const val YEAR = 365 * 86_400_000L
+
         // UsageEvents.Event has names for the older ones of these since Android 10 only.
         private const val OPENED = 1
         private const val LEFT = 2

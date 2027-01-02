@@ -9,6 +9,8 @@ import com.liquidglass.launcher.model.HomeItem
 import com.liquidglass.launcher.ui.screens.home.LayoutEngine
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -75,5 +77,22 @@ class BigTextTest : LauncherFlows() {
         add(BuiltInWidgetType.TODO, 2, "$due\nSüt al\nÇöpü at")
         assertWhole("Fizik")
         assertWhole("3 iş kaldı")
+    }
+
+    @Test fun theAverageStaysInASmallWidget() = launcher {
+        add(BuiltInWidgetType.MARKS, 2, "Matematik 85 90\nTarih 40")
+        assertWhole("Ort. 63,8")
+        add(BuiltInWidgetType.CARDS, 2, "photosynthesis = fotosentez\nbook = kitap")
+        assertWhole("2 kart")
+        assertWhole("photosynthesis")
+    }
+
+    @Test fun buttonsSayAllOfTheirName() = launcher {
+        vm.onItemTap(add(BuiltInWidgetType.CARDS, 2, "a = b"), null)
+        settle()
+        assertWhole("Cevabı göster")
+        rule.onNodeWithText("Cevabı göster").performClick()
+        settle()
+        listOf("Bilemedim", "Bildim", "Düzenle").forEach(::assertWhole)
     }
 }

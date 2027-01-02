@@ -1,5 +1,6 @@
 package com.liquidglass.launcher.data.search
 
+import com.liquidglass.launcher.model.Cards
 import com.liquidglass.launcher.model.Person
 import com.liquidglass.launcher.model.People
 import com.liquidglass.launcher.data.apps.AppSearchEngine
@@ -55,6 +56,7 @@ data class HomeNote(val widgetId: String, val text: String, val place: String) {
         private fun lines(widget: HomeItem.BuiltInWidget): List<HomeNote> = when (widget.type) {
             BuiltInWidgetType.NOTE -> widget.text.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { HomeNote(widget.id, it, "Not") }
             BuiltInWidgetType.TODO -> TodoList.parse(widget.text).map { HomeNote(widget.id, it.text, if (it.done) "Bitti" else "Yapılacaklar") }
+            BuiltInWidgetType.CARDS -> Cards.parse(widget.text).map { HomeNote(widget.id, "${it.question} = ${it.answer}", "Kelime Kartları") }
             BuiltInWidgetType.MARKS -> widget.text.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { HomeNote(widget.id, it, "Not Ortalaması") }
             BuiltInWidgetType.COUNTDOWN -> listOf(HomeNote(widget.id, widget.text, "Geri sayım")).filter { it.text.isNotBlank() }
             BuiltInWidgetType.TIMETABLE -> DayOfWeek.entries.flatMap { day ->

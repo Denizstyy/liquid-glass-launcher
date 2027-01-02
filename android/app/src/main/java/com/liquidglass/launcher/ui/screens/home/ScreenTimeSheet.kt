@@ -46,7 +46,7 @@ data class ScreenWeek(val days: List<Pair<LocalDate, Long>> = emptyList(), val a
 
 /** [limits] are minutes a day by app key; [onPhonePage] null where the phone has no page of its own. */
 @Composable
-fun ScreenTimeSheet(week: ScreenWeek?, limits: Map<String, Int>, onLimit: (AppInfo, Int) -> Unit, onPhonePage: (() -> Unit)?, onDismiss: () -> Unit) {
+fun ScreenTimeSheet(week: ScreenWeek?, limits: Map<String, Int>, onLimit: (AppInfo, Int) -> Unit, onPhonePage: (() -> Unit)?, onUnused: () -> Unit, onDismiss: () -> Unit) {
     val style = LocalGlassStyle.current
     var open by remember { mutableStateOf<String?>(null) }
     GlassAlert(onDismiss) {
@@ -90,6 +90,7 @@ fun ScreenTimeSheet(week: ScreenWeek?, limits: Map<String, Int>, onLimit: (AppIn
                 }
             }
         }
+        GlassPillButton(onClick = onUnused, text = "Açmadığın uygulamalar", modifier = Modifier.fillMaxWidth())
         if (onPhonePage != null) GlassPillButton(onClick = onPhonePage, text = "Telefonun kendi sayfası", modifier = Modifier.fillMaxWidth())
         GlassPillButton(onClick = onDismiss, text = "Bitti", accent = true, modifier = Modifier.fillMaxWidth())
     }
@@ -110,7 +111,6 @@ private fun Bars(days: List<Pair<LocalDate, Long>>) {
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         days.forEach { (day, time) ->
-            val name = day.dayOfWeek.getDisplayName(TextStyle.SHORT, TurkishLocale)
             val spoken = "${day.dayOfWeek.getDisplayName(TextStyle.FULL, TurkishLocale)}: ${ScreenTime.written(time)}"
             Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = spoken }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.height(72.dp), contentAlignment = Alignment.BottomCenter) {
@@ -119,7 +119,7 @@ private fun Bars(days: List<Pair<LocalDate, Long>>) {
                             .background(if (day == today.first) style.accent else style.accent.copy(alpha = 0.45f)),
                     )
                 }
-                Text(name, style = MaterialTheme.typography.labelSmall, color = style.secondaryContent, maxLines = 1, softWrap = false)
+                Text(DAY_LETTERS[day.dayOfWeek.value - 1], style = MaterialTheme.typography.labelSmall, color = style.secondaryContent, maxLines = 1, softWrap = false)
             }
         }
     }

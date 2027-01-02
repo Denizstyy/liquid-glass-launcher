@@ -2,9 +2,17 @@
 
 Android ve Linux için sıvı cam görünümlü, açık kaynak uygulama başlatıcı; Linux'ta görev çubuklu bir masaüstü oturumu da içerir. Her panel arkasındaki duvar kağıdını bulanıklaştırıp kırar. Yapay zeka arkadaşı Tini iki platformda da tamamen cihazda çalışır: sohbet eder, uygulama açar, alarm kurar, hesap yapar, sesi ve görünümü değiştirir.
 
-## Android 1.66.0 ile gelenler
+## Android 1.67.0 ile gelenler
 
 1.11.0 ya da sonrası yüklüyse güncelleme uygulamanın içinden gelir; düzeniniz ve ayarlarınız yerinde kalır.
+
+- **Kelime Kartları widget'ı:** Her satıra "apple = elma" gibi yazın ya da tablodan yapıştırın, ana ekrandan çalışın. Bilinen kart 1, 3, 7, 14, 30 gün sonra, bilinmeyen hemen yeniden sorulur.
+- **Tini ekran sürenizi biliyor:** "Bugün telefona ne kadar baktım", "en çok hangi uygulamayı kullandım" diye sorulur; "YouTube'a 30 dakika sınır koy" denir. Dil modeli inmeden de çalışır.
+- **Açmadığınız uygulamalar:** Ekran Süresi penceresinde, bir aydır açılmayan uygulamalar, tuttukları yer ve Kaldır düğmesi bir arada.
+- **Bugün widget'ı:** Bugün sorulacak kartlar ve daha yapılmamış alışkanlıklar da orada yazar.
+- **Büyük yazı:** Yazı boyutu büyükken düğmelerin son sözcüğü kaybolmaz, sığmayan yazı küçülür; küçük Not Ortalaması widget'ında ortalama hep görünür.
+
+### 1.66.0 ile gelmişti
 
 - **Not Ortalaması widget'ı:** Dersleri ve notları yaz; yüzde ve krediyle ortalama, geçmek için gereken en az not görünür. Tini'ye "ortalamam kaç" diye de sorulur.
 - **Ekran Süresi widget'ı:** Bugünkü ekran süresi ve en çok kullanılan uygulamalar; dokununca son yedi gün. Kullanım erişimi verilince çalışır, bilgi telefondan çıkmaz.

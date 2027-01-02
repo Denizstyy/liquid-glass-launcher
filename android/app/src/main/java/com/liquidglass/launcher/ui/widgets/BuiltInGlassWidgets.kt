@@ -86,6 +86,7 @@ fun BuiltInGlassWidget(item: HomeItem.BuiltInWidget, onOpenSearch: () -> Unit, m
         BuiltInWidgetType.CONTROLS -> ControlsWidget(modifier)
         BuiltInWidgetType.TIMETABLE -> TimetableWidget(item.text, modifier)
         BuiltInWidgetType.SCREEN_TIME -> ScreenTimeWidget(modifier)
+        BuiltInWidgetType.CARDS -> CardsWidget(item.text, modifier)
         BuiltInWidgetType.MARKS -> MarksWidget(item.text, modifier)
     }
 }

@@ -1,5 +1,7 @@
 package com.liquidglass.launcher.ui.widgets
 
+import com.liquidglass.launcher.model.Habits
+import com.liquidglass.launcher.model.Cards
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -51,7 +53,7 @@ private val SHORT_HEADING = DateTimeFormatter.ofPattern("d MMM EEE", TurkishLoca
 private const val SHORT_ABOUT = 6
 private const val NEAR_DAYS = 60L
 
-/** The lesson, what is to be done by tomorrow, [alarm] and the days counted down to, in that order. */
+/** The lesson, what is to be done by tomorrow, [alarm], what is left of the daily things and the days counted down to, in that order. */
 internal fun dayLines(widgets: List<HomeItem.BuiltInWidget>, now: ZonedDateTime, alarm: String?): List<DayLine> {
     val today = now.toLocalDate()
     fun of(type: BuiltInWidgetType) = widgets.filter { it.type == type }
@@ -66,7 +68,14 @@ internal fun dayLines(widgets: List<HomeItem.BuiltInWidget>, now: ZonedDateTime,
         val day = count.day?.let(LocalDate::ofEpochDay)?.takeIf { it >= today && it <= today.plusDays(NEAR_DAYS) } ?: return@mapNotNull null
         day to DayLine(Glyph.Sparkle, count.text.ifBlank { "Geri sayım" }, TodoList.until(day, today))
     }.sortedBy { it.first }.map { it.second }
-    return lessons + todos + listOfNotNull(alarm?.let { DayLine(Glyph.Alarm, "Alarm", it) }) + days
+    val epochDay = today.toEpochDay()
+    val cards = of(BuiltInWidgetType.CARDS).sumOf { Cards.due(Cards.parse(it.text), epochDay).size }
+    val habits = of(BuiltInWidgetType.HABITS).flatMap { Habits.parse(it.text) }.count { epochDay !in it.days }
+    val daily = listOfNotNull(
+        if (cards > 0) DayLine(Glyph.List, "Kelime kartları", "$cards kart") else null,
+        if (habits > 0) DayLine(Glyph.Check, "Alışkanlıklar", "$habits kaldı") else null,
+    )
+    return lessons + todos + listOfNotNull(alarm?.let { DayLine(Glyph.Alarm, "Alarm", it) }) + daily + days
 }
 
 /** The lesson that is on, or else the next one today. */

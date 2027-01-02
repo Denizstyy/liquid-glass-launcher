@@ -19,6 +19,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import kotlin.random.Random
 
 /** A child with the phone: touches anywhere, in any order. Nothing may crash, and no app may be on the home screen twice. */
@@ -130,5 +131,17 @@ class MonkeyTest : LauncherFlows() {
             vm.setWidgetText(LayoutEngine.widgets(vm.uiState.value.layout).first { it is HomeItem.BuiltInWidget && it.type == type }.id, text)
         write(BuiltInWidgetType.PEOPLE, "Anne\t1\nAli Kaya\t2")
         write(BuiltInWidgetType.HABITS, "Su iç\nKitap oku\t1")
+    }
+
+    /** Marks, cards and the time on the screen, with an app that is over its limit. */
+    @Test fun withMarksCardsAndScreenTime() = run(9, 120) {
+        shadowOf(app.getSystemService(android.app.AppOpsManager::class.java))
+            .setMode(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), app.packageName, android.app.AppOpsManager.MODE_ALLOWED)
+        vm.updateSettings { it.copy(appLimits = mapOf(appOf("Oyun 1").key to 1)) }
+        listOf(BuiltInWidgetType.MARKS, BuiltInWidgetType.CARDS, BuiltInWidgetType.SCREEN_TIME).forEach { vm.addBuiltInWidget(it, 4, 2) }
+        fun write(type: BuiltInWidgetType, text: String) =
+            vm.setWidgetText(LayoutEngine.widgets(vm.uiState.value.layout).first { it is HomeItem.BuiltInWidget && it.type == type }.id, text)
+        write(BuiltInWidgetType.MARKS, "Matematik 85 90\nFizik 45x40 ?x60")
+        write(BuiltInWidgetType.CARDS, "apple = elma\nbook = kitap")
     }
 }

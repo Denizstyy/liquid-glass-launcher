@@ -4,6 +4,13 @@ import androidx.compose.runtime.Composable
 
 /** What each release brought, newest first. A test keeps the first one at the version being built. */
 internal val NEWS: List<Pair<String, List<Tip>>> = listOf(
+    "1.67.0" to listOf(
+        Tip("Kelime Kartları widget'ı", "Her satıra “apple = elma” gibi yaz ya da tablodan yapıştır; ana ekrandan çalış. Bildiklerin 1, 3, 7, 14, 30 gün sonra, bilemediklerin hemen yeniden sorulur."),
+        Tip("Tini ekran süreni biliyor", "“Bugün telefona ne kadar baktım”, “en çok hangi uygulamayı kullandım” diye sor ya da “YouTube'a 30 dakika sınır koy” de."),
+        Tip("Açmadığın uygulamalar", "Ekran Süresi penceresinden bak: bir aydır açmadığın uygulamalar, ne kadar yer tuttukları ve Kaldır düğmesi bir arada."),
+        Tip("Bugün widget'ı daha çok şey biliyor", "Bugün sorulacak kartların ve daha yapmadığın alışkanlıkların da orada yazar."),
+        Tip("Büyük yazıda düğmeler", "Yazı boyutu büyükken düğmelerin son sözcüğü kaybolmuyor; sığmayan yazı küçülüyor."),
+    ),
     "1.66.0" to listOf(
         Tip("Not Ortalaması widget'ı", "Derslerini ve notlarını yaz; ortalamanı ve geçmek için finalden kaç alman gerektiğini gör. Tini'ye “ortalamam kaç” diye de sorabilirsin."),
         Tip("Ekran Süresi widget'ı", "Bugün ekrana ne kadar baktığını, dünü ve en çok kullandığın uygulamaları gösterir. Kullanım erişimini sen verince çalışır; hiçbir şey telefondan çıkmaz."),

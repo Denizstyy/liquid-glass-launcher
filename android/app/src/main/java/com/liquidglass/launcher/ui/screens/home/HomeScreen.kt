@@ -944,6 +944,7 @@ fun HomeScreen(
                             { viewModel.pickPerson(widget.id) },
                             viewModel::dismissOverlay,
                         )
+                        BuiltInWidgetType.CARDS -> CardsSheet(widget, remember { java.time.LocalDate.now().toEpochDay() }, { viewModel.setWidgetText(widget.id, it) }, viewModel::dismissOverlay)
                         BuiltInWidgetType.MARKS -> MarksSheet(widget, { viewModel.setWidgetText(widget.id, it) }, viewModel::dismissOverlay)
                         BuiltInWidgetType.HABITS -> HabitsSheet(widget, { viewModel.setWidgetText(widget.id, it) }, viewModel::dismissOverlay)
                         BuiltInWidgetType.TIMETABLE -> TimetableSheet(widget, { day, written -> viewModel.setLessons(widget.id, day, written) }, viewModel::dismissOverlay, state.settings.lessonReminders, viewModel::setLessonReminders, viewModel::shareText)
@@ -1014,7 +1015,12 @@ fun HomeScreen(
                 }
                 AnimatedVisibility(visible = state.overlay == Overlay.ScreenTime, enter = sheetEnter(motion), exit = sheetExit(motion)) {
                     val week by viewModel.screenWeek.collectAsStateWithLifecycle()
-                    ScreenTimeSheet(week, state.settings.appLimits, viewModel::limitApp, remember { viewModel.hasPhoneScreenTime() }.let { if (it) viewModel::openPhoneScreenTime else null }, viewModel::dismissOverlay)
+                    ScreenTimeSheet(week, state.settings.appLimits, viewModel::limitApp, remember { viewModel.hasPhoneScreenTime() }.let { if (it) viewModel::openPhoneScreenTime else null }, viewModel::openUnusedApps, viewModel::dismissOverlay)
+                }
+                AnimatedVisibility(visible = state.overlay == Overlay.UnusedApps, enter = sheetEnter(motion), exit = sheetExit(motion)) {
+                    val unused by viewModel.unusedApps.collectAsStateWithLifecycle()
+                    // One that was removed goes from the list at once.
+                    UnusedAppsSheet(unused?.filter { it.app.key in state.apps }, viewModel::removeUnused, viewModel::dismissOverlay)
                 }
                 AnimatedVisibility(visible = state.overlay == Overlay.LockPrivateApps, enter = sheetEnter(motion), exit = sheetExit(motion)) {
                     ChosenAppsSheet("Kilit ekranında içeriği gizlenecekler", state.allApps, state.settings.lockPrivateApps, viewModel::toggleLockPrivateApp, viewModel::dismissOverlay)

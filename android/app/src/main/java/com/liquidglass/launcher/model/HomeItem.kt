@@ -22,6 +22,7 @@ enum class BuiltInWidgetType(val displayName: String, val description: String) {
     TIMETABLE("Ders Programı", "Günün dersleri; şu anki ders ve kalan süre"),
     MARKS("Not Ortalaması", "Derslerinin ortalaması; geçmek için kaç alman gerektiği"),
     SCREEN_TIME("Ekran Süresi", "Bugün telefona ne kadar baktığın ve en çok hangi uygulamalara"),
+    CARDS("Kelime Kartları", "Ezberleyeceklerin; bildiklerin giderek daha seyrek sorulur"),
     TODAY("Bugün", "Dersin, yarına kadar işlerin, alarmın ve geri sayımların bir arada"),
     STUDY("Çalışma", "Süre tutar; bitene kadar dikkat dağıtan uygulamalar önce sorar"),
     TIMERS("Zamanlayıcı", "5, 10, 25 dakika… tek dokunuşta saat uygulamasında"),
